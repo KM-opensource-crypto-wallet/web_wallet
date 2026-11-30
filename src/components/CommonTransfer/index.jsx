@@ -804,7 +804,8 @@ const CommonTransfer = () => {
 
   // The gas token can differ from the one being sent, so each cost is checked
   // against its own balance and only combined when they are the same token.
-  const isSponsoredBalanceShort = () => {
+  // Returns which balance falls short so the error can name the right token.
+  const sponsoredShortfall = () => {
     const sendBalance = transferData?.currentCoin?.totalAmount;
     const sendAmount = isSendFundScreen ? transferData?.amount : null;
     const fee = transferData?.transactionFee;
@@ -813,19 +814,26 @@ const CommonTransfer = () => {
       gasTokenAddress ===
       transferData?.currentCoin?.contractAddress?.toLowerCase()
     ) {
-      return isBalanceNotAvailable(sendBalance, fee, sendAmount);
+      return isBalanceNotAvailable(sendBalance, fee, sendAmount) ? 'fee' : null;
     }
     const gasBalance = currentWallet?.coins?.find(
-      coin => coin?.contractAddress?.toLowerCase() === gasTokenAddress,
+      coin =>
+        coin?.chain_name === chainName &&
+        coin?.contractAddress?.toLowerCase() === gasTokenAddress,
     )?.totalAmount;
-    return (
-      isBalanceNotAvailable(gasBalance, fee) ||
-      (!!sendAmount && isBalanceNotAvailable(sendBalance, sendAmount))
-    );
+    if (isBalanceNotAvailable(gasBalance, fee)) {
+      return 'fee';
+    }
+    if (sendAmount && isBalanceNotAvailable(sendBalance, sendAmount)) {
+      return 'amount';
+    }
+    return null;
   };
 
+  const sponsoredShortfallType = payGasWithToken ? sponsoredShortfall() : null;
+
   const isDisabled = payGasWithToken
-    ? isSponsoredBalanceShort()
+    ? !!sponsoredShortfallType
     : isBalanceNotAvailable(
         transferData?.selectedUTXOsValue || balance,
         transferData?.transactionFee,
@@ -1258,9 +1266,11 @@ const CommonTransfer = () => {
             )}
           {isDisabled && (
             <p className={s.errorText}>
-              {payGasWithToken
-                ? `Not enough ${sponsoredFeeSymbol}. This send needs the amount plus a ${transferData?.transactionFee} ${sponsoredFeeSymbol} network fee.`
-                : `You don't have enough balance for make transaction you require ${transferData?.transactionFee} ${transferData?.currentCoin?.chain_symbol} to complete the transaction `}
+              {sponsoredShortfallType === 'amount'
+                ? `Not enough ${transferData?.currentCoin?.symbol}. This send needs ${transferData?.amount} ${transferData?.currentCoin?.symbol}.`
+                : payGasWithToken
+                  ? `Not enough ${sponsoredFeeSymbol}. This send needs the amount plus a ${transferData?.transactionFee} ${sponsoredFeeSymbol} network fee.`
+                  : `You don't have enough balance for make transaction you require ${transferData?.transactionFee} ${transferData?.currentCoin?.chain_symbol} to complete the transaction `}
             </p>
           )}
           {isQuoteExpired && (
