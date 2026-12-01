@@ -92,7 +92,7 @@ mobile app) and stored as `wallet_backup_encrypted.json` in the Drive `appDataFo
 
 ## Error reporting and logs (Sentry)
 
-Bugfender was replaced by `@sentry/nextjs`, mirroring the mobile app. All
+Error reporting uses `@sentry/nextjs`, mirroring the mobile app. All
 observability goes through `src/services/logger` (`logger.{debug,info,warn,error}`,
 `captureError(err, {tags, extra, level})`, `addBreadcrumb`, `setUserContext`,
 `setWhiteLabelContext`); never import `@sentry/*` elsewhere. The shared submodule
@@ -107,7 +107,7 @@ imports the same `services/logger` alias, so its API must stay identical to mobi
   adding a whitelabel needs no frontend change.
 - **Captured:** uncaught errors and unhandled rejections, the App Router error
   boundaries (`app/error.jsx`, `app/global-error.jsx`), server errors, every
-  `console.*` as a Sentry Log (Bugfender parity), structured logs at the same
+  `console.*` as a Sentry Log, structured logs at the same
   chokepoints as mobile (send, wallet create/import, WalletConnect,
   `dokapi.failed`, `*/rejected` thunks, toasts). `user.id` is the persisted
   `masterClientId`. No tracing, replay or profiling.
