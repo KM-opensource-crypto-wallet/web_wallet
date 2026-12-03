@@ -6,8 +6,7 @@
 // What is captured:
 //   - uncaught errors + unhandled rejections (SDK default handlers), plus the
 //     App Router error boundaries (app/error.jsx, app/global-error.jsx)
-//   - every console.* call as a Sentry Log (Console Logging integration; this
-//     is the Bugfender behaviour the team relies on)
+//   - every console.* call as a Sentry Log (Console Logging integration)
 //   - structured `logger.*` calls, `captureError`, `addBreadcrumb` from a small
 //     number of chokepoints (send, wallet create/import, WalletConnect, DokApi,
 //     rejected thunks, toasts, navigation)
