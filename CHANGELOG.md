@@ -6,9 +6,22 @@ Entries are grouped by the month the change was merged into `main`, with a link 
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2026-12
+
+### Added
+- WalletConnect requests are reviewed before approval: decoded permits and orders, Bitcoin PSBT inputs and outputs, and Tron, Solana, Stellar, XRPL and Hedera transactions, with warnings and an "I understand" step for dangerous requests ([#83](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/83)).
+- GPL-3.0-only license, with an exception for the WalletConnect / Reown SDK and BugfenderSDK ([#87](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/87)).
+
+### Changed
+- Sentry and logging documentation ([#85](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/85)).
+
+### Security
+- Logs are scrubbed of more key formats before they are sent, including Solana and Stellar secret keys, 128-hex keys, and secrets inside escaped JSON ([#83](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/83)).
+
 ## 2026-11
 
 ### Added
+- Batch transaction updates: a batch banner on Home, "Add to batch" on supported networks, and WalletConnect batch requests that list each call and flag risky ones ([#79](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/79)).
 - Help chat widget ([#78](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/78)).
 
 ### Fixed
