@@ -141,6 +141,8 @@ const getMessageData = (method, message) => {
 };
 
 const COPIED_TITLE = 'Copied to clipboard';
+// Upper bound on wallet_sendCalls entries we render and allow approving.
+const MAX_BATCH_CALLS = 50;
 const WALLET_SEND_CALLS = 'wallet_sendCalls';
 
 const DetailRow = ({label, value}) => (
@@ -400,6 +402,8 @@ const WalletConnectTransactionModal = props => {
     batchReview?.level === 'danger' ||
     isVerifyRisky ||
     isOpaqueSign;
+  const batchCallsTotal = batchReview?.calls?.length || 0;
+  const isBatchTooLarge = batchCallsTotal > MAX_BATCH_CALLS;
   const approveDisabled =
     !!evmReview?.error ||
     !!batchReview?.error ||
@@ -409,7 +413,7 @@ const WalletConnectTransactionModal = props => {
   // A batch over BATCH_MAX_CALLS never gets here: service/walletconnect.js
   // answers it with 5740 before any UI, and the review would list no calls.
   const BatchCallsView = () => {
-    const calls = batchReview?.calls || [];
+    const calls = (batchReview?.calls || []).slice(0, MAX_BATCH_CALLS);
     return (
       <div className={styles.contentContainerStyle}>
         <p className={styles.chainTitle}>{`Batch Calls (${calls.length})`}</p>

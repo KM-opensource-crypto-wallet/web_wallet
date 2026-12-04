@@ -29,9 +29,11 @@ import {
   validateNumberInInput,
   isBitcoinChain,
   isEip7702SupportedChain,
+  getSponsoredGasCoins,
   isBatchSupportedChain,
 } from 'dok-wallet-blockchain-networks/helper';
 import PageTitle from 'components/PageTitle';
+import SponsoredGasToggle from 'components/SponsoredGasToggle';
 import s from './SendFunds.module.css';
 import {showToast} from 'src/utils/toast';
 import {setExchangeSuccess} from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
@@ -157,6 +159,29 @@ const SendFunds = () => {
   const isMemoSupported = useMemo(() => {
     return isMemoSupportChain(currentCoin?.chain_name);
   }, [currentCoin?.chain_name]);
+
+  const sponsoredGasToken = useMemo(
+    () =>
+      currentCoin?.contractAddress
+        ? (getSponsoredGasCoins(
+            currentCoin?.chain_name,
+            currentWallet?.coins,
+          )[0] ?? null)
+        : null,
+    [
+      currentCoin?.chain_name,
+      currentCoin?.contractAddress,
+      currentWallet?.coins,
+    ],
+  );
+
+  useEffect(() => {
+    const currency = searchParams?.get('currency');
+    if (currency) {
+      dispatch(searchCoinFromCurrency({currency}));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // useEffect(() => {
   //   if (qrAddress) {
@@ -299,6 +324,9 @@ const SendFunds = () => {
             memo: values?.memo?.trim(),
             selectedUTXOs: transferData?.selectedUTXOs,
             selectedUTXOsValue: transferData?.selectedUTXOsValue,
+            payGasWithToken: !!sponsoredGasToken && !!values?.payGasWithToken,
+            gasTokenSymbol: sponsoredGasToken?.symbol ?? null,
+            gasTokenContractAddress: sponsoredGasToken?.contractAddress ?? null,
           }),
         );
         dispatch(
@@ -395,6 +423,7 @@ const SendFunds = () => {
                 )
               : '',
             memo: '',
+            payGasWithToken: false,
           }}
           validationSchema={validationSchemaSendFunds(
             availableAmount,
@@ -616,6 +645,20 @@ const SendFunds = () => {
                           {errors.memo && (
                             <p className={s.textConfirm}>{errors.memo}</p>
                           )}
+                        </div>
+                      )}
+                      {!!sponsoredGasToken && (
+                        <div className={s.boxInputFull}>
+                          <SponsoredGasToggle
+                            tokenSymbol={sponsoredGasToken.symbol}
+                            checked={!!values?.payGasWithToken}
+                            onToggle={() =>
+                              setFieldValue(
+                                'payGasWithToken',
+                                !values?.payGasWithToken,
+                              )
+                            }
+                          />
                         </div>
                       )}
                     </div>
