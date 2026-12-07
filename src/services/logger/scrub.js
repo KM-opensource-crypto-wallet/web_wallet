@@ -32,15 +32,14 @@ const BASE58_SECRET_RE = /\b[1-9A-HJ-NP-Za-km-z]{85,88}\b/g;
 const STELLAR_SEED_RE = /\bS[A-Z2-7]{55}\b/g;
 // Bitcoin WIF, compressed and uncompressed: mainnet 5/K/L, testnet 9/c.
 const WIF_RE = /\b[5KL9c][1-9A-HJ-NP-Za-km-z]{50,51}\b/g;
-// 32- and 64-byte hex: EVM/Solana-style private keys and expanded ed25519
-// keys. Also matches tx hashes, which is why `tx_hash` is allow-listed as a
-// structured attribute instead.
-const HEX64_RE = /\b(?:0x)?[0-9a-fA-F]{64}(?:[0-9a-fA-F]{64})?\b/g;
-// 12-24 words of 3-8 letters: the BIP39 word shape, separated by spaces or
-// commas. Only the first word may start with a capital; the rest must be
-// lowercase, which keeps prose ("Error in fetch ...") from matching.
-const MNEMONIC_RE =
-  /\b[a-zA-Z][a-z]{2,7}(?:(?:\s*,\s*|\s+)[a-z]{3,8}){11,23}\b/g;
+// 32-byte hex: EVM/Solana-style private keys. Also matches tx hashes, which is
+// why `tx_hash` is allow-listed as a structured attribute instead.
+const HEX64_RE = /\b(?:0x)?[0-9a-fA-F]{64}\b/g;
+// EVM addresses (20-byte hex). Public, but they link a user to their funds.
+const EVM_ADDRESS_RE = /(^|[^0-9a-zA-Z])0[xX][0-9a-fA-F]{40}(?![0-9a-zA-Z])/g;
+// 12-24 lowercase words of 3-8 letters: the BIP39 word shape. Lowercase-only
+// keeps prose ("Error in fetch ...") from matching.
+const MNEMONIC_RE = /\b(?:[a-z]{3,8}\s+){11,23}[a-z]{3,8}\b/g;
 
 const SENSITIVE_KEY_RE =
   /phrase|mnemonic|seed|privatekey|private_key|privkey|xprv|wif|secret|password|passwd|salt|authorization|accesstoken|access_token|refreshtoken|^pin$|hash$/i;
@@ -59,6 +58,7 @@ export const scrubString = value => {
     .replace(STELLAR_SEED_RE, '[REDACTED_KEY]')
     .replace(WIF_RE, '[REDACTED_KEY]')
     .replace(HEX64_RE, '[REDACTED_HEX]')
+    .replace(EVM_ADDRESS_RE, '$1[REDACTED_ADDRESS]')
     .replace(MNEMONIC_RE, '[REDACTED_MNEMONIC]');
   if (out.length > MAX_STRING_LENGTH) {
     out = `${out.slice(0, MAX_STRING_LENGTH)}…[truncated]`;
