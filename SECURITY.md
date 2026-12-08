@@ -4,6 +4,26 @@ DOK Wallet (Moreover4u2 Ltd) and KIML Wallet (KIML View Ltd) run a bug bounty
 program. We pay rewards for valid security reports. This page explains what is
 in scope, how to report, and how we protect researchers who follow it.
 
+## Reporting a vulnerability
+
+**Do not open a public issue, discussion or pull request for a security
+problem.** Report it privately through GitHub instead:
+
+1. Open the
+   [private vulnerability report form](https://github.com/KM-opensource-crypto-wallet/web_wallet/security/advisories/new)
+   (the **Security** tab of this repository, then **Report a vulnerability**).
+2. Describe what you found, which app, version or service it affects, the
+   steps to reproduce it or a proof of concept, and what an attacker could do
+   with it.
+3. Submit. Only you and our maintainers can see the report.
+
+You need a GitHub account. If you cannot use one, write to
+support@dokwallet.com with the subject **Security report** and we will open a
+private report for you.
+
+We reply within 3 business days, keep you updated in the report while we work
+on a fix, and tell you when it is released.
+
 ## Scope
 
 Everything that DOK Wallet and KIML Wallet run is in scope:
@@ -37,18 +57,6 @@ We are most interested in issues that could:
 - Reports from automated scanners with no working proof of impact.
 - Missing best practices with no security impact (for example headers or
   cookie flags).
-
-## How to report
-
-Email **support@dokwallet.com** with the subject line **Security report**.
-Please include:
-
-- what you found and which app, version or service it affects;
-- the steps to reproduce it, or a proof of concept;
-- what an attacker could do with it.
-
-We reply within 3 business days, keep you updated while we work on a fix, and
-tell you when it is released.
 
 ## Rules
 

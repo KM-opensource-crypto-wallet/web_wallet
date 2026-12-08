@@ -1,0 +1,7 @@
+.pointIcon {
+  color: var(--background);
+  font-size: 18px !important;
+  flex-shrink: 0;
+  margin-right: 10px;
+  margin-top: 1px;
+}

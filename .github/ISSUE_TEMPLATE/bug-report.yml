@@ -1,0 +1,108 @@
+name: Bug report
+description: Something in the DOK Wallet or KIML Wallet web app is not working as expected.
+title: '[Bug]: '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug.
+
+        **Never share your recovery phrase, private keys, wallet password or backup file**, here or anywhere else. We will never ask for them.
+
+        Found a security issue? Do not open an issue. [Report it privately](https://github.com/KM-opensource-crypto-wallet/web_wallet/security/advisories/new) instead.
+  - type: dropdown
+    id: app
+    attributes:
+      label: App
+      options:
+        - DOK Wallet
+        - KIML Wallet
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Page address
+      description: Remove anything after a question mark.
+      placeholder: https://app.dokwallet.com/home
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Chrome 142
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Device and operating system
+      placeholder: MacBook Air, macOS 26
+    validations:
+      required: true
+  - type: input
+    id: extensions
+    attributes:
+      label: Other wallet extensions installed
+      description: Other wallets can interfere with the page. Leave empty if none.
+      placeholder: MetaMask, Rabby
+  - type: input
+    id: chains
+    attributes:
+      label: Blockchains or tokens involved
+      description: Leave empty if the bug is not about a specific chain or token.
+      placeholder: Ethereum, USDT
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      placeholder: A clear description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open '...'
+        2. Click '...'
+        3. See error
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or recordings
+      description: Hide balances and addresses you do not want to make public.
+  - type: input
+    id: support-id
+    attributes:
+      label: Support ID
+      description: Optional. Contact Us, click the Support ID to copy it. It lets us find the app's error reports for your device.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error message
+      description: Paste the exact error text, if any.
+      render: shell
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched the existing issues and this bug has not been reported yet.
+          required: true
+        - label: This report contains no recovery phrase, private key, wallet password or backup file.
+          required: true

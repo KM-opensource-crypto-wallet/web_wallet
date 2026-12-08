@@ -31,6 +31,9 @@ import {
   setUserContext,
   setWhiteLabelContext,
 } from 'services/logger';
+import {setSentryEnabled} from 'services/logger/errorReporting';
+import ModalErrorReporting from 'components/ModalErrorReporting';
+import {setErrorReporting} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
 import {initWalletConnect} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import {setIsWalletConnectInitialized} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {hasLocaleCookie, resolveDefaultLocale} from 'utils/localeCookie';
@@ -41,7 +44,10 @@ import {
   getLastActiveTime,
   setLastActiveTime,
 } from 'utils/localStorageData';
-import {getLockTime} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
+import {
+  getErrorReporting,
+  getLockTime,
+} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import Loading from '../Loading';
 import {
   getWalletConnectDetails,
@@ -109,6 +115,7 @@ function AppRouting({children, wlData}) {
   const googleAnalyticsKey = useSelector(getGoogleAnalyticsKey);
   const lockTime = useSelector(getLockTime);
   const masterClientId = useSelector(getMasterClientId);
+  const errorReporting = useSelector(getErrorReporting);
 
   useEffect(() => {
     if (googleAnalyticsKey) {
@@ -121,6 +128,10 @@ function AppRouting({children, wlData}) {
   useEffect(() => {
     setUserContext(masterClientId);
   }, [masterClientId]);
+
+  useEffect(() => {
+    setSentryEnabled(errorReporting !== false);
+  }, [errorReporting]);
 
   useEffect(() => {
     // The submodule's refreshCoinData keys off these names after a send.
@@ -410,6 +421,10 @@ function AppRouting({children, wlData}) {
           )}
         </div>
         <CoinSyncWidget />
+        <ModalErrorReporting
+          visible={rountingDone && !disableMessage && errorReporting === null}
+          onChoose={enabled => dispatch(setErrorReporting(enabled))}
+        />
         {rountingDone && !disableMessage && isSupportChatBrand() ? (
           <SupportChat />
         ) : null}
