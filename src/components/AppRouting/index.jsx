@@ -130,7 +130,7 @@ function AppRouting({children, wlData}) {
   }, [masterClientId]);
 
   useEffect(() => {
-    setSentryEnabled(errorReporting !== false);
+    setSentryEnabled(errorReporting === true);
   }, [errorReporting]);
 
   useEffect(() => {

@@ -1,16 +1,27 @@
 import * as Sentry from '@sentry/nextjs';
 
-// Loads the page the way the browser does: sentry.client.js runs first.
-const loadErrorReporting = () => {
-  let errorReporting;
-  jest.isolateModules(() => {
-    require('./sentry.client');
-    errorReporting = require('./errorReporting');
+// One page load: a fresh module registry, so sentry.client.js is loaded only
+// by the dynamic import inside errorReporting.js, as in the browser.
+const onPageLoad = test =>
+  jest.isolateModulesAsync(async () => {
+    await test(require('./errorReporting'));
   });
-  return errorReporting;
+
+const runningClient = () => {
+  const options = {enabled: true};
+  return {getOptions: () => options};
 };
 
-const runningClient = () => ({getOptions: () => ({enabled: true})});
+// A close() whose flush is still running, as when reports go off mid-session.
+const holdClose = () => {
+  let finishClose;
+  Sentry.close.mockImplementationOnce(
+    () => new Promise(resolve => (finishClose = () => resolve(true))),
+  );
+  return () => finishClose();
+};
+
+const isRunning = () => Sentry.getClient()?.getOptions().enabled === true;
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -18,30 +29,81 @@ beforeEach(() => {
   Sentry.init.mockImplementation(() =>
     Sentry.getClient.mockReturnValue(runningClient()),
   );
+  // Like the SDK: the closed client stays on the scope, disabled.
   Sentry.close.mockImplementation(() => {
-    Sentry.getClient.mockReturnValue(undefined);
+    Sentry.getClient().getOptions().enabled = false;
     return Promise.resolve(true);
   });
 });
 
 describe('setSentryEnabled', () => {
-  it('closes the running client when reports are turned off', async () => {
-    const errorReporting = loadErrorReporting();
-    await errorReporting.setSentryEnabled(false);
-    expect(Sentry.close).toHaveBeenCalledTimes(1);
-  });
+  it('does not start Sentry before the user agrees', () =>
+    onPageLoad(async errorReporting => {
+      await errorReporting.setSentryEnabled(false);
+      expect(Sentry.init).not.toHaveBeenCalled();
+      expect(Sentry.close).not.toHaveBeenCalled();
+    }));
 
-  it('starts a new client when reports are turned back on', async () => {
-    const errorReporting = loadErrorReporting();
-    await errorReporting.setSentryEnabled(false);
-    await errorReporting.setSentryEnabled(true);
-    expect(Sentry.init).toHaveBeenCalledTimes(2);
-  });
+  it('starts Sentry once the user agrees', () =>
+    onPageLoad(async errorReporting => {
+      await errorReporting.setSentryEnabled(true);
+      expect(Sentry.init).toHaveBeenCalledTimes(1);
+    }));
 
-  it('keeps the running client when reports stay on', async () => {
-    const errorReporting = loadErrorReporting();
-    await errorReporting.setSentryEnabled(true);
-    expect(Sentry.init).toHaveBeenCalledTimes(1);
-    expect(Sentry.close).not.toHaveBeenCalled();
-  });
+  it('stops collecting at once and closes in the background', () =>
+    onPageLoad(async errorReporting => {
+      await errorReporting.setSentryEnabled(true);
+      holdClose();
+      await errorReporting.setSentryEnabled(false);
+      expect(isRunning()).toBe(false);
+      expect(Sentry.close).toHaveBeenCalledTimes(1);
+    }));
+
+  it('starts Sentry again when reports are turned back on', () =>
+    onPageLoad(async errorReporting => {
+      await errorReporting.setSentryEnabled(true);
+      await errorReporting.setSentryEnabled(false);
+      await errorReporting.setSentryEnabled(true);
+      expect(Sentry.init).toHaveBeenCalledTimes(2);
+    }));
+
+  it('starts a new client while the old one is still closing', () =>
+    onPageLoad(async errorReporting => {
+      await errorReporting.setSentryEnabled(true);
+      const finishClose = holdClose();
+      const closing = errorReporting.setSentryEnabled(false);
+      await errorReporting.setSentryEnabled(true);
+      expect(Sentry.init).toHaveBeenCalledTimes(2);
+      expect(isRunning()).toBe(true);
+      finishClose();
+      await closing;
+    }));
+
+  it('ends off when reports go off, on and off again quickly', () =>
+    onPageLoad(async errorReporting => {
+      await errorReporting.setSentryEnabled(true);
+      const finishClose = holdClose();
+      const closing = errorReporting.setSentryEnabled(false);
+      const opening = errorReporting.setSentryEnabled(true);
+      const closingAgain = errorReporting.setSentryEnabled(false);
+      finishClose();
+      await Promise.all([closing, opening, closingAgain]);
+      expect(isRunning()).toBe(false);
+    }));
+
+  it('stays off when reports are turned off while Sentry is loading', () =>
+    onPageLoad(async errorReporting => {
+      const opening = errorReporting.setSentryEnabled(true);
+      const closing = errorReporting.setSentryEnabled(false);
+      await Promise.all([opening, closing]);
+      expect(Sentry.init).not.toHaveBeenCalled();
+    }));
+
+  it('keeps the running client when reports stay on', () =>
+    onPageLoad(async errorReporting => {
+      await errorReporting.setSentryEnabled(true);
+      await errorReporting.setSentryEnabled(true);
+      expect(Sentry.init).toHaveBeenCalledTimes(1);
+      expect(Sentry.close).not.toHaveBeenCalled();
+    }));
 });

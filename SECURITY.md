@@ -1,94 +1,56 @@
-# Security policy and bug bounty
+# Security
 
-DOK Wallet (Moreover4u2 Ltd) and KIML Wallet (KIML View Ltd) run a bug bounty
-program. We pay rewards for valid security reports. This page explains what is
-in scope, how to report, and how we protect researchers who follow it.
+How the DOK Wallet and KIML Wallet web apps protect your keys and funds, and how to report a security problem.
 
 ## Reporting a vulnerability
 
-**Do not open a public issue, discussion or pull request for a security
-problem.** Report it privately through GitHub instead:
+Do not open a public issue, discussion or pull request for a security problem. Report it privately in either of these ways:
 
-1. Open the
-   [private vulnerability report form](https://github.com/KM-opensource-crypto-wallet/web_wallet/security/advisories/new)
-   (the **Security** tab of this repository, then **Report a vulnerability**).
-2. Describe what you found, which app, version or service it affects, the
-   steps to reproduce it or a proof of concept, and what an attacker could do
-   with it.
-3. Submit. Only you and our maintainers can see the report.
+- Open a [private vulnerability report](https://github.com/KM-opensource-crypto-wallet/web_wallet/security/advisories/new) (the **Security** tab of this repository, then **Report a vulnerability**). Only you and our maintainers can see it.
+- Email support@dokwallet.com with the subject **Security report**.
 
-You need a GitHub account. If you cannot use one, write to
-support@dokwallet.com with the subject **Security report** and we will open a
-private report for you.
+Describe what you found, which app, version or service it affects, the steps to reproduce it or a proof of concept, and what an attacker could do with it. We reply within 3 business days, keep you updated while we work on a fix, and tell you when it is released.
 
-We reply within 3 business days, keep you updated in the report while we work
-on a fix, and tell you when it is released.
+Valid reports are rewarded under our bug bounty. Its scope, rules, rewards and safe harbor are in the [README](./README.md#bug-bounty).
 
-## Scope
+## Security architecture
 
-Everything that DOK Wallet and KIML Wallet run is in scope:
+The DOK Wallet and KIML Wallet web apps are non-custodial: only the user holds the keys, and nobody else, including us, can move their funds.
 
-- The iOS and Android apps
-  ([mobile_app](https://github.com/KM-opensource-crypto-wallet/mobile_app)).
-- The web wallets at app.dokwallet.com and app.kimlwallet.com
-  ([web_wallet](https://github.com/KM-opensource-crypto-wallet/web_wallet)).
-- The shared chain code
-  ([blockchains](https://github.com/KM-opensource-crypto-wallet/blockchains)).
-- Our backend APIs and the RPC proxy the apps call.
-- Our smart contracts, including the EIP-7702 batch contract
-  (`BatchExecutor`).
+### Keys stay in the browser
 
-We are most interested in issues that could:
+- Recovery phrases and private keys are created or imported in the browser and are never sent to our servers or to anyone else.
+- The app sends public addresses, never keys, to the blockchain providers and services it uses to show balances and send transactions. Registering a wallet with our backend sends only SHA-256 hashes of its addresses.
 
-- expose a recovery phrase, private key, password or backup;
-- move funds or sign a transaction the user did not approve;
-- show the user a different transaction from the one that is signed;
-- bypass the app lock, the encrypted vault or biometric unlock;
-- link a user's addresses or identity in a way our privacy policy does not
-  describe.
+### Encrypted vault
 
-## Out of scope
+- Recovery phrases and private keys are kept in a vault encrypted with AES-256-GCM (WebCrypto) under a random data key. Each ciphertext is bound to its purpose, so one kind of encrypted item cannot be passed off as another.
+- The data key is itself encrypted with a key derived from the wallet password using PBKDF2-HMAC-SHA256 with 600,000 iterations, computed in a Web Worker. The password is never stored; a wrong password simply fails to decrypt.
+- The vault uses the same format as the mobile app.
 
-- Issues in third-party services we do not run (for example wallets, dApps,
-  RPC providers or exchanges), unless our code uses them in an unsafe way.
-- Attacks that need a rooted, jailbroken or already compromised device.
-- Social engineering, phishing of our staff or users, and physical attacks.
-- Denial of service, spam and rate-limit findings.
-- Reports from automated scanners with no working proof of impact.
-- Missing best practices with no security impact (for example headers or
-  cookie flags).
+### Stored data
 
-## Rules
+- App state is kept in IndexedDB. Only non-sensitive slices (the account flag and settings) are stored in plain form; wallets and everything else are sealed with a key from the vault and cannot be read until the user unlocks.
+- Keys are stripped out of the stored state before it is written.
 
-- Test only with wallets and accounts you own. Never access, change or move
-  anyone else's funds or data.
-- Use testnets where you can. If you need mainnet, use small amounts.
-- Do not degrade our services or other users' experience.
-- Give us time to fix the issue before you share it (see Disclosure).
+### Locking
 
-## Rewards
+- After the idle time set in Settings, and on logout, the app clears keys from memory, stops writing sealed data and locks the vault. Only a new password unlock brings the keys back.
 
-We pay a reward for every valid, in-scope report that is new to us. The amount
-depends on the severity and impact of the issue, and on the quality of the
-report. The first person to report an issue receives the reward.
+### Approving transactions
 
-## Disclosure
+- WalletConnect requests are decoded and shown before approval: the recipient, amounts, token approvals, typed-data permits and orders, and transactions on supported non-EVM chains. Risky requests, such as unlimited token approvals or calls the wallet cannot decode, need an extra "I understand" confirmation.
+- For EVM transactions and batches, the app signs exactly the request the user reviewed: if the request changes after it was shown, the app refuses it.
+- Batch sending (EIP-7702) delegates the account only to our `BatchExecutor` contract, which only the account itself can call. Authorizations are always bound to one chain and to that contract or to revoking the delegation.
 
-Please keep the details private until we have released a fix, or for 90 days
-from your report, whichever comes first. Fixes reach users through App Store,
-Google Play and web updates. With your agreement, we credit you when we
-publish the fix.
+### Error reports
 
-## Safe Harbor
+- Crash and error reports from the browser are opt-in. The app asks on first launch whether to send them to Sentry, and Sentry starts in the browser only after the user agrees. The choice can be changed in Settings at any time; turning reports off stops Sentry.
+- Errors in our own web server are always reported to Sentry. They are the server's errors, not data from the user's browser, and the request is removed from them before they are sent.
+- Reports go through our own domain and are scrubbed of recovery phrases, private and extended keys, passwords, request bodies and EVM wallet addresses before they are sent.
 
-If you make a good-faith effort to follow this policy, Moreover4u2 Ltd and
-KIML View Ltd:
+### Limits
 
-- consider your research authorised;
-- will not take legal action against you or ask anyone to, including under
-  computer misuse laws or our terms of service;
-- will make it known that you acted under this policy if anyone else takes
-  action against you.
-
-If you are unsure whether something is allowed, ask us at the address above
-before you test it.
+- Malicious browser extensions, malware on the computer, or a phishing copy of the site can defeat these protections. Use only app.dokwallet.com and app.kimlwallet.com.
+- Balances, history and fees come from blockchain RPC providers and our RPC proxy. The wallet does not run a light client, so it trusts what those providers return; a dishonest provider could show wrong data, although it cannot sign anything.
+- Recovery phrases written down or stored outside the wallet are outside its protection.

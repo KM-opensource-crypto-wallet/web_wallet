@@ -1,5 +1,5 @@
-// Browser Sentry init. Imported by src/instrumentation-client.js, which Next
-// runs before hydration, so startup failures are covered too.
+// Browser Sentry init. Loaded by errorReporting.js only once the user has
+// agreed to error reports.
 import * as Sentry from '@sentry/nextjs';
 import {baseOptions} from './sentryOptions';
 import {TUNNEL_PATH} from './tunnel';
@@ -47,8 +47,6 @@ export const startSentry = () => {
     Sentry.setAttributes({host});
   }
 };
-
-startSentry();
 
 // Browser and OS on every log (attributes) and error (the standard contexts
 // the issue UI renders as pills). Detected here rather than inferred by Sentry

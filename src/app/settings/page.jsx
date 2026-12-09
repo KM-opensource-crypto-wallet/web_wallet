@@ -73,7 +73,7 @@ const Settings = ({navigation}) => {
     dispatch(setResetWallet(value));
   };
 
-  const errorReports = useSelector(getErrorReporting) !== false;
+  const errorReports = useSelector(getErrorReporting) === true;
 
   const onChangeErrorReports = e => {
     dispatch(setErrorReporting(e?.target.checked));
@@ -276,7 +276,9 @@ const Settings = ({navigation}) => {
           <BugReportOutlined />
           <div className={s.box}>
             <div className={s.subBox}>
-              <p className={s.btnTitle}>{'Error Reports'}</p>
+              <p id='error-reports-title' className={s.btnTitle}>
+                {'Error Reports'}
+              </p>
               <p className={s.btnText}>
                 {
                   'Send crash and error reports to Sentry so we can find and fix problems.'
@@ -286,6 +288,7 @@ const Settings = ({navigation}) => {
             <Switch
               checked={errorReports}
               onChange={onChangeErrorReports}
+              inputProps={{'aria-labelledby': 'error-reports-title'}}
               color='warning'
             />
           </div>

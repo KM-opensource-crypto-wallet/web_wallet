@@ -1,21 +1,26 @@
 // Free of side effects, so client components can import it during server
-// rendering; sentry.client.js is loaded only when reports are turned back on.
+// rendering; sentry.client.js is loaded only once the user has agreed to error
+// reports.
 import * as Sentry from '@sentry/nextjs';
+
+let isReportingWanted = false;
 
 const isSentryRunning = () => Sentry.getClient()?.getOptions().enabled === true;
 
-// close() flushes what is queued, then disables the client; turning reports
-// back on starts a new one. Scope data (user, whitelabel, device) carries over.
+// Turning reports off stops collection at once (anything not yet sent is
+// dropped) and closes the client in the background. Turning reports on follows
+// the latest choice once sentry.client.js has loaded.
 export const setSentryEnabled = async enabled => {
-  if (enabled && !isSentryRunning()) {
+  isReportingWanted = enabled;
+  if (enabled) {
     const {startSentry} = await import('./sentry.client');
-    // A first load of sentry.client.js already starts it with reports on.
-    if (!isSentryRunning()) {
+    if (isReportingWanted && !isSentryRunning()) {
       startSentry();
     }
     return;
   }
-  if (!enabled && isSentryRunning()) {
-    await Sentry.close();
+  if (isSentryRunning()) {
+    Sentry.getClient().getOptions().enabled = false;
+    Sentry.close();
   }
 };

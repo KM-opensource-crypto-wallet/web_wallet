@@ -37,7 +37,10 @@ const WIF_RE = /\b[5KL9c][1-9A-HJ-NP-Za-km-z]{50,51}\b/g;
 // structured attribute instead.
 const HEX64_RE = /\b(?:0x)?[0-9a-fA-F]{64}(?:[0-9a-fA-F]{64})?\b/g;
 // EVM addresses (20-byte hex). Public, but they link a user to their funds.
-const EVM_ADDRESS_RE = /(^|[^0-9a-zA-Z])0[xX][0-9a-fA-F]{40}(?![0-9a-zA-Z])/g;
+// A URL-encoded delimiter (`%22`, `%2F`) or a JSON escape (`\n`) counts as a
+// boundary too.
+const EVM_ADDRESS_RE =
+  /(^|[^0-9a-zA-Z]|%[0-9a-fA-F]{2}|\\[nrt])0[xX][0-9a-fA-F]{40}(?![0-9a-zA-Z])/g;
 // 12-24 words of 3-8 letters: the BIP39 word shape, separated by spaces or
 // commas. Only the first word may start with a capital; the rest must be
 // lowercase, which keeps prose ("Error in fetch ...") from matching.
