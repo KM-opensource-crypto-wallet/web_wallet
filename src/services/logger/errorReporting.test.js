@@ -23,8 +23,25 @@ const holdClose = () => {
 
 const isRunning = () => Sentry.getClient()?.getOptions().enabled === true;
 
+// The browser's localStorage, which outlives a page load.
+const storedItems = new Map();
+const fakeLocalStorage = {
+  getItem: key => (storedItems.has(key) ? storedItems.get(key) : null),
+  setItem: (key, value) => storedItems.set(key, String(value)),
+  removeItem: key => storedItems.delete(key),
+};
+
+beforeAll(() => {
+  globalThis.localStorage = fakeLocalStorage;
+});
+
+afterAll(() => {
+  delete globalThis.localStorage;
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
+  storedItems.clear();
   Sentry.getClient.mockReturnValue(undefined);
   Sentry.init.mockImplementation(() =>
     Sentry.getClient.mockReturnValue(runningClient()),
@@ -105,5 +122,54 @@ describe('setSentryEnabled', () => {
       await errorReporting.setSentryEnabled(true);
       expect(Sentry.init).toHaveBeenCalledTimes(1);
       expect(Sentry.close).not.toHaveBeenCalled();
+    }));
+});
+
+describe('stored error-report choice', () => {
+  it('is not set before the user chooses', () =>
+    onPageLoad(async errorReporting => {
+      expect(errorReporting.wasErrorReportingChosen()).toBe(false);
+    }));
+
+  it('is set on the next page load once the user agreed', async () => {
+    await onPageLoad(errorReporting => errorReporting.setSentryEnabled(true));
+    await onPageLoad(async errorReporting => {
+      expect(errorReporting.wasErrorReportingChosen()).toBe(true);
+    });
+  });
+
+  it('follows a later "no"', async () => {
+    await onPageLoad(async errorReporting => {
+      await errorReporting.setSentryEnabled(true);
+      await errorReporting.setSentryEnabled(false);
+    });
+    await onPageLoad(async errorReporting => {
+      expect(errorReporting.wasErrorReportingChosen()).toBe(false);
+    });
+  });
+
+  it('is gone after "Delete all data" clears it', () =>
+    onPageLoad(async errorReporting => {
+      await errorReporting.setSentryEnabled(true);
+      errorReporting.clearErrorReportingChoice();
+      expect(errorReporting.wasErrorReportingChosen()).toBe(false);
+    }));
+
+  it('still starts Sentry when the browser blocks storage', () =>
+    onPageLoad(async errorReporting => {
+      const blocked = () => {
+        throw new Error('SecurityError');
+      };
+      const spies = [
+        jest.spyOn(fakeLocalStorage, 'getItem').mockImplementation(blocked),
+        jest.spyOn(fakeLocalStorage, 'setItem').mockImplementation(blocked),
+      ];
+      try {
+        await errorReporting.setSentryEnabled(true);
+        expect(Sentry.init).toHaveBeenCalledTimes(1);
+        expect(errorReporting.wasErrorReportingChosen()).toBe(false);
+      } finally {
+        spies.forEach(spy => spy.mockRestore());
+      }
     }));
 });
