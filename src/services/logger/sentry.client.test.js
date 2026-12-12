@@ -19,7 +19,7 @@ describe('browser Sentry init', () => {
       writable: true,
     });
     jest.isolateModules(() => {
-      require('./sentry.client');
+      require('./sentry.client').startSentry();
     });
     await flushPromises();
     options = Sentry.init.mock.calls[0][0];

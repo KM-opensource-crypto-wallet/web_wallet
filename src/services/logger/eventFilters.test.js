@@ -99,6 +99,11 @@ describe('isExtensionOnlyError', () => {
         withFrames([{filename: 'moz-extension://uuid/content/script.js'}]),
       ),
     ).toBe(true);
+    expect(
+      isExtensionOnlyError(
+        withFrames([{filename: 'webkit-masked-url://hidden/'}]),
+      ),
+    ).toBe(true);
   });
 
   it('keeps any stack with an app frame and events without frames', () => {

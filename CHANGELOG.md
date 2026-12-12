@@ -11,12 +11,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - WalletConnect requests are reviewed before approval: decoded permits and orders, Bitcoin PSBT inputs and outputs, and Tron, Solana, Stellar, XRPL and Hedera transactions, with warnings and an "I understand" step for dangerous requests ([#83](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/83)).
 - GPL-3.0-only license, with an exception for the WalletConnect / Reown SDK and BugfenderSDK ([#87](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/87)).
+- Error reports from the browser are now opt-in: the app asks once whether to send crash and error reports, and Sentry starts in the browser only after the user agrees. For users who agreed it then starts as the page loads, so startup and storage errors are reported too. A Settings switch changes the choice later, and Delete all data clears it ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
+- Security policy (`SECURITY.md`) describing how the app protects keys and funds and how to report a vulnerability privately ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
+- Bug bounty in the README: scope, rules, rewards (at least $100 for a critical issue that can lose user funds), disclosure and safe harbor ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
+- Issue templates for bug reports, feature requests and general issues, with a guide to reporting issues in the README ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
 
 ### Changed
+- The license exception for the WalletConnect / Reown SDK names exactly the packages it covers ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
 - Sentry and logging documentation ([#85](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/85)).
+
+### Fixed
+- Coin names, icons and order updated by a catalog sync are no longer reverted by a balance refresh that started earlier ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
+- Errors from browser extensions that Safari reports as `webkit-masked-url://hidden/` are no longer reported as app errors ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
 
 ### Security
 - Logs are scrubbed of more key formats before they are sent, including Solana and Stellar secret keys, 128-hex keys, and secrets inside escaped JSON ([#83](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/83)).
+- EVM addresses are redacted from error reports and logs, including addresses inside URLs and URL-encoded text ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
 
 ## 2026-11
 

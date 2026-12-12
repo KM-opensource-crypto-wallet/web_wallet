@@ -3,11 +3,13 @@
 // the old ciphertext on disk (defect W4). This removes every local trace.
 //
 // Order: purge (stop the persistoid writing) → vault items → close connections
-// → delete both databases → legacy localStorage blob → WalletConnect cache.
+// → delete both databases → legacy localStorage blob → WalletConnect cache →
+// error-report choice.
 // Each step is independent; errors are collected and the first rethrown.
 import * as secureStore from 'security/secureStore';
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
 import {addBreadcrumb, captureError} from 'services/logger';
+import {clearErrorReportingChoice} from 'services/logger/errorReporting';
 import {clearWalletConnectStorageCache} from 'utils/localStorageData';
 import {deleteDatabase} from './idb';
 import {resetBootstrap} from './bootstrap';
@@ -51,6 +53,8 @@ export const wipeAllLocalData = async ({persistor} = {}) => {
   await attempt('stateDb', () => deleteDatabase(STATE_DB_NAME));
   await attempt('legacy', removeLegacyRootBlob);
   await attempt('walletconnect', () => clearWalletConnectStorageCache());
+  // The localStorage copy instrumentation-client.js reads to start Sentry.
+  await attempt('errorReporting', clearErrorReportingChoice);
 
   addBreadcrumb('storage', 'storage.wiped', {errors: errors.length}, 'info');
   if (errors.length) {

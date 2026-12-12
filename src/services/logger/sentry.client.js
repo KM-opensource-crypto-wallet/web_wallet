@@ -1,5 +1,5 @@
-// Browser Sentry init. Imported by src/instrumentation-client.js, which Next
-// runs before hydration, so startup failures are covered too.
+// Browser Sentry init. Loaded by errorReporting.js only once the user has
+// agreed to error reports.
 import * as Sentry from '@sentry/nextjs';
 import {baseOptions} from './sentryOptions';
 import {TUNNEL_PATH} from './tunnel';
@@ -23,28 +23,30 @@ const TRACING_INTEGRATIONS = new Set(['BrowserTracing', 'WebVitals']);
 // denyUrls matches the frame that threw, so an app frame throwing still reports.
 const THIRD_PARTY_SCRIPT_URLS = [/\/recaptcha\/releases\//];
 
-Sentry.init({
-  ...baseOptions(),
-  // Through our own origin so ad blockers cannot drop events.
-  tunnel: TUNNEL_PATH,
-  denyUrls: THIRD_PARTY_SCRIPT_URLS,
-  integrations: defaults => [
-    ...defaults.filter(
-      integration => !TRACING_INTEGRATIONS.has(integration.name),
-    ),
-    // Chain SDKs fire hundreds of RPC calls per screen and RPC URLs can carry
-    // provider keys; the DokApi interceptor is the one HTTP signal we want.
-    Sentry.breadcrumbsIntegration({xhr: false, fetch: false}),
-    Sentry.consoleLoggingIntegration({levels: CONSOLE_LOG_LEVELS}),
-  ],
-  // The whitelabel name/id arrive with wlData (AppRouting); the domain is
-  // known now, so no event is ever untagged.
-  initialScope: {tags: host ? {host} : {}},
-});
+export const startSentry = () => {
+  Sentry.init({
+    ...baseOptions(),
+    // Through our own origin so ad blockers cannot drop events.
+    tunnel: TUNNEL_PATH,
+    denyUrls: THIRD_PARTY_SCRIPT_URLS,
+    integrations: defaults => [
+      ...defaults.filter(
+        integration => !TRACING_INTEGRATIONS.has(integration.name),
+      ),
+      // Chain SDKs fire hundreds of RPC calls per screen and RPC URLs can carry
+      // provider keys; the DokApi interceptor is the one HTTP signal we want.
+      Sentry.breadcrumbsIntegration({xhr: false, fetch: false}),
+      Sentry.consoleLoggingIntegration({levels: CONSOLE_LOG_LEVELS}),
+    ],
+    // The whitelabel name/id arrive with wlData (AppRouting); the domain is
+    // known now, so no event is ever untagged.
+    initialScope: {tags: host ? {host} : {}},
+  });
 
-if (host) {
-  Sentry.setAttributes({host});
-}
+  if (host) {
+    Sentry.setAttributes({host});
+  }
+};
 
 // Browser and OS on every log (attributes) and error (the standard contexts
 // the issue UI renders as pills). Detected here rather than inferred by Sentry
