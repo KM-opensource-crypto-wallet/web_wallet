@@ -58,12 +58,13 @@ export const isNonBrowserRuntime = event =>
     ),
   );
 
-// Scripts browser extensions inject into the page: extension URL schemes, and
-// the wallet-provider `inpage[.bundle].js` (reported as
-// `app:///inpage.bundle.js`: two wallet extensions racing to define a
-// read-only `window.ethereum`, DOKWALLET-WALLET-WEB-P).
+// Scripts browser extensions inject into the page: extension URL schemes,
+// Safari's `webkit-masked-url://hidden/` placeholder for them, and the
+// wallet-provider `inpage[.bundle].js` (reported as `app:///inpage.bundle.js`:
+// two wallet extensions racing to define a read-only `window.ethereum`,
+// DOKWALLET-WALLET-WEB-P).
 export const EXTENSION_FRAME =
-  /^(chrome|moz|safari(-web)?|ms-browser)-extension:|(^|\/)inpage(\.bundle)?\.js$/;
+  /^((chrome|moz|safari(-web)?|ms-browser)-extension|webkit-masked-url):|(^|\/)inpage(\.bundle)?\.js$/;
 
 // Only when EVERY frame is an extension's: one app frame keeps the event.
 export const isExtensionOnlyError = event => {

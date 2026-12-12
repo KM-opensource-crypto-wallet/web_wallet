@@ -12,6 +12,8 @@ jest.mock('@sentry/nextjs', () => {
   });
   return {
     init: jest.fn(),
+    close: jest.fn(() => Promise.resolve(true)),
+    getClient: jest.fn(),
     captureException: jest.fn(),
     captureMessage: jest.fn(),
     captureRequestError: jest.fn(),
