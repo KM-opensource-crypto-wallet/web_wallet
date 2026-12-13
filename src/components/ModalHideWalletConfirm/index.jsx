@@ -30,7 +30,7 @@ const INFO_CONTENT = {
   info: {title: 'About Hide Wallet', bullets: INFO_BULLETS},
 };
 
-const modalStyle = {
+export const modalStyle = {
   position: 'absolute',
   top: '50%',
   left: '50%',

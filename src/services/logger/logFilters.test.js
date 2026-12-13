@@ -29,6 +29,11 @@ const SAFARI_FROM_EXTENSION = `beforeSendLog@app:///_next/static/chunks/1123-64a
 log@app:///_next/static/chunks/1123-64ad92f036d8524c.js:1:4000
 @safari-web-extension://8F1D2C3B-AAAA-BBBB-CCCC-DDDDEEEEFFFF/inject.js:3:9`;
 
+// Safari hides every extension script's URL behind one placeholder.
+const SAFARI_FROM_MASKED_EXTENSION = `beforeSendLog@app:///_next/static/chunks/1123-64ad92f036d8524c.js:1:3000
+log@app:///_next/static/chunks/1123-64ad92f036d8524c.js:1:4000
+@webkit-masked-url://hidden/:2:5371`;
+
 describe('originatingScriptUrl', () => {
   it('returns the outermost frame URL for V8, Firefox and Safari stacks', () => {
     expect(originatingScriptUrl(CHROME_FROM_EXTENSION)).toBe(
@@ -62,6 +67,7 @@ describe('isForeignLog', () => {
     expect(isForeignLog('all links count 0', CHROME_FROM_EXTENSION)).toBe(true);
     expect(isForeignLog('x', FIREFOX_FROM_EXTENSION)).toBe(true);
     expect(isForeignLog('x', SAFARI_FROM_EXTENSION)).toBe(true);
+    expect(isForeignLog('x', SAFARI_FROM_MASKED_EXTENSION)).toBe(true);
   });
 
   it('keeps app logs even when an extension wraps console mid-stack', () => {

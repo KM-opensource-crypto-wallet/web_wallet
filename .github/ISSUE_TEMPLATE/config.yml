@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: DOK Wallet support
+    url: https://t.me/dokwallet
+    about: Questions about your wallet, funds or account. Not for bug reports.
+  - name: KIML Wallet support
+    url: https://t.me/kimlwallet
+    about: Questions about your wallet, funds or account. Not for bug reports.

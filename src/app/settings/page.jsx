@@ -3,20 +3,24 @@ import {walletRoutes} from 'utils/routes';
 import React from 'react';
 import {useSelector, useDispatch} from 'react-redux';
 import {
+  getErrorReporting,
   getLocalCurrency,
   getLockTime,
   isWalletReset,
 } from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {selectCurrentWalletClientId} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {getTutorialVideos} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
-import {setResetWallet} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
+import {
+  setErrorReporting,
+  setResetWallet,
+} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
 import s from './Settings.module.css';
 
 const icons = require(`assets/images/settings`).default;
 import Link from 'next/link';
 import {getPrivacyUrl, getTermsUrl} from 'whitelabel/whiteLabelInfo';
 import {FormControlLabel, Radio, RadioGroup, Switch} from '@mui/material';
-import {Password, Security} from '@mui/icons-material';
+import {BugReportOutlined, Password, Security} from '@mui/icons-material';
 import {useLocale, useTranslations} from 'next-intl';
 import {setUserLocale} from 'src/utils/updateLocale';
 import {isBackupRestoreEnabled} from 'whitelabel/whiteLabelInfo';
@@ -67,6 +71,12 @@ const Settings = ({navigation}) => {
   const onChangeApplyRateLimit = e => {
     const value = e?.target.checked;
     dispatch(setResetWallet(value));
+  };
+
+  const errorReports = useSelector(getErrorReporting) === true;
+
+  const onChangeErrorReports = e => {
+    dispatch(setErrorReporting(e?.target.checked));
   };
 
   const onPressSentryTest = () => {
@@ -258,6 +268,27 @@ const Settings = ({navigation}) => {
               checked={rateLimitCheck}
               defaultChecked={rateLimitCheck}
               onChange={onChangeApplyRateLimit}
+              color='warning'
+            />
+          </div>
+        </div>
+        <div className={s.btn}>
+          <BugReportOutlined />
+          <div className={s.box}>
+            <div className={s.subBox}>
+              <p id='error-reports-title' className={s.btnTitle}>
+                {'Error Reports'}
+              </p>
+              <p className={s.btnText}>
+                {
+                  'Send crash and error reports to Sentry so we can find and fix problems.'
+                }
+              </p>
+            </div>
+            <Switch
+              checked={errorReports}
+              onChange={onChangeErrorReports}
+              inputProps={{'aria-labelledby': 'error-reports-title'}}
               color='warning'
             />
           </div>

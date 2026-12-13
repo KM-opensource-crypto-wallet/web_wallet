@@ -27,6 +27,55 @@ describe('scrubString', () => {
     expect(scrubString(`key=${HEX64}`)).toBe('key=[REDACTED_HEX]');
   });
 
+  it('redacts EVM addresses', () => {
+    expect(
+      scrubString(
+        'balance for 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 failed',
+      ),
+    ).toBe('balance for [REDACTED_ADDRESS] failed');
+  });
+
+  it('redacts EVM addresses inside identifiers and URLs', () => {
+    const address = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045';
+    expect(scrubString(`addr_${address}_balance`)).toBe(
+      'addr_[REDACTED_ADDRESS]_balance',
+    );
+    expect(scrubString(`/address/${address}/tx`)).toBe(
+      '/address/[REDACTED_ADDRESS]/tx',
+    );
+    expect(scrubString(address.replace('0x', '0X'))).toBe('[REDACTED_ADDRESS]');
+  });
+
+  it('redacts EVM addresses after URL-encoded delimiters', () => {
+    const address = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045';
+    expect(scrubString(`?params=%5B%22${address}%22%5D`)).toBe(
+      '?params=%5B%22[REDACTED_ADDRESS]%22%5D',
+    );
+    expect(scrubString(`/address%2f${address}`)).toBe(
+      '/address%2f[REDACTED_ADDRESS]',
+    );
+    expect(scrubString(`id${address}`)).toBe(`id${address}`);
+  });
+
+  it('redacts an address after a JSON escape in stringified text', () => {
+    const address = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045';
+    expect(scrubString(JSON.stringify(`failed for\n${address}`))).toBe(
+      '"failed for\\n[REDACTED_ADDRESS]"',
+    );
+    expect(scrubString(JSON.stringify(`a\t${address}`))).toBe(
+      '"a\\t[REDACTED_ADDRESS]"',
+    );
+  });
+
+  it('redacts a 32-byte padded address as hex, not as an address', () => {
+    const topic = `0x${'0'.repeat(24)}d8da6bf26964af9d7eed9e03e53415d37aa96045`;
+    expect(scrubString(topic)).toBe('[REDACTED_HEX]');
+  });
+
+  it('leaves shorter hex such as a function selector alone', () => {
+    expect(scrubString('selector 0xa9059cbb')).toBe('selector 0xa9059cbb');
+  });
+
   it('redacts a WIF private key', () => {
     expect(scrubString(`wif ${WIF}`)).toBe('wif [REDACTED_KEY]');
   });
