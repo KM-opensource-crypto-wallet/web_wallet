@@ -44,6 +44,7 @@ import {
 } from 'components/WalletConnectMessageTree';
 import {clearWalletConnectTransactionData} from 'dok-wallet-blockchain-networks/redux/walletConnect/walletConnectSlice';
 import {
+  FEE_SET_WHEN_SIGNING,
   getEvmTxMaxFeeWei,
   reviewEvmWalletConnectTx,
   reviewWalletSendCalls,
@@ -294,6 +295,8 @@ const WalletConnectTransactionModal = props => {
           expectedSignerAddress: tx.from,
           transactionFees,
           fiatTransactionFees,
+          // No gas price or gas limit from the site: the signer fills them in.
+          feeUnknown: maxFeeWei == null,
           toAddress: tx.to,
         };
       }
@@ -607,14 +610,25 @@ const WalletConnectTransactionModal = props => {
                   <TxCalldataView review={evmReview} />
                 </div>
                 <div className={styles.box}>
-                  {!!finalTransactionFee && (
+                  {getTransactionRequestData?.feeUnknown ? (
                     <DetailRow
                       label={'Network Fee'}
-                      value={`${finalTransactionFee} ${walletData?.chain_symbol}`}
+                      value={FEE_SET_WHEN_SIGNING}
                     />
+                  ) : (
+                    !!finalTransactionFee && (
+                      <DetailRow
+                        label={'Network Fee'}
+                        value={`${finalTransactionFee} ${walletData?.chain_symbol}`}
+                      />
+                    )
                   )}
                   <DetailRow
-                    label={'Max Total'}
+                    label={
+                      getTransactionRequestData?.feeUnknown
+                        ? 'Total (before network fee)'
+                        : 'Max Total'
+                    }
                     value={`${currencySymbol[localCurrency]}${totalValue || 0}`}
                   />
                 </div>

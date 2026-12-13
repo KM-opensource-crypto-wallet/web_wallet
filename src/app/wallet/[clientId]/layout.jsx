@@ -74,5 +74,12 @@ export default function WalletScopedLayout({children}) {
     router,
   ]);
 
+  // Draw nothing for a hidden (locked) wallet while the effect above
+  // redirects: its pages (the recovery phrase among them) must not render
+  // even for a moment.
+  const urlWallet = allWallets?.find(item => item?.clientId === clientId);
+  if (urlWallet && isWalletHiddenAndLocked(urlWallet)) {
+    return null;
+  }
   return children;
 }

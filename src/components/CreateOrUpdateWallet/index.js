@@ -31,6 +31,7 @@ import {wallet} from 'data/data';
 // import MaterialCommunityIcons from "react-native-vector-icons/MaterialCommunityIcons";
 // import ModalDelete from "components/ModalDelete";
 import {
+  isWalletHiddenAndLocked,
   selectCurrentWalletClientId,
   selectAllWalletName,
   selectAllWallets,
@@ -107,10 +108,14 @@ const CreateOrUpdateWallet = () => {
   const [wrong, setWrong] = useState(false);
   const isCurrentWallet = walletName === defaultNewWalletName;
 
-  // The wallet being edited (only reachable while it's visible), as opposed to
-  // `currentWallet` which is the globally active wallet.
+  // The wallet being edited, as opposed to `currentWallet` which is the
+  // globally active wallet.
   const editingWallet =
     allWallets.find(item => item?.clientId === walletClientId) || null;
+  // A hidden (locked) wallet cannot be edited, backed up or deleted from here:
+  // its URL can come back through browser history or a bookmark.
+  const isEditingHiddenWallet =
+    !!editingWallet && isWalletHiddenAndLocked(editingWallet);
 
   // Coin scan (1 per 24h per wallet) targets the wallet being edited
   const scanTargetClientId = walletClientId ?? currentWalletClientId;
@@ -151,6 +156,12 @@ const CreateOrUpdateWallet = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (isEditingHiddenWallet) {
+      router.replace('/home');
+    }
+  }, [isEditingHiddenWallet, router]);
 
   // useLayoutEffect(() => {
   //   if (!isCurrentWallet && walletName) {
@@ -281,6 +292,10 @@ const CreateOrUpdateWallet = () => {
       .required('* Name cannot be empty')
       .notOneOf(finalAllWallets, 'The name of wallet already existed'),
   });
+
+  if (isEditingHiddenWallet) {
+    return null;
+  }
 
   return (
     <div className={s.safeAreaView}>
