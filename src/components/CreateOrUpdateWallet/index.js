@@ -190,8 +190,14 @@ const CreateOrUpdateWallet = () => {
 
   const validateNewWalletName = value => {
     if (currentWallet?.walletName !== value) {
-      const wrong = allWallets.some(({walletName}, index) => {
-        if (walletName === value && index !== currentWallet.id) {
+      // Visible wallets only: the warning must not show that a hidden
+      // wallet has this name.
+      const wrong = allWallets.some((wallet, index) => {
+        if (
+          !isWalletHiddenAndLocked(wallet) &&
+          wallet?.walletName === value &&
+          index !== currentWallet.id
+        ) {
           return true;
         }
         return false;
