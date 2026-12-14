@@ -5,6 +5,10 @@ import styles from './CryptoProviders.module.css';
 import {shallowEqual, useDispatch, useSelector} from 'react-redux';
 import {getUserCoinsOptions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {getBuyCryptoUrl} from 'dok-wallet-blockchain-networks/service/dokApi';
+import {
+  BUY_LINK_MESSAGES,
+  getBuyLinkProblem,
+} from 'dok-wallet-blockchain-networks/helper/buyLink';
 import GoBackButton from 'components/GoBackButton';
 import Image from 'next/image';
 import {
@@ -126,7 +130,14 @@ const CryptoProviders = () => {
       if (item.title?.toLowerCase() === '51pegasi') {
         return window.open('https://www.51pegasi.com/login', '_blank');
       } else if (url) {
-        return window.open(url, '_blank');
+        // A provider link is opened only when it is https and, if it names
+        // a delivery address, that address is this wallet's own.
+        const problem = getBuyLinkProblem(url, selectedCoin?.walletAddress);
+        if (problem) {
+          toast.error(BUY_LINK_MESSAGES[problem]);
+          return;
+        }
+        return window.open(url, '_blank', 'noopener');
       } else {
         pendingTab = window.open('about:blank', '_blank');
         if (!pendingTab) {
@@ -147,6 +158,16 @@ const CryptoProviders = () => {
         if (!redirectUrl) {
           pendingTab.close();
           toast.error('Unable to generate provider link');
+          return;
+        }
+        const problem = getBuyLinkProblem(
+          redirectUrl,
+          selectedCoin?.walletAddress,
+          resp?.deliveryAddress,
+        );
+        if (problem) {
+          pendingTab.close();
+          toast.error(BUY_LINK_MESSAGES[problem]);
           return;
         }
         pendingTab.location.replace(redirectUrl);

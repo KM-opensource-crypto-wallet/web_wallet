@@ -47,10 +47,9 @@ import {
   getCustomRPCWithData,
   selectAllCustomRpc,
 } from 'dok-wallet-blockchain-networks/redux/customRpc/customRpcSelectors';
-import {findLookalikeAddress} from 'dok-wallet-blockchain-networks/helper/addressPoisoning';
 import {getBolt11InvoiceAmount} from 'dok-wallet-blockchain-networks/helper/bolt11';
-import {getSentAddressHistory} from 'dok-wallet-blockchain-networks/redux/sentAddressHistory/sentAddressHistorySelectors';
 import ModalAddressPoisoningWarning from 'components/ModalAddressPoisoningWarning';
+import useAddressPoisoningCheck from 'src/hooks/useAddressPoisoningCheck';
 import {useHederaRecipientLookup} from 'src/hooks/useHederaAccount';
 
 const HEDERA_LOOKUP_DEBOUNCE_MS = 400;
@@ -98,8 +97,12 @@ const SendFunds = () => {
   const isHedera = currentCoin?.chain_name === 'hedera';
   const allCustomRPC = useSelector(selectAllCustomRpc);
   const currentWallet = useSelector(selectCurrentWallet);
-  const sentAddressHistory = useSelector(getSentAddressHistory);
-  const [poisonWarning, setPoisonWarning] = useState(null);
+  const {
+    poisonWarning,
+    checkPoisoningThenProceed,
+    cancelPoisonWarning,
+    confirmPoisonWarning,
+  } = useAddressPoisoningCheck(currentCoin?.chain_name);
   const getHederaChain = useCallback(
     () =>
       getChain(
@@ -212,27 +215,6 @@ const SendFunds = () => {
       currentWallet?.clientId,
       currentWallet?.phrase,
     ],
-  );
-
-  const checkPoisoningThenProceed = useCallback(
-    (resolvedToAddress, proceed) => {
-      const lookalikeAddress = findLookalikeAddress({
-        inputAddress: resolvedToAddress,
-        chain_name: currentCoin?.chain_name,
-        sentHistory: sentAddressHistory,
-        addressBook: [],
-      });
-      if (lookalikeAddress) {
-        setPoisonWarning({
-          suspiciousAddress: resolvedToAddress,
-          matchedAddress: lookalikeAddress,
-          onConfirm: proceed,
-        });
-      } else {
-        proceed();
-      }
-    },
-    [currentCoin?.chain_name, sentAddressHistory],
   );
 
   const handleSubmitForm = async values => {
@@ -722,12 +704,8 @@ const SendFunds = () => {
           visible={!!poisonWarning}
           suspiciousAddress={poisonWarning?.suspiciousAddress}
           matchedAddress={poisonWarning?.matchedAddress}
-          onCancel={() => setPoisonWarning(null)}
-          onContinue={() => {
-            const pending = poisonWarning;
-            setPoisonWarning(null);
-            pending?.onConfirm?.();
-          }}
+          onCancel={cancelPoisonWarning}
+          onContinue={confirmPoisonWarning}
         />
       </div>
     </>

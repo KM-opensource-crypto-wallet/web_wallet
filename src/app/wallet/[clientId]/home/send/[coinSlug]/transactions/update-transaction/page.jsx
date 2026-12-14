@@ -20,6 +20,11 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import {sendPendingTransactions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
+  needsSpeedUpCheck,
+  SPEED_UP_CHECK_LABEL,
+  SPEED_UP_CHECK_NOTICE,
+} from 'dok-wallet-blockchain-networks/helper/pendingPayment';
+import {
   getCustomizePublicAddress,
   isCustomAddressNotSupportedChain,
 } from 'dok-wallet-blockchain-networks/helper';
@@ -37,6 +42,14 @@ const UpdateTransaction = () => {
   const [showModal, setShowModal] = useState(false);
   const isCancelTransactionRef = useRef(false);
   const router = useRouter();
+  // A Speed up of a payment the app has no copy of its own for: the user
+  // confirms the receiver and amount first.
+  const fetchedTransaction = transactionData?.transactionData;
+  const needsCheck = needsSpeedUpCheck(fetchedTransaction, false);
+  // The tick belongs to one fetched transaction: fetching again clears it.
+  const [checkedFor, setCheckedFor] = useState(null);
+  const checked = !!fetchedTransaction && checkedFor === fetchedTransaction;
+  const isSpeedUpDisabled = needsCheck && !checked;
 
   useEffect(() => {
     return () => {
@@ -131,6 +144,27 @@ const UpdateTransaction = () => {
             </p>
           </div>
         </div>
+        {needsCheck && (
+          <div className={styles.box}>
+            <p className={styles.title}>{SPEED_UP_CHECK_NOTICE}</p>
+            <p className={styles.title}>{'Receiver'}</p>
+            <p className={styles.boxBalance} style={{wordBreak: 'break-all'}}>
+              {tx?.to}
+            </p>
+            <label
+              className={styles.title}
+              style={{display: 'flex', gap: 10, alignItems: 'center'}}>
+              <input
+                type='checkbox'
+                checked={checked}
+                onChange={e =>
+                  setCheckedFor(e.target.checked ? fetchedTransaction : null)
+                }
+              />
+              <span>{SPEED_UP_CHECK_LABEL}</span>
+            </label>
+          </div>
+        )}
       </div>
     );
   };
@@ -231,8 +265,12 @@ const UpdateTransaction = () => {
             <button
               className={styles.button}
               onClick={onPressSpeedupTransaction}
-              disabled={isSubmitting}
-              style={isSubmitting ? {backgroundColor: 'var(--gray)'} : {}}>
+              disabled={isSubmitting || isSpeedUpDisabled}
+              style={
+                isSubmitting || isSpeedUpDisabled
+                  ? {backgroundColor: 'var(--gray)'}
+                  : {}
+              }>
               Speed up transaction
             </button>
             <button

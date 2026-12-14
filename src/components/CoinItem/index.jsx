@@ -138,9 +138,16 @@ const CoinItem = ({
           {number === 1 && (
             <div className={styles.itemNumber}>
               <p className={styles.title}>{item?.totalBalance}</p>
-              <p className={styles.text}>
-                {currencySymbol[localCurrency] || ''} {item?.totalBalanceCourse}
-              </p>
+              {item?.isUnverifiedTicker ? (
+                // Its ticker belongs to a listed coin of this network, so no
+                // value is shown for it.
+                <p className={styles.text}>{'Unverified token'}</p>
+              ) : (
+                <p className={styles.text}>
+                  {currencySymbol[localCurrency] || ''}{' '}
+                  {item?.totalBalanceCourse}
+                </p>
+              )}
             </div>
           )}
         </button>
