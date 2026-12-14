@@ -22,6 +22,7 @@ import {
   reassignCurrentWalletIfHidden,
   repairWalletContracts,
   resetCoinsToDefaultAddressForPrivacyMode,
+  recoverVaultOnlyWallets,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
   vaultLocked,
@@ -44,6 +45,10 @@ import {
   finalizeLegacyMigration,
   peekOrphanLegacyState,
 } from 'redux/storage/migrateLegacyRoot';
+import {
+  findVaultOnlyWallets,
+  withoutVaultWallets,
+} from 'dok-wallet-blockchain-networks/security/vaultOnlyWallets';
 
 export const UNLOCK_ERROR_CODES = Object.freeze({
   ...VAULT_ERROR_CODES,
@@ -166,6 +171,23 @@ const rollbackUnlock = dispatch => {
 
 // Also the restore fast path (vaultRecovery): a vault without an account whose
 // sealed wallets are still on disk is unlocked exactly like a login.
+// Rebuilds, in the background, the wallets the saved list lost. Counts only
+// in the report: the entries carry the phrases and keys.
+const recoverLostWallets = (dispatch, {carry, rebuild, deleted}) => {
+  const kept = Object.keys(carry).length;
+  if (kept || deleted.length) {
+    captureError(new Error('Vault holds wallets the wallet list does not'), {
+      level: 'warning',
+      tags: {area: 'vault', op: 'vault_only_wallets'},
+      extra: {kept, rebuild: rebuild.length, dropped: deleted.length},
+    });
+  }
+  if (rebuild.length) {
+    const entries = Object.fromEntries(rebuild.map(id => [id, carry[id]]));
+    dispatch(recoverVaultOnlyWallets({entries}));
+  }
+};
+
 export const completeUnlock = async (dispatch, getState, payload, via) => {
   try {
     unsealStorage(await vault.getStateKey());
@@ -191,11 +213,22 @@ export const completeUnlock = async (dispatch, getState, payload, via) => {
     rollbackUnlock(dispatch);
     throw error;
   }
-  vaultSync.markSynced(payload);
+  // Wallets the vault holds but the saved list lost (a failed save): kept in
+  // every vault write and rebuilt below. A deleted or re-imported one is
+  // dropped instead.
+  const vaultOnly = findVaultOnlyWallets(
+    payload,
+    getState().wallets?.allWallets,
+    getState().wallets?.deletedWalletIds,
+  );
+  vaultSync.markSynced(withoutVaultWallets(payload, vaultOnly.deleted), {
+    carryForward: vaultOnly.carry,
+  });
   enableSealedWrites();
   dispatch(vaultUnlocked());
   addBreadcrumb('auth', 'vault.unlocked', {via});
   runPostUnlockThunks(dispatch);
+  recoverLostWallets(dispatch, vaultOnly);
   try {
     await finalizeLegacyMigration({getState});
   } catch (error) {
