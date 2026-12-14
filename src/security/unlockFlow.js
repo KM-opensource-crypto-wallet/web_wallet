@@ -23,6 +23,7 @@ import {
   repairWalletContracts,
   resetCoinsToDefaultAddressForPrivacyMode,
   recoverVaultOnlyWallets,
+  setWalletRevealed,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
   vaultLocked,
@@ -50,9 +51,10 @@ import {
   withoutVaultWallets,
 } from 'dok-wallet-blockchain-networks/security/vaultOnlyWallets';
 import {
+  isWalletSealed,
   loadSealedWallets,
+  prepareHiddenWalletsForUnlock,
   resetHiddenWalletVault,
-  withoutSealedHiddenWallets,
 } from 'dok-wallet-blockchain-networks/security/hiddenWalletVault';
 
 export const UNLOCK_ERROR_CODES = Object.freeze({
@@ -202,16 +204,26 @@ export const completeUnlock = async (dispatch, getState, payload, via) => {
       sealedRehydrated = true;
     }
     // Hidden wallets whose keys are sealed with their code stay sealed:
-    // only their code's check values go back into memory.
+    // only their code's check values go back into memory. A wallet left
+    // revealed gets its keys back only when its saved wallet key still opens
+    // its sealed copy; otherwise it is hidden again and its code reveals it.
     loadSealedWallets(payload);
-    dispatch(
-      hydrateWalletSecrets(
-        withoutSealedHiddenWallets(payload, getState().wallets?.allWallets),
-      ),
+    const hiddenWallets = await prepareHiddenWalletsForUnlock(
+      payload,
+      getState().wallets?.allWallets,
     );
+    dispatch(hydrateWalletSecrets(hiddenWallets.payload));
+    for (const clientId of hiddenWallets.relock) {
+      dispatch(setWalletRevealed({clientId, isHidden: true}));
+    }
     const allWallets = getState().wallets?.allWallets;
     const missing = findWalletsWithoutKeys(allWallets).filter(
-      clientId => !payload?.sealed?.[clientId],
+      clientId =>
+        !(
+          isWalletSealed(clientId) &&
+          allWallets.find(wallet => wallet?.clientId === clientId)?.hideSettings
+            ?.isHidden
+        ),
     );
     if (missing.length) {
       captureError(new Error('Wallets without secrets after unlock'), {

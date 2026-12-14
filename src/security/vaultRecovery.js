@@ -174,7 +174,12 @@ const chainOfPrivateKey = entry => {
 export const buildRestorePlan = payload => {
   const plan = [];
   let skipped = 0;
-  for (const entry of Object.values(payload?.wallets || {})) {
+  for (const [clientId, entry] of Object.entries(payload?.wallets || {})) {
+    // A hidden wallet sealed with its code comes back hidden, never from a
+    // plain copy (one written while it was revealed): only its code opens it.
+    if (payload?.sealed?.[clientId]) {
+      continue;
+    }
     if (entry?.phrase) {
       plan.push({phrase: entry.phrase});
       continue;
