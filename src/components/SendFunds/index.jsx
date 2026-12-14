@@ -1,4 +1,8 @@
 'use client';
+import {
+  parseXrpDestinationTag,
+  XRP_TAG_ERROR,
+} from 'dok-wallet-blockchain-networks/helper/xrpTag';
 
 import {useAppRoutes} from 'src/hooks/useAppRoutes';
 import React, {useState, useEffect, useRef, useMemo, useCallback} from 'react';
@@ -269,6 +273,19 @@ const SendFunds = () => {
           return;
         }
       }
+    }
+    // XRP: the memo field is the destination tag. Anything that is not a tag
+    // is refused here (the send refuses it too) so it is never left out.
+    if (
+      currentCoin?.chain_name === 'ripple' &&
+      parseXrpDestinationTag(values?.memo) === undefined
+    ) {
+      showToast({
+        type: 'errorToast',
+        title: 'Invalid MEMO or TAG',
+        message: XRP_TAG_ERROR,
+      });
+      return;
     }
     if (new BigNumber(values.amount).gt(availableAmount)) {
       setModal(true);

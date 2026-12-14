@@ -230,3 +230,91 @@ describe('claimOnchainDeposit', () => {
     ]);
   });
 });
+
+// What is sent is the payment prepared for exactly that wallet, recipient
+// and amount, never whichever one was prepared last.
+describe('sendLightning', () => {
+  const loadSend = () => {
+    jest.resetModules();
+    build.mockReset();
+    const helper = require('dok-wallet-blockchain-networks/helper');
+    const service = require('myWallet/wallet-lightning.service');
+    helper.convertToSmallAmount.mockImplementation(amount =>
+      String(Math.round(Number(amount) * 1e8)),
+    );
+    // One SDK per wallet. Each prepared payment says what it was prepared for.
+    const sdks = {};
+    build.mockImplementation(async wallet => {
+      sdks[wallet] = sdks[wallet] || {
+        prepareSendPayment: jest.fn(async request => ({
+          wallet,
+          to: request.paymentRequest.input,
+          amount: request.amount,
+          paymentMethod: {type: 'bolt11Invoice', lightningFeeSats: 1},
+        })),
+        sendPayment: jest.fn(async () => ({payment: {id: `paid-${wallet}`}})),
+      };
+      return sdks[wallet];
+    });
+    return {...service, sdks};
+  };
+  const UUID = /^[0-9a-f-]{36}$/;
+
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    console.error.mockRestore();
+  });
+
+  it('is not changed by a later estimate for another wallet, recipient or amount', async () => {
+    const {prepareLightning, sendLightning, sdks} = loadSend();
+    await prepareLightning('wallet-a', 'invoice-1', '0.001');
+    // Estimates that arrive after the user confirmed the payment above.
+    await prepareLightning('wallet-b', 'invoice-9', '5');
+    await prepareLightning('wallet-a', 'invoice-1', '0.5');
+
+    await expect(sendLightning('wallet-a', 'invoice-1', '0.001')).resolves.toBe(
+      'paid-wallet-a',
+    );
+    const sent = sdks['wallet-a'].sendPayment.mock.calls[0][0];
+    expect(sent.prepareResponse).toMatchObject({
+      wallet: 'wallet-a',
+      to: 'invoice-1',
+      amount: 100000n,
+    });
+    expect(sent.idempotencyKey).toMatch(UUID);
+    expect(sdks['wallet-b'].sendPayment).not.toHaveBeenCalled();
+  });
+
+  it('prepares the confirmed payment itself when no estimate for it is on file', async () => {
+    const {prepareLightning, sendLightning, sdks} = loadSend();
+    await prepareLightning('wallet-a', 'invoice-2', '0.5');
+    await sendLightning('wallet-a', 'invoice-1', '0.001');
+    expect(
+      sdks['wallet-a'].sendPayment.mock.calls[0][0].prepareResponse,
+    ).toMatchObject({to: 'invoice-1', amount: 100000n});
+  });
+
+  it('uses the same repeat-safe key when the payment is sent again after a failure', async () => {
+    const {prepareLightning, sendLightning, sdks} = loadSend();
+    await prepareLightning('wallet-a', 'invoice-1', '0.001');
+    sdks['wallet-a'].sendPayment.mockRejectedValueOnce(new Error('timeout'));
+    await expect(
+      sendLightning('wallet-a', 'invoice-1', '0.001'),
+    ).rejects.toThrow('timeout');
+    await prepareLightning('wallet-a', 'invoice-1', '0.001');
+    await sendLightning('wallet-a', 'invoice-1', '0.001');
+    const [first, second] = sdks['wallet-a'].sendPayment.mock.calls.map(
+      call => call[0].idempotencyKey,
+    );
+    expect(second).toBe(first);
+  });
+
+  it('sends nothing without a recipient', async () => {
+    const {prepareLightning, sendLightning, sdks} = loadSend();
+    await prepareLightning('wallet-a', 'invoice-1', '0.001');
+    await expect(sendLightning('wallet-a')).resolves.toBeUndefined();
+    expect(sdks['wallet-a'].sendPayment).not.toHaveBeenCalled();
+  });
+});
