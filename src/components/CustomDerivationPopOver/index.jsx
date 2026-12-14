@@ -12,6 +12,7 @@ import {delay} from 'dok-wallet-blockchain-networks/helper';
 import {showToast} from 'utils/toast';
 import {reportThunkRejection} from 'utils/thunkErrors';
 import DokPopover from 'components/DokPopover';
+import {copySecret, SECRET_CLIPBOARD_SECONDS} from 'utils/copySecret';
 
 const CustomDerivationPopOver = ({selectedItem}) => {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -40,10 +41,14 @@ const CustomDerivationPopOver = ({selectedItem}) => {
         title: 'Private key unavailable. Please log in again.',
       });
     } else {
-      navigator.clipboard.writeText(selectedItem?.privateKey);
-      showToast({
-        type: 'successToast',
-        title: 'Private Key copied',
+      copySecret(selectedItem?.privateKey).then(copied => {
+        if (copied) {
+          showToast({
+            type: 'successToast',
+            title: 'Private Key copied',
+            message: `The clipboard is cleared after ${SECRET_CLIPBOARD_SECONDS} seconds.`,
+          });
+        }
       });
     }
   }, [
