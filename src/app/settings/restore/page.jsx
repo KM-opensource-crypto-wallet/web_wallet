@@ -16,6 +16,7 @@ import GoBackButton from 'components/GoBackButton';
 import UserMenu from 'components/UserMenu';
 import DriveGuideModal from 'components/DriveGuideModal';
 import ModalBackupPassword from 'components/ModalBackupPassword';
+import ModalConfirm from 'components/ModalConfirm';
 import ModalDeleteBackup from 'components/ModalDeleteBackup';
 import WalletSelectionCard from 'components/WalletSelectionCard';
 import {useSession, signIn, signOut} from 'next-auth/react';
@@ -37,6 +38,8 @@ const RestorePage = () => {
   const [encryptedBackup, setEncryptedBackup] = useState(null);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [passwordError, setPasswordError] = useState('');
+  // An old backup without a backup password, waiting for the user's choice.
+  const [legacyBackup, setLegacyBackup] = useState(null);
   const [hasMounted, setHasMounted] = useState(false);
 
   // Mark as mounted to prevent hydration mismatch
@@ -51,9 +54,14 @@ const RestorePage = () => {
     }
   }, [router]);
 
-  const processBackupData = useCallback(data => {
+  // `fromLegacyBackup`: the backup has no backup password. Its wallets keep
+  // only their phrase or key; addresses and keys are worked out again from
+  // that secret when they are restored.
+  const processBackupData = useCallback((data, {fromLegacyBackup} = {}) => {
     if (data && data.wallets && Array.isArray(data.wallets)) {
-      const wallets = data.wallets.filter(w => w.phrase || w.privateKey);
+      const wallets = data.wallets
+        .filter(w => w.phrase || w.privateKey)
+        .map(w => (fromLegacyBackup ? {...w, fromLegacyBackup: true} : w));
       setRestorableWallets(wallets);
       setSelectedWalletIds(wallets.map(w => w.clientId));
     } else {
@@ -93,12 +101,16 @@ const RestorePage = () => {
     setLoading(true);
     setError(null);
     try {
-      const {encryptedData, needsPassword} = await fetchEncryptedBackup();
+      const {encryptedData, needsPassword, isLegacy} =
+        await fetchEncryptedBackup();
 
       if (needsPassword) {
         setEncryptedBackup(encryptedData);
         setPasswordError('');
         setShowPasswordModal(true);
+      } else if (isLegacy) {
+        // Opens without a password: the user decides first.
+        setLegacyBackup(encryptedData);
       } else {
         processBackupData(await decryptBackup(encryptedData));
       }
@@ -211,6 +223,28 @@ const RestorePage = () => {
     }
   };
 
+  const handleLegacyContinue = async () => {
+    const encrypted = legacyBackup;
+    setLegacyBackup(null);
+    try {
+      processBackupData(await decryptBackup(encrypted), {
+        fromLegacyBackup: true,
+      });
+    } catch (err) {
+      setError(err);
+      showToast({
+        type: 'errorToast',
+        title: 'Restore Failed',
+        message: err?.message || 'Failed to read the backup.',
+      });
+    }
+  };
+
+  const handleLegacyCancel = () => {
+    setLegacyBackup(null);
+    setRestorableWallets([]);
+  };
+
   const handlePasswordCancel = () => {
     setShowPasswordModal(false);
     setPasswordError('');
@@ -274,12 +308,15 @@ const RestorePage = () => {
         ).unwrap();
         const successCount = result?.newWallets?.length || 0;
         const failCount = result?.failedWallets?.length || 0;
+        const fromLegacyBackup = walletsToRestore.some(w => w.fromLegacyBackup);
 
         if (successCount > 0) {
           showToast({
             type: 'successToast',
             title: 'Restore Complete',
-            message: `Restored ${successCount} wallets.`,
+            message: fromLegacyBackup
+              ? `Restored ${successCount} wallets. Back up again to protect your backup with a password.`
+              : `Restored ${successCount} wallets.`,
           });
           router.push('/settings');
         } else if (failCount > 0) {
@@ -480,6 +517,16 @@ const RestorePage = () => {
         visible={showDeleteModal}
         hideModal={() => setShowDeleteModal(false)}
         onConfirm={handleDeleteBackup}
+      />
+
+      <ModalConfirm
+        visible={!!legacyBackup}
+        title='Older backup without a password'
+        description="This backup was made by an older version of the app and has no backup password, so anyone who could change your Google Drive files could have changed it. Restore it only if you made it yourself. The wallets' addresses will be worked out again from their recovery phrases or keys. Back up again afterwards to protect your backup with a password."
+        yesButtonTitle='Restore'
+        noButtonTitle='Cancel'
+        onPressYes={handleLegacyContinue}
+        onPressNo={handleLegacyCancel}
       />
     </div>
   );

@@ -34,38 +34,42 @@ export async function POST(req) {
 
     const drive = google.drive({version: 'v3', auth});
 
-    // 1. List files to see if a backup already exists
+    // 1. List the backup files, newest first
     const listRes = await drive.files.list({
       q: `name = '${BACKUP_FILE_NAME}' and 'appDataFolder' in parents and trashed = false`,
       spaces: 'appDataFolder',
-      fields: 'files(id, name)',
+      fields: 'files(id, name, modifiedTime)',
+      orderBy: 'modifiedTime desc',
     });
 
-    const existingFiles = listRes.data.files || [];
-
-    // 2. Delete existing files
-    for (const file of existingFiles) {
-      await drive.files.delete({fileId: file.id});
-    }
-
-    // 3. Upload new file
-    const fileMetadata = {
-      name: BACKUP_FILE_NAME,
-      parents: ['appDataFolder'],
-    };
+    const [newestFile, ...olderFiles] = listRes.data.files || [];
 
     const media = {
       mimeType: 'application/json',
       body: fileContent,
     };
 
-    const createRes = await drive.files.create({
-      resource: fileMetadata,
-      media: media,
-      fields: 'id',
-    });
+    // 2. Write: the newest file is updated in place, so a failed upload
+    // leaves the previous backup as it was.
+    let fileId;
+    if (newestFile) {
+      await drive.files.update({fileId: newestFile.id, media});
+      fileId = newestFile.id;
+    } else {
+      const createRes = await drive.files.create({
+        resource: {name: BACKUP_FILE_NAME, parents: ['appDataFolder']},
+        media,
+        fields: 'id',
+      });
+      fileId = createRes.data.id;
+    }
 
-    return NextResponse.json({success: true, fileId: createRes.data.id});
+    // 3. Only then remove older copies an earlier run may have left.
+    for (const file of olderFiles) {
+      await drive.files.delete({fileId: file.id}).catch(() => {});
+    }
+
+    return NextResponse.json({success: true, fileId});
   } catch (error) {
     console.error('Backup API Error:', error);
     // Check for auth errors

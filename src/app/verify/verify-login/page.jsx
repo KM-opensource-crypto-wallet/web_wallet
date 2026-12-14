@@ -36,7 +36,6 @@ import {
   logInSuccess,
 } from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
 import {useDispatch, useSelector} from 'react-redux';
-import * as vault from 'dok-wallet-blockchain-networks/security/vault';
 import {
   selectAllWallets,
   selectCurrentWalletClientId,
@@ -44,11 +43,17 @@ import {
 import GoBackButton from 'components/GoBackButton';
 import {getAppSubTitle} from 'whitelabel/whiteLabelInfo';
 import {ThemeContext} from 'theme/ThemeContext';
+import {
+  secretAccessWaitMessage,
+  verifySecretAccessPassword,
+} from 'security/secretAccess';
 // import RNScreenshotPrevent from 'react-native-screenshot-prevent';
 
 const VerifyLoginScreen = () => {
   const [hide, setHide] = useState(true);
   const [wrong, setWrong] = useState(false);
+  // Set while wrong passwords make the next try wait.
+  const [waitMessage, setWaitMessage] = useState(null);
   const router = useRouter();
   //   const {theme} = useContext(ThemeContext);
   //   const styles = myStyles(theme);
@@ -124,7 +129,13 @@ const VerifyLoginScreen = () => {
   const onClickLogin = useCallback(
     async values => {
       // Verified by unwrapping the vault key, not by comparing a stored value.
-      const ok = await vault.verifyPassword(values.password).catch(() => false);
+      // Wrong passwords in a row make the next try wait.
+      const {ok, waitSeconds} = await verifySecretAccessPassword(
+        values.password,
+      );
+      setWaitMessage(
+        !ok && waitSeconds > 0 ? secretAccessWaitMessage(waitSeconds) : null,
+      );
       if (ok) {
         router.push(
           `${walletRoutes.verifyCreate(currentWalletClientId)}?showSeedPhrase=true`,
@@ -234,7 +245,7 @@ const VerifyLoginScreen = () => {
               ) : null}
               {wrong === true && (
                 <p className={styles.textWarning}>
-                  * You have entered an invalid password
+                  {waitMessage || '* You have entered an invalid password'}
                 </p>
               )}
 
