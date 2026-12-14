@@ -10,6 +10,7 @@ import React, {
 import s from './AppRouting.module.css';
 import {usePathname, useSearchParams} from 'next/navigation';
 import ReactGA from 'react-ga4';
+import {analyticsPathOf} from 'utils/analyticsPath';
 import Header from '../Header';
 import Sidebar from '../Sidebar';
 import {shallowEqual, useDispatch, useSelector} from 'react-redux';
@@ -128,11 +129,38 @@ function AppRouting({children, wlData}) {
   const masterClientId = useSelector(getMasterClientId);
   const errorReporting = useSelector(getErrorReporting);
 
+  // Google Analytics follows the user's reporting choice and sees the route
+  // only (utils/analyticsPath): no wallet id, no query, no automatic page
+  // view with the real address.
+  const analyticsOn = Boolean(googleAnalyticsKey) && errorReporting === true;
   useEffect(() => {
-    if (googleAnalyticsKey) {
-      ReactGA.initialize(googleAnalyticsKey);
+    if (!googleAnalyticsKey || typeof window === 'undefined') {
+      return;
     }
-  }, [googleAnalyticsKey]);
+    // The standard Google Analytics opt-out flag, also for a script that is
+    // already loaded.
+    window[`ga-disable-${googleAnalyticsKey}`] = !analyticsOn;
+    if (analyticsOn && !ReactGA.isInitialized) {
+      ReactGA.initialize(googleAnalyticsKey, {
+        gtagOptions: {
+          send_page_view: false,
+          page_location: `${window.location.origin}${analyticsPathOf(
+            window.location.pathname,
+          )}`,
+        },
+      });
+    }
+  }, [googleAnalyticsKey, analyticsOn]);
+
+  useEffect(() => {
+    if (!analyticsOn || !ReactGA.isInitialized) {
+      return;
+    }
+    const page = analyticsPathOf(pathname);
+    const page_location = `${window.location.origin}${page}`;
+    ReactGA.set({page_location, page_path: page});
+    ReactGA.send({hitType: 'pageview', page, page_location});
+  }, [analyticsOn, pathname]);
 
   // Attribute every event/log to this browser profile. The id is created after
   // rehydrate (createIfNotExistsMasterClientId) and cleared on wallet reset.

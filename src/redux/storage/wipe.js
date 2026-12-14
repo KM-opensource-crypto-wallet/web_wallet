@@ -3,8 +3,8 @@
 // the old ciphertext on disk (defect W4). This removes every local trace.
 //
 // Order: purge (stop the persistoid writing) → vault items → close connections
-// → delete both databases → legacy localStorage blob → WalletConnect cache →
-// error-report choice.
+// → delete both databases → legacy localStorage blob → WalletConnect cache and
+// database → error-report choice.
 // Each step is independent; errors are collected and the first rethrown.
 import * as secureStore from 'security/secureStore';
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
@@ -16,6 +16,9 @@ import {resetBootstrap} from './bootstrap';
 import {sealStorage} from './sealedStorage';
 import {STATE_DB_NAME, stateDatabase} from './stateDb';
 import {SECURE_DB_NAME} from 'security/secureStore';
+
+// Where @walletconnect/keyvaluestorage keeps its data in a browser.
+export const WALLET_CONNECT_DB_NAME = 'WALLET_CONNECT_V2_INDEXED_DB';
 
 // The pre-vault single blob written by redux-persist (key 'root').
 export const LEGACY_ROOT_KEY = 'persist:root';
@@ -53,6 +56,11 @@ export const wipeAllLocalData = async ({persistor} = {}) => {
   await attempt('stateDb', () => deleteDatabase(STATE_DB_NAME));
   await attempt('legacy', removeLegacyRootBlob);
   await attempt('walletconnect', () => clearWalletConnectStorageCache());
+  // WalletConnect's own database (sessions and pairings), so they do not
+  // come back for the next account.
+  await attempt('walletconnectDb', () =>
+    deleteDatabase(WALLET_CONNECT_DB_NAME),
+  );
   // The localStorage copy instrumentation-client.js reads to start Sentry.
   await attempt('errorReporting', clearErrorReportingChoice);
 
