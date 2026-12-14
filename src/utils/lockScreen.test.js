@@ -1,0 +1,43 @@
+/**
+ * Which pages are shown only while the vault is unlocked.
+ *
+ *   npx jest src/utils/lockScreen.test.js
+ */
+import {isProtectedPath, loginPathFor} from 'utils/lockScreen';
+
+describe('isProtectedPath', () => {
+  it.each([
+    '/home',
+    '/wallet/abc/home/send/eth/transactions',
+    '/settings',
+    '/verify/verify-login',
+    '/contact-us',
+    '/wallets',
+    '/authors',
+  ])('%s needs the vault unlocked', pathname => {
+    expect(isProtectedPath(pathname)).toBe(true);
+  });
+
+  it.each([
+    '/',
+    '/auth',
+    '/auth/login',
+    '/auth/registration',
+    '/auth/restore-from-device',
+    '/auth/learn-reset/',
+    '/masterclick-privacy-policy',
+    '/masterclick-terms-conditions/',
+    undefined,
+    null,
+  ])('%s does not', pathname => {
+    expect(isProtectedPath(pathname)).toBe(false);
+  });
+});
+
+describe('loginPathFor', () => {
+  it('sends to login and back to the page afterwards', () => {
+    expect(loginPathFor('/wallet/a b/home')).toBe(
+      '/auth/login?redirectRoute=%2Fwallet%2Fa%20b%2Fhome',
+    );
+  });
+});

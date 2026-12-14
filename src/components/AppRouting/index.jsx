@@ -1,6 +1,12 @@
 'use client';
 import {getRouteNameFromPathname} from 'utils/routes';
-import React, {useCallback, useContext, useEffect, useState} from 'react';
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import s from './AppRouting.module.css';
 import {usePathname, useSearchParams} from 'next/navigation';
 import ReactGA from 'react-ga4';
@@ -37,7 +43,12 @@ import {setErrorReporting} from 'dok-wallet-blockchain-networks/redux/settings/s
 import {initWalletConnect} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import {setIsWalletConnectInitialized} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {hasLocaleCookie, resolveDefaultLocale} from 'utils/localeCookie';
-import {clearSkipLockScreen, shouldSkipLockScreen} from 'utils/lockScreen';
+import {
+  clearSkipLockScreen,
+  isProtectedPath,
+  loginPathFor,
+  shouldSkipLockScreen,
+} from 'utils/lockScreen';
 import {
   clearWalletConnectStorageCache,
   createAIDIfNotExists,
@@ -206,12 +217,7 @@ function AppRouting({children, wlData}) {
     if (typeof window === 'undefined' || !hasAccount || !(lockTime > 0)) {
       return;
     }
-    const isProtectedRoute =
-      !pathname?.includes('/auth') &&
-      pathname !== '/' &&
-      !publicRoutes.includes(pathname) &&
-      !allPublicRoutes.includes(pathname);
-    if (!isProtectedRoute) {
+    if (!isProtectedPath(pathname)) {
       return;
     }
     const AUTO_LOCK_CHECK_INTERVAL_MS = 5000;
@@ -228,8 +234,28 @@ function AppRouting({children, wlData}) {
     return () => clearInterval(intervalId);
   }, [hasAccount, lockTime, pathname, redirectToLoginOnTimeout]);
 
+  // A wallet page reached while the vault is locked (the Back button after
+  // the idle lock or a log out, a link, a typed address) goes to the login
+  // page instead of showing what is still in memory. The first load is
+  // handled below, once the store is loaded.
+  const isLockedPage =
+    rountingDone && hasAccount && !isVaultUnlocked && isProtectedPath(pathname);
+  // The page of the first load is sent to login by the load effect below
+  // (sometimes on purpose without coming back to it); it is not sent again.
+  const loadPathRef = useRef(null);
+  useEffect(() => {
+    if (pathname === loadPathRef.current) {
+      return;
+    }
+    loadPathRef.current = null;
+    if (isLockedPage) {
+      routing.replace(loginPathFor(pathname));
+    }
+  }, [isLockedPage, pathname, routing]);
+
   useEffect(() => {
     if (isReduxStoreLoad) {
+      loadPathRef.current = pathname;
       dispatch(resetIsAdding50MoreAddresses());
       let searchString = searchParams?.toString();
       if (
@@ -409,7 +435,9 @@ function AppRouting({children, wlData}) {
                 <div className={s.side}>
                   <aside className={s.sidebarWrapper}>{<Sidebar />}</aside>
                 </div>
-                <div className={s.main}>{children}</div>
+                <div className={s.main}>
+                  {isLockedPage ? <Loading /> : children}
+                </div>
               </div>
             </div>
           ) : disableMessage ? (

@@ -673,4 +673,51 @@ describe('web unlock flow', () => {
     });
     await expect(vault.unlockWithPassword('new')).resolves.toBeDefined();
   });
+
+  // Legacy wallets waiting for a password say nothing about a vault that is
+  // already on the device: it may hold other wallets, so it is refused like
+  // any vault from earlier.
+  it('createAccount refuses a vault from earlier while legacy state is parked, too', async () => {
+    vault.lock();
+    __resetSealedForTests();
+    resetBootstrap();
+    consumeOrphanLegacyState();
+    await stateDatabase.close();
+    await secureStore.close();
+    global.indexedDB = new IDBFactory();
+    localStorage.setItem(
+      LEGACY_ROOT_KEY,
+      legacyRoot({
+        auth: {isLogin: false, password: ''},
+        wallets: {
+          allWallets: [wallet],
+          currentWalletIndex: 0,
+          masterClientId: 'master',
+        },
+        settings: {theme: 'dark'},
+      }),
+    );
+    await bootstrapStorage();
+    expect(peekOrphanLegacyState()).not.toBeNull();
+    // A vault of its own, holding another wallet's keys.
+    await vault.createVault('old');
+    await vault.saveSecrets({v: 1, wallets: {w9: {phrase: MNEMONIC}}});
+    vault.lock();
+
+    const {store} = require('redux/store');
+    const {
+      createAccount,
+      __resetUnlockFlowForTests,
+    } = require('security/unlockFlow');
+    __resetUnlockFlowForTests();
+    await expect(store.dispatch(createAccount('new'))).rejects.toMatchObject({
+      code: 'vault_exists',
+    });
+    // The vault and the parked wallets are both still there.
+    expect((await vault.unlockWithPassword('old')).wallets.w9.phrase).toBe(
+      MNEMONIC,
+    );
+    expect(peekOrphanLegacyState()).not.toBeNull();
+    vault.lock();
+  });
 });
