@@ -9,7 +9,7 @@ import DokRadioButton from 'components/DokRadioButton';
 import ModalHideWalletConfirm from 'components/ModalHideWalletConfirm';
 import GoBackButton from 'components/GoBackButton';
 import {
-  selectAllWalletName,
+  selectVisibleWalletNames,
   selectAllWallets,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {
@@ -42,7 +42,7 @@ const HideWallet = () => {
   // currently active wallet, e.g. hiding another wallet from its Edit screen)
   const {clientId: walletClientId} = useParams();
   const allWallets = useSelector(selectAllWallets);
-  const allWalletName = useSelector(selectAllWalletName, shallowEqual);
+  const allWalletName = useSelector(selectVisibleWalletNames, shallowEqual);
   const editingWallet = allWallets.find(
     item => item?.clientId === walletClientId,
   );

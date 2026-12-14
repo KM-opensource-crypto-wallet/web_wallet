@@ -21,8 +21,16 @@ const CustomRpc = () => {
   // [anchorEl, item] for the open menu
   const [menuState, setMenuState] = useState({anchor: null, item: null});
 
+  // Entries of hidden wallets are left out: the list must not show that a
+  // hidden wallet exists. (Their entries stay saved and keep working.)
+  const visibleIds = useMemo(
+    () => new Set((allWallets || []).map(wallet => wallet.clientId)),
+    [allWallets],
+  );
   const groupedList = useMemo(() => {
-    const items = Object.values(allCustomRpcList);
+    const items = Object.values(allCustomRpcList).filter(item =>
+      visibleIds.has(item?.walletClientId),
+    );
     const map = {};
     items.forEach(item => {
       const key = `${item.chain_name}__${item.customRpcUrl}`;
@@ -38,7 +46,7 @@ const CustomRpc = () => {
       map[key].walletClientIds.push(item.walletClientId);
     });
     return Object.values(map);
-  }, [allCustomRpcList]);
+  }, [allCustomRpcList, visibleIds]);
 
   const openMenu = useCallback((e, item) => {
     e.stopPropagation();

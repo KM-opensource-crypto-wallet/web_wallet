@@ -33,7 +33,7 @@ import {wallet} from 'data/data';
 import {
   isWalletHiddenAndLocked,
   selectCurrentWalletClientId,
-  selectAllWalletName,
+  selectVisibleWalletNames,
   selectAllWallets,
   selectCurrentWallet,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
@@ -93,7 +93,7 @@ const CreateOrUpdateWallet = () => {
 
   const currentWallet = useSelector(selectCurrentWallet);
   const currentWalletClientId = useSelector(selectCurrentWalletClientId);
-  const allWalletName = useSelector(selectAllWalletName, shallowEqual);
+  const allWalletName = useSelector(selectVisibleWalletNames, shallowEqual);
   const allWallets = useSelector(selectAllWallets);
   // The other wallets' names, captured once at mount (the schema below is
   // rebuilt every render, so this must not be a ref read during render).
@@ -142,7 +142,9 @@ const CreateOrUpdateWallet = () => {
     if (!walletName) {
       let newWalletName = null;
       if (allWallets.length !== 0) {
-        let newWalletIndex = allWallets.length + 1;
+        // Visible wallets only: a default name never shows how many
+        // wallets are hidden.
+        let newWalletIndex = allWalletName.length + 1;
         do {
           newWalletName = `Wallet ${newWalletIndex}`;
           newWalletIndex += 1;
