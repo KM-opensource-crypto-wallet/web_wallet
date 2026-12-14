@@ -74,7 +74,7 @@ const WalletConnectItem = ({onClose}) => {
 
   return allSessions.map((item, index) => {
     const metadata = item?.peer?.metadata;
-    const icon = metadata?.icons[0] || '';
+    const icon = metadata?.icons?.[0] || '';
     const chainData = Array.isArray(item?.chainData) ? item?.chainData : [];
     const isDeleting = deletingSession.includes(item.pairingTopic);
     return (

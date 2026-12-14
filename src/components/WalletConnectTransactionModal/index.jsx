@@ -21,6 +21,7 @@ import {
   isBatchDelegationExposed,
   selectLivePrivateKey,
   selectWalletConnectData,
+  selectWalletConnectSignerName,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {walletConnect} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
@@ -52,6 +53,7 @@ import {
   withEvmFeeEstimate,
 } from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import {fetchEvmWalletConnectFeeEstimate} from 'dok-wallet-blockchain-networks/service/walletConnectFee';
+import {fetchWalletConnectDecodedRequest} from 'dok-wallet-blockchain-networks/service/walletConnectDecode';
 import {
   getWalletConnectVerifyStatus,
   isRiskyVerifyStatus,
@@ -231,6 +233,9 @@ const WalletConnectTransactionModal = props => {
   const localCurrency = useSelector(getLocalCurrency);
 
   const walletConnectData = useSelector(selectWalletConnectData, shallowEqual);
+  // The wallet this session belongs to: its key signs, whichever wallet is
+  // open on screen.
+  const signerName = useSelector(selectWalletConnectSignerName(sessionId));
 
   const walletData = useMemo(() => {
     const chains = walletConnectData[sessionId];
@@ -388,15 +393,46 @@ const WalletConnectTransactionModal = props => {
   const isOpaqueSign = !!signReview && !signReview.readable && !isSignBlocked;
   // Typed data (permits, orders, chain), PSBTs and non-EVM transactions:
   // decoded rows, a risk level, and `blocked` for account takeovers.
+  // What can only be read over the network (a Polkadot call needs the
+  // chain's metadata): read-only and time-limited. Until it answers, the
+  // review shows the request as unreadable, which is the stricter state.
+  const requestSignTypeData = getTransactionRequestData?.signTypeData;
+  const [decodedRequest, setDecodedRequest] = useState(undefined);
+  useEffect(() => {
+    let active = true;
+    fetchWalletConnectDecodedRequest({
+      method,
+      signTypeData: requestSignTypeData,
+    }).then(decoded => {
+      if (active) {
+        setDecodedRequest(decoded);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [method, requestSignTypeData]);
   const requestReview = useMemo(
     () =>
       reviewWalletConnectRequest({
         method,
         chainId,
-        signTypeData: getTransactionRequestData?.signTypeData,
+        signTypeData: requestSignTypeData,
         walletAddress: walletData?.address,
+        // The site a signature is bound to (ton_signData).
+        verifyContext: transactionData?.verifyContext,
+        peerUrl: url,
+        decoded: decodedRequest,
       }),
-    [method, chainId, getTransactionRequestData, walletData?.address],
+    [
+      method,
+      chainId,
+      requestSignTypeData,
+      walletData?.address,
+      transactionData,
+      url,
+      decodedRequest,
+    ],
   );
 
   // Approving signs with the wallet key: the same password / biometric gate as
@@ -617,6 +653,13 @@ const WalletConnectTransactionModal = props => {
               url={url}
               verifyContext={transactionData?.verifyContext}
             />
+            {!!walletData?.address && (
+              <p className={styles.signingAccount}>
+                {`Signing with: ${
+                  signerName ? `${signerName} · ` : ''
+                }${getCustomizePublicAddress(walletData.address)}`}
+              </p>
+            )}
             {batchReview ? (
               BatchCallsView()
             ) : isWalletConnectTransaction(method) ? (

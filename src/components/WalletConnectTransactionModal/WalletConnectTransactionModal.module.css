@@ -236,3 +236,11 @@
   font-size: 14px;
   color: var(--font);
 }
+
+.signingAccount {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--gray);
+  text-align: center;
+  word-break: break-word;
+}
