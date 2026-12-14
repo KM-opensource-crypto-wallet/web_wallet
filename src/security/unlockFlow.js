@@ -49,6 +49,11 @@ import {
   findVaultOnlyWallets,
   withoutVaultWallets,
 } from 'dok-wallet-blockchain-networks/security/vaultOnlyWallets';
+import {
+  loadSealedWallets,
+  resetHiddenWalletVault,
+  withoutSealedHiddenWallets,
+} from 'dok-wallet-blockchain-networks/security/hiddenWalletVault';
 
 export const UNLOCK_ERROR_CODES = Object.freeze({
   ...VAULT_ERROR_CODES,
@@ -162,6 +167,7 @@ const runPostUnlockThunks = dispatch => {
 const rollbackUnlock = dispatch => {
   try {
     dispatch(clearWalletSecrets());
+    resetHiddenWalletVault();
   } finally {
     sealStorage();
     vault.lock();
@@ -195,9 +201,18 @@ export const completeUnlock = async (dispatch, getState, payload, via) => {
       await rehydrateSealedSlices(dispatch);
       sealedRehydrated = true;
     }
-    dispatch(hydrateWalletSecrets(payload));
+    // Hidden wallets whose keys are sealed with their code stay sealed:
+    // only their code's check values go back into memory.
+    loadSealedWallets(payload);
+    dispatch(
+      hydrateWalletSecrets(
+        withoutSealedHiddenWallets(payload, getState().wallets?.allWallets),
+      ),
+    );
     const allWallets = getState().wallets?.allWallets;
-    const missing = findWalletsWithoutKeys(allWallets);
+    const missing = findWalletsWithoutKeys(allWallets).filter(
+      clientId => !payload?.sealed?.[clientId],
+    );
     if (missing.length) {
       captureError(new Error('Wallets without secrets after unlock'), {
         tags: {area: 'vault', op: 'missing_secrets'},
@@ -341,6 +356,7 @@ export const createAccount =
 export const lockSession = () => async dispatch => {
   await vaultSync.flush().catch(() => {});
   dispatch(clearWalletSecrets());
+  resetHiddenWalletVault();
   sealStorage();
   vault.lock();
   dispatch(vaultLocked());

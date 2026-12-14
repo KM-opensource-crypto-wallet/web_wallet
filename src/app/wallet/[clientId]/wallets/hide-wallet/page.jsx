@@ -17,6 +17,7 @@ import {
   isSecretCodeInUseByOtherWallet,
   RELOCK_OPTIONS,
   setWalletHideSettings,
+  hideWalletWithCode,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {store} from 'redux/store';
 import {
@@ -169,15 +170,20 @@ const HideWallet = () => {
       if (secretCode) {
         const salt = generateSecretCodeSalt();
         const hash = await hashSecretCode(secretCode, salt);
-        dispatch(
-          setWalletHideSettings({
+        // The wallet's keys are sealed with the code, then it is hidden; its
+        // keys then leave memory.
+        await dispatch(
+          hideWalletWithCode({
             clientId: walletClientId,
-            secretCodeSalt: salt,
-            secretCodeHash: hash,
-            secretCodeIterations: SECRET_CODE_ITERATIONS,
-            relockOption,
+            code: secretCode,
+            settings: {
+              secretCodeSalt: salt,
+              secretCodeHash: hash,
+              secretCodeIterations: SECRET_CODE_ITERATIONS,
+              relockOption,
+            },
           }),
-        );
+        ).unwrap();
       } else if (
         initialHideSettings?.secretCodeSalt &&
         initialHideSettings?.secretCodeHash

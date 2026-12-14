@@ -27,6 +27,7 @@ import {
   reassignCurrentWalletIfHidden,
   resetCoinsToDefaultAddressForPrivacyMode,
   resetWallet,
+  addHiddenWalletPlaceholders,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
   logInSuccess,
@@ -52,6 +53,7 @@ import {
   markSealedSlicesLoaded,
 } from './unlockFlow';
 import {setRestoringFromVault} from './restoreState';
+import {loadSealedWallets} from 'dok-wallet-blockchain-networks/security/hiddenWalletVault';
 
 // The plain slices a restore may find blocked (see store.js guardFailedRehydrate).
 const RESTORED_PERSIST_KEYS = ['persist:auth', 'persist:settings'];
@@ -280,7 +282,24 @@ const restoreByRebuild = async (dispatch, getState, password, payload) => {
         createWallet({walletName: `Restored wallet ${index + 1}`, ...item}),
       ).unwrap();
     }
+    // Hidden wallets whose keys are sealed with their code cannot be
+    // rebuilt without it: they come back hidden, with their code's check
+    // values, and their sealed keys are kept. Their code reveals them.
+    const sealedIds = Object.keys(payload?.sealed || {});
+    if (sealedIds.length) {
+      dispatch(
+        addHiddenWalletPlaceholders({
+          wallets: sealedIds.map(clientId => ({
+            clientId,
+            hideSettings: payload.wallets?.[clientId]?.hideSettings,
+          })),
+        }),
+      );
+    }
     const rebuilt = extractVaultPayload(getState().wallets?.allWallets);
+    if (sealedIds.length) {
+      rebuilt.sealed = {...payload.sealed};
+    }
     if (findMissingAfterRestore(plan, rebuilt)) {
       throw new Error('A restored wallet is missing its key');
     }
@@ -290,6 +309,7 @@ const restoreByRebuild = async (dispatch, getState, password, payload) => {
     await vault.unlockWithPassword(password);
     saving = true;
     await vault.saveSecrets(rebuilt);
+    loadSealedWallets(rebuilt);
     vaultSync.markSynced(rebuilt);
   } catch (error) {
     if (saving && vault.isUnlocked()) {
