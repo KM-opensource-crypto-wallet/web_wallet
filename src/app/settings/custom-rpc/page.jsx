@@ -52,12 +52,8 @@ const CustomRpc = () => {
   const onEdit = useCallback(() => {
     const item = menuState.item;
     closeMenu();
-    const params = new URLSearchParams({
-      chain_name: item.chain_name,
-      chain_display_name: item.chain_display_name,
-      customRpcUrl: item.customRpcUrl,
-      wallets: item.walletClientIds.join(','),
-    });
+    // The form reads the saved entry for this chain itself.
+    const params = new URLSearchParams({chain_name: item.chain_name});
     router.push(`/settings/add-custom-rpc?${params.toString()}`);
   }, [menuState.item, closeMenu, router]);
 

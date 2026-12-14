@@ -111,3 +111,26 @@ describe('resolvePostUnlockRoute', () => {
     });
   });
 });
+
+describe('sameOriginUrl', () => {
+  const {sameOriginUrl} = require('utils/postUnlockRoute');
+
+  it('keeps a page of this wallet', () => {
+    expect(sameOriginUrl('/settings?x=1')?.pathname).toBe('/settings');
+    expect(sameOriginUrl(`${window.location.origin}/swap`)?.pathname).toBe(
+      '/swap',
+    );
+  });
+
+  it.each([
+    'https://evil.example/login',
+    '//evil.example/login',
+    '/\\evil.example/login',
+    '\\\\evil.example',
+    'javascript:alert(1)',
+    '',
+    null,
+  ])('refuses %p', raw => {
+    expect(sameOriginUrl(raw)).toBeNull();
+  });
+});

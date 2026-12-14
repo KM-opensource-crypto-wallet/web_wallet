@@ -76,6 +76,7 @@ import {
   setPrivateKey,
 } from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {resetPaymentUrl} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
+import {sameOriginUrl} from 'utils/postUnlockRoute';
 
 const CreateOrUpdateWallet = () => {
   // const { theme } = useContext(ThemeContext);
@@ -246,11 +247,16 @@ const CreateOrUpdateWallet = () => {
           // holds the previous id; land on the wallet that was just created.
           const newWalletClientId =
             created?.newStoreWallet?.clientId || currentWalletClientId;
-          const redirectRoute = searchParams?.get('redirectRoute');
+          // Only a page of this wallet (sameOriginUrl); anything else lands
+          // on the new wallet's home.
+          const redirectUrl = sameOriginUrl(searchParams?.get('redirectRoute'));
+          const redirectRoute = redirectUrl ? redirectUrl.pathname : null;
           let searchParamsString = '';
           for (const key of searchParams.keys()) {
             if (key !== 'redirectRoute') {
-              searchParamsString += `${key}=${searchParams.get(key)}&`;
+              searchParamsString += `${encodeURIComponent(
+                key,
+              )}=${encodeURIComponent(searchParams.get(key))}&`;
             }
           }
           if (redirectRoute) {

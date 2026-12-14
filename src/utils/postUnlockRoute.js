@@ -11,7 +11,7 @@ export const RESET_WALLET_ROUTE = '/auth/reset-wallet';
 // absolute, protocol-relative (`//host`) or `javascript:` value would turn the
 // login into an open redirect. Anything that does not resolve to this origin
 // is ignored.
-const sameOriginUrl = raw => {
+export const sameOriginUrl = raw => {
   const origin = typeof window === 'undefined' ? null : window.location?.origin;
   if (!raw || !origin) {
     return null;

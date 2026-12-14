@@ -40,7 +40,7 @@ import {
 import {currencySymbol} from 'src/data/currency';
 import {toast} from 'react-toastify';
 import {setCurrentTransferSuccess} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
-import {popupCenter} from 'src/utils/common';
+import {isHttpsLink, popupCenter} from 'src/utils/common';
 import {setRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {useParams, useRouter} from 'next/navigation';
 import ModalLoad from 'src/components/ModalLoad';
@@ -144,6 +144,10 @@ const SellCrypto = () => {
 
   const launchWebView = useCallback(
     async url => {
+      if (!isHttpsLink(url)) {
+        toast.error('The provider link could not be opened safely.');
+        return;
+      }
       handlePageLoading('Please complete the transaction in the popup window');
       const cleanup = await popupCenter({url, callback: handleWebViewClose});
       if (cleanup === null) {
