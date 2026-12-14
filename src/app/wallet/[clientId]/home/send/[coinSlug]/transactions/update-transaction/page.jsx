@@ -19,11 +19,7 @@ import {
   resetUpdateTransactionData,
 } from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import {sendPendingTransactions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
-import {
-  needsSpeedUpCheck,
-  SPEED_UP_CHECK_LABEL,
-  SPEED_UP_CHECK_NOTICE,
-} from 'dok-wallet-blockchain-networks/helper/pendingPayment';
+import {getSpeedUpCheck} from 'dok-wallet-blockchain-networks/helper/pendingPayment';
 import {
   getCustomizePublicAddress,
   isCustomAddressNotSupportedChain,
@@ -45,11 +41,13 @@ const UpdateTransaction = () => {
   // A Speed up of a payment the app has no copy of its own for: the user
   // confirms the receiver and amount first.
   const fetchedTransaction = transactionData?.transactionData;
-  const needsCheck = needsSpeedUpCheck(fetchedTransaction, false);
+  // The receiver is read from the fields that get signed; anything that is
+  // not a plain transfer cannot be sped up.
+  const check = getSpeedUpCheck(fetchedTransaction, false, currentCoin);
   // The tick belongs to one fetched transaction: fetching again clears it.
   const [checkedFor, setCheckedFor] = useState(null);
   const checked = !!fetchedTransaction && checkedFor === fetchedTransaction;
-  const isSpeedUpDisabled = needsCheck && !checked;
+  const isSpeedUpDisabled = !!check && (check.blocked || !checked);
 
   useEffect(() => {
     return () => {
@@ -144,25 +142,45 @@ const UpdateTransaction = () => {
             </p>
           </div>
         </div>
-        {needsCheck && (
+        {!!check && (
           <div className={styles.box}>
-            <p className={styles.title}>{SPEED_UP_CHECK_NOTICE}</p>
-            <p className={styles.title}>{'Receiver'}</p>
-            <p className={styles.boxBalance} style={{wordBreak: 'break-all'}}>
-              {tx?.to}
-            </p>
-            <label
-              className={styles.title}
-              style={{display: 'flex', gap: 10, alignItems: 'center'}}>
-              <input
-                type='checkbox'
-                checked={checked}
-                onChange={e =>
-                  setCheckedFor(e.target.checked ? fetchedTransaction : null)
-                }
-              />
-              <span>{SPEED_UP_CHECK_LABEL}</span>
-            </label>
+            <p className={styles.title}>{check.message}</p>
+            {!check.blocked && (
+              <>
+                <p className={styles.title}>{'Receiver'}</p>
+                <p
+                  className={styles.boxBalance}
+                  style={{wordBreak: 'break-all'}}>
+                  {check.receiver}
+                </p>
+                <p className={styles.title}>{'Amount'}</p>
+                <p className={styles.boxBalance}>{check.amount}</p>
+                {!!check.contract && (
+                  <>
+                    <p className={styles.title}>{'Token contract'}</p>
+                    <p
+                      className={styles.boxBalance}
+                      style={{wordBreak: 'break-all'}}>
+                      {check.contract}
+                    </p>
+                  </>
+                )}
+                <label
+                  className={styles.title}
+                  style={{display: 'flex', gap: 10, alignItems: 'center'}}>
+                  <input
+                    type='checkbox'
+                    checked={checked}
+                    onChange={e =>
+                      setCheckedFor(
+                        e.target.checked ? fetchedTransaction : null,
+                      )
+                    }
+                  />
+                  <span>{check.label}</span>
+                </label>
+              </>
+            )}
           </div>
         )}
       </div>

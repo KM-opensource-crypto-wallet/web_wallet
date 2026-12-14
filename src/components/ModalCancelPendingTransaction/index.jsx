@@ -5,11 +5,7 @@ import Box from '@mui/material/Box';
 import Loading from 'components/Loading';
 import {currencySymbol} from 'data/currency';
 import Spinner from 'components/Spinner';
-import {
-  needsSpeedUpCheck,
-  SPEED_UP_CHECK_LABEL,
-  SPEED_UP_CHECK_NOTICE,
-} from 'dok-wallet-blockchain-networks/helper/pendingPayment';
+import {getSpeedUpCheck} from 'dok-wallet-blockchain-networks/helper/pendingPayment';
 
 const style = {
   position: 'absolute',
@@ -42,10 +38,11 @@ const PendingTransactionDialog = ({
   const {isLoading, fiatEstimateFee, transactionFee, success} =
     pendingTransferData;
   // A Speed up of a payment the app has no copy of its own for: the user
-  // confirms the receiver first.
-  const needsCheck = needsSpeedUpCheck(transaction, isCancelTransaction);
+  // confirms the receiver first (read from the fields that get signed), and
+  // anything that is not a plain transfer cannot be sped up.
+  const check = getSpeedUpCheck(transaction, isCancelTransaction, currentCoin);
   const [checked, setChecked] = useState(false);
-  const isYesDisabled = needsCheck && !checked;
+  const isYesDisabled = !!check && (check.blocked || !checked);
   return (
     <div className={styles.container}>
       <div className={styles.infoList}>
@@ -75,19 +72,31 @@ const PendingTransactionDialog = ({
             </div>
           ) : null}
         </div>
-        {needsCheck && (
+        {!!check && (
           <div className={styles.checkView}>
-            <p className={styles.checkNotice}>{SPEED_UP_CHECK_NOTICE}</p>
-            <div className={styles.feeTitle}>{'Receiver:'}</div>
-            <div className={styles.checkAddress}>{transaction?.to}</div>
-            <label className={styles.checkRow}>
-              <input
-                type='checkbox'
-                checked={checked}
-                onChange={e => setChecked(e.target.checked)}
-              />
-              <span>{SPEED_UP_CHECK_LABEL}</span>
-            </label>
+            <p className={styles.checkNotice}>{check.message}</p>
+            {!check.blocked && (
+              <>
+                <div className={styles.feeTitle}>{'Receiver:'}</div>
+                <div className={styles.checkAddress}>{check.receiver}</div>
+                <div className={styles.feeTitle}>{'Amount:'}</div>
+                <div className={styles.checkAddress}>{check.amount}</div>
+                {!!check.contract && (
+                  <>
+                    <div className={styles.feeTitle}>{'Token contract:'}</div>
+                    <div className={styles.checkAddress}>{check.contract}</div>
+                  </>
+                )}
+                <label className={styles.checkRow}>
+                  <input
+                    type='checkbox'
+                    checked={checked}
+                    onChange={e => setChecked(e.target.checked)}
+                  />
+                  <span>{check.label}</span>
+                </label>
+              </>
+            )}
           </div>
         )}
       </div>
