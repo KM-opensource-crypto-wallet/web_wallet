@@ -83,6 +83,14 @@ const AdvancedFeesSheet = ({
   onChangeCustomPriorityFee,
   baseFeePerGas,
   customFeesError = null,
+  // WalletConnect transactions (all optional; Transfer omits them): a gas
+  // limit input and the network's next nonce as the nonce placeholder. Their
+  // error is shown under the gas limit.
+  showGasLimit = false,
+  customGasLimit,
+  onChangeCustomGasLimit,
+  gasLimitPlaceholder = 'Enter gas limit',
+  noncePlaceholder = 'Enter custom nonce',
 }) => {
   const isEVM = isEVMChain(chainName);
   const showPriorityFee = isEip1559 && !!onChangeCustomPriorityFee;
@@ -157,7 +165,7 @@ const AdvancedFeesSheet = ({
                     onChangeText={onChangeCustomPriorityFee}
                     error={!!customFeesError}
                   />
-                  {customFeesError ? (
+                  {customFeesError && !showGasLimit ? (
                     <p className={s.errorText}>{customFeesError}</p>
                   ) : (
                     <p className={s.hint}>
@@ -178,7 +186,7 @@ const AdvancedFeesSheet = ({
             name='Nonce'
             icon={icons.hashNumber}
             label='Nonce'
-            placeholder='Enter custom nonce'
+            placeholder={noncePlaceholder}
             value={customNonce}
             onChangeText={onChangeCustomNonce}
           />
@@ -186,6 +194,29 @@ const AdvancedFeesSheet = ({
             Used for transaction ordering. Only modify if you know what
             you&apos;re doing.
           </p>
+        </>
+      )}
+      {/* Gas Limit Section (WalletConnect transactions) */}
+      {showGasLimit && (
+        <>
+          <FeeInput
+            id='gasLimitInput'
+            name='Gas Limit'
+            icon={icons.gasPump}
+            label='Gas Limit'
+            placeholder={gasLimitPlaceholder}
+            value={customGasLimit}
+            onChangeText={onChangeCustomGasLimit}
+            error={!!customFeesError}
+          />
+          {customFeesError ? (
+            <p className={s.errorText}>{customFeesError}</p>
+          ) : (
+            <p className={s.hint}>
+              The most gas this transaction may use. Too low and it fails; you
+              still pay for the gas used.
+            </p>
+          )}
         </>
       )}
     </>

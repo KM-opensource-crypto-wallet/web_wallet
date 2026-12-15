@@ -340,3 +340,12 @@ button.stackedRow {
   font-weight: 700;
   cursor: pointer;
 }
+
+/* Advanced view (fee, nonce, gas limit): the Transfer panel, scrolling above
+   Save. */
+.advanced {
+  flex: 1;
+  margin: 8px 0 16px;
+  overflow-y: auto;
+  max-height: 60vh;
+}
