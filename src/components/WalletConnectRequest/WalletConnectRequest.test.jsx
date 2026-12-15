@@ -137,6 +137,26 @@ describe('AssetsCard', () => {
     expect(screen.getByText('Unverified')).toBeTruthy();
   });
 
+  it('says a token from our coin list is not in this wallet', () => {
+    render(
+      <AssetsCard
+        assets={assets({
+          items: [
+            {
+              ...bnbIn,
+              symbol: 'USDT',
+              fiat: null,
+              verified: false,
+              listed: true,
+            },
+          ],
+        })}
+      />,
+    );
+    expect(screen.getByText('Not in this wallet')).toBeTruthy();
+    expect(screen.queryByText('Unverified')).toBeNull();
+  });
+
   it('draws nothing for a request with no assets', () => {
     const {container} = render(<AssetsCard assets={assets({state: 'none'})} />);
     expect(container.innerHTML).toBe('');

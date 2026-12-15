@@ -39,7 +39,9 @@ const AssetsCard = ({assets, onRetry}) => {
                   }`}
                 </span>
                 {!item.verified && !item.isNft ? (
-                  <span className={s.tag}>{'Unverified'}</span>
+                  <span className={s.tag}>
+                    {item.listed ? 'Not in this wallet' : 'Unverified'}
+                  </span>
                 ) : (
                   !!item.name && <span className={s.sub}>{item.name}</span>
                 )}
