@@ -442,6 +442,17 @@ const Wallets = () => {
                                 className={s.actionButton}
                                 onClick={e => {
                                   e.stopPropagation();
+                                  // A hidden wallet listed by its secret code
+                                  // is still locked: reveal it, as clicking
+                                  // its row does, so Edit can open it.
+                                  if (isWalletHiddenAndLocked(item)) {
+                                    dispatch(
+                                      setWalletRevealed({
+                                        clientId: item?.clientId,
+                                        isHidden: false,
+                                      }),
+                                    );
+                                  }
                                   const walletName = item?.walletName;
                                   router.push(
                                     `/wallets/create-wallet?walletName=${encodeURIComponent(walletName)}&walletClientId=${item?.clientId}`,
