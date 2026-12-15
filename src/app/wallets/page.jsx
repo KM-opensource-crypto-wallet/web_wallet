@@ -17,6 +17,7 @@ import {
   sortWallets,
   revealHiddenWallet,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
+import {listWalletsForSearch} from 'dok-wallet-blockchain-networks/helper/walletSearch';
 import {
   getLocalCurrency,
   getWalletsSortOption,
@@ -134,26 +135,12 @@ const Wallets = () => {
   // Name matches from the visible set, plus a hidden wallet appended when the
   // search text is its exact (revealed) secret code.
   const displayedWallets = useMemo(() => {
-    const nameMatches = visibleWallets;
-    if (!searchQuery) {
-      return nameMatches;
-    }
-    const query = searchQuery.toLowerCase();
-    const normalizedQuery = normalizeSecretCode(searchQuery);
-    const filteredNameMatches = nameMatches.filter(item =>
-      item?.walletName?.toLowerCase()?.includes(query),
-    );
-    if (matchedReveal && normalizedQuery === matchedReveal.code) {
-      const matchedWallet = allWallets.find(
-        item => item.walletName === matchedReveal.walletName,
-      );
-      // Once revealed (tapped), the wallet may already be in the name
-      // matches - appending it again would duplicate the row (and its key).
-      if (matchedWallet && !filteredNameMatches.includes(matchedWallet)) {
-        return [...filteredNameMatches, matchedWallet];
-      }
-    }
-    return filteredNameMatches;
+    return listWalletsForSearch({
+      visibleWallets,
+      allWallets,
+      searchQuery,
+      matchedReveal,
+    });
   }, [searchQuery, visibleWallets, allWallets, matchedReveal]);
 
   const attemptRevealByCode = useMemo(
@@ -162,7 +149,7 @@ const Wallets = () => {
         const result = await findHiddenWalletByCode(store.getState(), code);
         setMatchedReveal(
           result?.matched
-            ? {code: normalizeSecretCode(code), walletName: result.walletName}
+            ? {code: normalizeSecretCode(code), clientId: result.clientId}
             : null,
         );
       }, 400),

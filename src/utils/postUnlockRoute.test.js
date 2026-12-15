@@ -128,6 +128,12 @@ describe('sameOriginUrl', () => {
     '/\\evil.example/login',
     '\\\\evil.example',
     'javascript:alert(1)',
+    // Same origin, but the path they resolve to starts with `//`: pushed as
+    // a path, the browser reads it as another host.
+    '/.//evil.example/login',
+    '/%2e//evil.example/login',
+    '/./\\evil.example/login',
+    '/a/..//evil.example/login',
     '',
     null,
   ])('refuses %p', raw => {

@@ -311,6 +311,25 @@ describe('sendLightning', () => {
     expect(second).toBe(first);
   });
 
+  it('reports a payment the SDK returns as failed, and a retry is a new payment', async () => {
+    const {prepareLightning, sendLightning, sdks} = loadSend();
+    await prepareLightning('wallet-a', 'invoice-1', '0.001');
+    sdks['wallet-a'].sendPayment.mockResolvedValueOnce({
+      payment: {id: 'failed-1', status: 'failed'},
+    });
+    await expect(
+      sendLightning('wallet-a', 'invoice-1', '0.001'),
+    ).rejects.toThrow('The Lightning payment failed');
+    await prepareLightning('wallet-a', 'invoice-1', '0.001');
+    await expect(sendLightning('wallet-a', 'invoice-1', '0.001')).resolves.toBe(
+      'paid-wallet-a',
+    );
+    const [first, second] = sdks['wallet-a'].sendPayment.mock.calls.map(
+      call => call[0].idempotencyKey,
+    );
+    expect(second).not.toBe(first);
+  });
+
   it('sends nothing without a recipient', async () => {
     const {prepareLightning, sendLightning, sdks} = loadSend();
     await prepareLightning('wallet-a', 'invoice-1', '0.001');

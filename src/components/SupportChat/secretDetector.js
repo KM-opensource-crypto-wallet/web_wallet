@@ -5,7 +5,9 @@ import {Keypair} from '@solana/web3.js';
 
 const WORDS = new Set(englishMnemonics);
 
-const WIF = /\b[5KL9c][1-9A-HJ-NP-Za-km-z]{50,51}\b/;
+// WIF: Bitcoin (5, K, L), testnet (9, c), Dogecoin (Q) and Litecoin (T);
+// uncompressed Dogecoin and Litecoin keys start with 6.
+const WIF = /\b[5KL9cQT6][1-9A-HJ-NP-Za-km-z]{50,51}\b/;
 const XPRV = /\b[xyztuvYZUV]prv[1-9A-HJ-NP-Za-km-z]{100,112}\b/;
 const SOLANA = /\b[1-9A-HJ-NP-Za-km-z]{87,88}\b/g;
 const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
@@ -13,9 +15,14 @@ const HEX = /\b(?:0x)?[0-9a-fA-F]{64}\b/g;
 // Secrets that announce themselves by their format alone.
 // Stellar secret seed: "S" + 55 base32 characters.
 const STELLAR_SECRET = /\bS[A-Z2-7]{55}\b/;
-// XRP family seed: "s" + 28 characters of the XRP alphabet.
+// XRP family seed: "s" + 28 characters of the XRP alphabet (secp256k1), or
+// "sEd" + 28 (Ed25519).
 const XRP_SEED =
-  /\bs[rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz]{28}\b/;
+  /\bs(?:Ed)?[rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz]{28}\b/;
+// Tezos secret keys: ed25519 seed (edsk, 54 characters) or expanded key
+// (edsk, 98), secp256k1 (spsk, 54) and P-256 (p2sk, 54).
+const TEZOS_SECRET =
+  /\b(?:(?:edsk|spsk|p2sk)[1-9A-HJ-NP-Za-km-z]{50}|edsk[1-9A-HJ-NP-Za-km-z]{94})\b/;
 // Keys written with their own prefix: Aptos (AIP-80), Sui, Cardano bech32.
 const PREFIXED_KEY =
   /\b(?:(?:ed25519|secp256k1)-priv-0x[0-9a-fA-F]{64}|suiprivkey1[02-9ac-hj-np-z]{50,}|(?:ed25519e?_sk|ed25519_bip32_sk|acct_xsk|root_xsk|xprv)1[02-9ac-hj-np-z]{50,})\b/;
@@ -131,6 +138,7 @@ export const findSecret = input => {
   if (
     STELLAR_SECRET.test(text) ||
     XRP_SEED.test(text) ||
+    TEZOS_SECRET.test(text) ||
     PREFIXED_KEY.test(text) ||
     DER_KEY.test(text)
   ) {

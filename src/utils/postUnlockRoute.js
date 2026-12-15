@@ -10,7 +10,9 @@ export const RESET_WALLET_ROUTE = '/auth/reset-wallet';
 // current pathname), but the query string is attacker-controllable: an
 // absolute, protocol-relative (`//host`) or `javascript:` value would turn the
 // login into an open redirect. Anything that does not resolve to this origin
-// is ignored.
+// is ignored, and so is a path that resolves to `//…` (`/.//host`,
+// `/a/..//host`): callers push the path alone, which the browser then reads
+// as protocol-relative, i.e. another host.
 export const sameOriginUrl = raw => {
   const origin = typeof window === 'undefined' ? null : window.location?.origin;
   if (!raw || !origin) {
@@ -18,7 +20,10 @@ export const sameOriginUrl = raw => {
   }
   try {
     const url = new URL(raw, origin);
-    return url.origin === origin ? url : null;
+    if (url.origin !== origin || url.pathname.startsWith('//')) {
+      return null;
+    }
+    return url;
   } catch {
     return null;
   }
