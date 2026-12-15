@@ -3,13 +3,10 @@ import styles from './WalletConnectTransactionModal.module.css';
 import Modal from '@mui/material/Modal';
 import Box from '@mui/material/Box';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import WarningAmberIcon from '@mui/icons-material/WarningAmber';
-import GppMaybeOutlinedIcon from '@mui/icons-material/GppMaybeOutlined';
 import {currencySymbol} from 'data/currency';
 import {
   convertHexToUtf8IfPossible,
   decodeSolMessage,
-  getCustomizePublicAddress,
   parseBalance,
   safelyJsonParse,
   safelyJsonStringify,
@@ -21,6 +18,7 @@ import {
   isBatchDelegationExposed,
   selectLivePrivateKey,
   selectWalletConnectData,
+  selectWalletConnectSignerCoins,
   selectWalletConnectSignerName,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {walletConnect} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
@@ -35,14 +33,23 @@ import BigNumber from 'bignumber.js';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {copyToClipboard} from 'utils/copyToClipboard';
 import {showToast} from 'utils/toast';
-import WalletConnectModalHeader from 'components/WalletConnectModalHeader';
 import ModalConfirmTransaction from 'components/ModalConfirmTransaction';
+import WalletConnectVerifyBadge from 'components/WalletConnectVerifyBadge';
 import {
-  BatchCallDataView,
   MessageNode,
-  MessageValueRow,
   stringifyPrimitive,
 } from 'components/WalletConnectMessageTree';
+import {
+  AcknowledgeRow,
+  AssetsCard,
+  ConfirmBar,
+  DetailsCard,
+  FeeCard,
+  RawTransactionButton,
+  RawTransactionView,
+  RequestHeader,
+  RiskBanner,
+} from 'components/WalletConnectRequest';
 import {clearWalletConnectTransactionData} from 'dok-wallet-blockchain-networks/redux/walletConnect/walletConnectSlice';
 import {
   FEE_SET_WHEN_SIGNING,
@@ -54,6 +61,8 @@ import {
 } from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import {fetchEvmWalletConnectFeeEstimate} from 'dok-wallet-blockchain-networks/service/walletConnectFee';
 import {fetchWalletConnectDecodedRequest} from 'dok-wallet-blockchain-networks/service/walletConnectDecode';
+import {fetchWalletConnectSimulation} from 'dok-wallet-blockchain-networks/service/walletConnectSimulation';
+import {buildWalletConnectRequestView} from 'dok-wallet-blockchain-networks/helper/walletConnectRequestView';
 import {
   getWalletConnectVerifyStatus,
   isRiskyVerifyStatus,
@@ -71,11 +80,12 @@ const style = {
   left: '50%',
   transform: 'translate(-50%, -50%)',
   width: '95%',
-  bgcolor: 'var(--secondaryBackgroundColor)',
+  bgcolor: 'var(--backgroundColor)',
   borderRadius: '10px',
   overflow: 'hidden',
   '@media (min-width: 768px)': {
     width: '50%',
+    maxWidth: '560px',
   },
 };
 
@@ -150,57 +160,46 @@ const getMessageData = (method, message) => {
 const COPIED_TITLE = 'Copied to clipboard';
 const WALLET_SEND_CALLS = 'wallet_sendCalls';
 
-const DetailRow = ({label, value}) => (
-  <div className={styles.transferItemView}>
-    <p className={styles.transferTitle}>{label}</p>
-    <p className={styles.boxBalance}>{value}</p>
-  </div>
-);
+// A signature's message (or a non-EVM request's data) with Copy, in its own
+// scroll area so a long message never pushes Confirm away.
+const MessageCard = ({method, signTypeData}) => {
+  const messageData = getMessageData(method, signTypeData);
+  const isStructured =
+    messageData.type === 'json' &&
+    messageData.value !== null &&
+    typeof messageData.value === 'object';
 
-// Review section for a single eth_sendTransaction / eth_signTransaction: the
-// risk banner, the decoded approval summary rows, the decoded method +
-// arguments (or selector + calldata when unknown) and the raw calldata, so the
-// user always sees exactly what the signer will sign (KIML-002).
-const TxCalldataView = ({review}) => {
-  if (!review) {
-    return null;
-  }
-  const {tx, risk} = review;
-  const hasData = !!tx?.data && tx.data !== '0x';
+  const onCopyAll = () => {
+    const text = isStructured
+      ? safelyJsonStringify(messageData.value)
+      : stringifyPrimitive(messageData.value);
+    copyToClipboard(text || '', COPIED_TITLE);
+  };
+
   return (
-    <>
-      {risk.level === 'danger' && (
-        <div className={styles.dangerBanner}>
-          <GppMaybeOutlinedIcon sx={{fontSize: 18, color: '#e5484d'}} />
-          <p className={styles.dangerBannerText}>{risk.reasons.join(' ')}</p>
-        </div>
-      )}
-      {risk.level === 'warn' && (
-        <div className={styles.batchLimitWarning}>
-          <WarningAmberIcon sx={{fontSize: 16, color: 'var(--warning)'}} />
-          <p className={styles.batchLimitWarningText}>
-            {risk.reasons.join(' ')}
+    <div className={styles.messageCard}>
+      <div className={styles.msgHeaderRow}>
+        <p className={styles.messageTitle}>{'Message'}</p>
+        <button
+          type='button'
+          className={styles.msgCopyAllBtn}
+          onClick={onCopyAll}>
+          <ContentCopyIcon sx={{fontSize: 14, color: 'var(--gray)'}} />
+          <span className={styles.msgCopyAllText}>{'Copy'}</span>
+        </button>
+      </div>
+      <div className={styles.messageScroll}>
+        {isStructured ? (
+          <MessageNode value={messageData.value} depth={0} />
+        ) : (
+          <p className={styles.messageStyle}>
+            {messageData.type === 'text'
+              ? messageData.value
+              : stringifyPrimitive(messageData.value)}
           </p>
-        </div>
-      )}
-      {risk.rows.map(row => (
-        <MessageValueRow key={row.label} label={row.label} value={row.value} />
-      ))}
-      {review.decoded?.kind === 'decoded' && (
-        <BatchCallDataView
-          call={tx}
-          rowClassName={styles.transferItemView}
-          labelClassName={styles.transferTitle}
-          valueClassName={styles.boxBalance}
-        />
-      )}
-      {hasData && (
-        <MessageValueRow
-          label={review.decoded?.kind === 'decoded' ? 'Raw data' : 'Calldata'}
-          value={tx.data}
-        />
-      )}
-    </>
+        )}
+      </div>
+    </div>
   );
 };
 
@@ -221,6 +220,8 @@ const WalletConnectTransactionModal = props => {
   const liveTransactionData = useSelector(selectWalletConnectTransactionData);
   const [transactionData] = useState(() => liveTransactionData);
   const [acknowledged, setAcknowledged] = useState(false);
+  // The raw view replaces the request screen; back returns to it.
+  const [showRaw, setShowRaw] = useState(false);
   const dispatch = useDispatch();
   const image = transactionData?.peerMeta?.icons?.[0] || null;
   const title = transactionData?.peerMeta?.name || '';
@@ -236,6 +237,7 @@ const WalletConnectTransactionModal = props => {
   // The wallet this session belongs to: its key signs, whichever wallet is
   // open on screen.
   const signerName = useSelector(selectWalletConnectSignerName(sessionId));
+  const signerCoins = useSelector(selectWalletConnectSignerCoins(sessionId));
 
   const walletData = useMemo(() => {
     const chains = walletConnectData[sessionId];
@@ -435,6 +437,52 @@ const WalletConnectTransactionModal = props => {
     ],
   );
 
+  // Balance-change preview on our own nodes (read-only, nothing signed).
+  // Keyed by the request and a Try again counter; an answer for an earlier
+  // run or after the modal closed is dropped.
+  const [simulation, setSimulation] = useState(undefined);
+  const [simulationRun, setSimulationRun] = useState(0);
+  const simulationAccount =
+    getTransactionRequestData?.expectedSignerAddress || walletData?.address;
+  // Token contracts the signing wallet holds on this chain.
+  const knownContracts = useMemo(
+    () =>
+      signerCoins
+        .filter(
+          coin =>
+            coin?.chain_name === walletData?.chain_name &&
+            !!coin?.contractAddress,
+        )
+        .map(coin => coin.contractAddress),
+    [signerCoins, walletData?.chain_name],
+  );
+  useEffect(() => {
+    let active = true;
+    fetchWalletConnectSimulation({
+      requestId: id,
+      method,
+      chainName: walletData?.chain_name,
+      evmTx: evmReview?.tx,
+      evmBatch: batchReview?.batch,
+      signTypeData: requestSignTypeData,
+      account: simulationAccount,
+      knownContracts,
+    }).then(result => {
+      if (active) {
+        setSimulation(result);
+      }
+    });
+    return () => {
+      active = false;
+    };
+    // The request is a snapshot: only a new request or Try again re-runs it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, simulationRun, walletData?.chain_name, simulationAccount]);
+  const onRetrySimulation = useCallback(() => {
+    setSimulation(undefined);
+    setSimulationRun(run => run + 1);
+  }, []);
+
   // Approving signs with the wallet key: the same password / biometric gate as
   // every other send applies (D2). The dApp request itself is executed by
   // approveRequest once the confirm modal succeeds.
@@ -513,122 +561,6 @@ const WalletConnectTransactionModal = props => {
     !!requestReview?.blocked ||
     (needsAcknowledgement && !acknowledged);
 
-  // A batch over BATCH_MAX_CALLS never gets here: service/walletconnect.js
-  // answers it with 5740 before any UI, and the review would list no calls.
-  const BatchCallsView = () => {
-    const calls = batchReview?.calls || [];
-    return (
-      <div className={styles.contentContainerStyle}>
-        <p className={styles.chainTitle}>{`Batch Calls (${calls.length})`}</p>
-        <div className={styles.scrollView}>
-          {calls.map((call, index) => (
-            <div key={index} className={styles.batchCallBox}>
-              <DetailRow label={'Call'} value={`#${index + 1}`} />
-              <DetailRow
-                label={'To'}
-                value={getCustomizePublicAddress(call.tx.to)}
-              />
-              {BigInt(call.tx.value) > 0n && (
-                <DetailRow
-                  label={'Value'}
-                  value={`${parseBalance(call.tx.value, 18)} ${
-                    walletData?.symbol || ''
-                  }`}
-                />
-              )}
-              <TxCalldataView review={call} />
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  };
-
-  const MessageView = () => {
-    const signTypeData = getTransactionRequestData?.signTypeData;
-    const messageData = getMessageData(method, signTypeData);
-    const isStructured =
-      messageData.type === 'json' &&
-      messageData.value !== null &&
-      typeof messageData.value === 'object';
-
-    const onCopyAll = () => {
-      const text = isStructured
-        ? safelyJsonStringify(messageData.value)
-        : stringifyPrimitive(messageData.value);
-      copyToClipboard(text || '', COPIED_TITLE);
-    };
-
-    return (
-      <div className={styles.contentContainerStyle}>
-        {(isSignBlocked || isOpaqueSign) && (
-          <div className={styles.dangerBanner}>
-            <GppMaybeOutlinedIcon sx={{fontSize: 18, color: '#e5484d'}} />
-            <p className={styles.dangerBannerText}>
-              {isSignBlocked
-                ? 'This account needs a quick update before it can sign this kind of request. Switch off batch sending from the Home screen, then try again.'
-                : 'This request asks you to sign an unreadable code, not a message. It could approve something you cannot see here. Only continue if you trust this site and know why it needs this.'}
-            </p>
-          </div>
-        )}
-        {requestReview?.level === 'danger' && (
-          <div className={styles.dangerBanner}>
-            <GppMaybeOutlinedIcon sx={{fontSize: 18, color: '#e5484d'}} />
-            <p className={styles.dangerBannerText}>
-              {requestReview.reasons.join(' ')}
-            </p>
-          </div>
-        )}
-        {requestReview?.level === 'warn' && (
-          <div className={styles.batchLimitWarning}>
-            <WarningAmberIcon sx={{fontSize: 16, color: 'var(--warning)'}} />
-            <p className={styles.batchLimitWarningText}>
-              {requestReview.reasons.join(' ')}
-            </p>
-          </div>
-        )}
-        {requestReview?.rows?.map((row, index) => (
-          <MessageValueRow
-            key={`${row.label}-${index}`}
-            label={row.label}
-            value={row.value}
-          />
-        ))}
-        <div className={styles.msgHeaderRow}>
-          <p className={styles.chainTitle} style={{marginTop: 0}}>
-            {'Message'}
-          </p>
-          <button
-            type='button'
-            className={styles.msgCopyAllBtn}
-            onClick={onCopyAll}>
-            <ContentCopyIcon sx={{fontSize: 14, color: 'var(--gray)'}} />
-            <span className={styles.msgCopyAllText}>{'Copy'}</span>
-          </button>
-        </div>
-        <div className={styles.scrollView}>
-          {isStructured ? (
-            <MessageNode value={messageData.value} depth={0} />
-          ) : (
-            <p className={styles.messageStyle}>
-              {messageData.type === 'text'
-                ? messageData.value
-                : stringifyPrimitive(messageData.value)}
-            </p>
-          )}
-        </div>
-      </div>
-    );
-  };
-
-  const currencyRate = walletData?.currencyRate || '0';
-  const amount = getTransactionRequestData?.etherAmount || '0';
-  const currentRateBN = new BigNumber(currencyRate);
-  const amountBN = new BigNumber(amount);
-  const priceValue = currentRateBN.multipliedBy(amountBN);
-  const fiatEstimateFee = getTransactionRequestData?.fiatTransactionFees || '0';
-  const fiatEstimateFeeBN = new BigNumber(fiatEstimateFee);
-  const totalValue = priceValue.plus(fiatEstimateFeeBN).toFixed(2);
   const transactionFee = getTransactionRequestData?.transactionFees;
   const transactionFeeNumber = Number(
     getTransactionRequestData?.transactionFees,
@@ -637,6 +569,77 @@ const WalletConnectTransactionModal = props => {
     isNaN(transactionFeeNumber) || BigNumber(transactionFeeNumber).lte(0)
       ? 0
       : transactionFee;
+
+  const fiatSymbol = currencySymbol[localCurrency] || '';
+  // What the screen shows, built from the reviews above and the preview.
+  // Display only: what is signed and the gate above do not depend on it.
+  const view = useMemo(
+    () =>
+      buildWalletConnectRequestView({
+        requestId: id,
+        method,
+        chainId,
+        nativeCoin: walletData,
+        coins: signerCoins,
+        signerName,
+        peer: {name: title, url, icon: image},
+        evmReview: checkedEvmReview,
+        batchReview,
+        signReview,
+        signState: isSignBlocked ? 'blocked' : isOpaqueSign ? 'opaque' : null,
+        requestReview,
+        signTypeData: requestSignTypeData,
+        transactionData,
+        simulation,
+        fiatSymbol,
+        gate: {
+          needsAcknowledgement,
+          blocked: isSignBlocked || !!requestReview?.blocked,
+        },
+      }),
+    [
+      id,
+      method,
+      chainId,
+      walletData,
+      signerCoins,
+      signerName,
+      title,
+      url,
+      image,
+      checkedEvmReview,
+      batchReview,
+      signReview,
+      isSignBlocked,
+      isOpaqueSign,
+      requestReview,
+      requestSignTypeData,
+      transactionData,
+      simulation,
+      fiatSymbol,
+      needsAcknowledgement,
+    ],
+  );
+
+  // Transactions show the request in the raw view; signatures show it here.
+  const showMessage =
+    !evmReview && !batchReview && view.assets.state === 'none';
+  const feeUnknown = !!getTransactionRequestData?.feeUnknown;
+  const showFee = !!evmReview?.tx && (feeUnknown || !!finalTransactionFee);
+  const feeFiatBN = BigNumber(
+    getTransactionRequestData?.fiatTransactionFees || '0',
+  );
+  const feeFiat =
+    !feeFiatBN.isFinite() || feeFiatBN.lte(0)
+      ? null
+      : feeFiatBN.lt(0.01)
+        ? `< ${fiatSymbol}0.01`
+        : `${fiatSymbol}${feeFiatBN.toFixed(2)}`;
+  const feeNote = feeUnknown
+    ? feeUnknownLabel({feeSetBySite, feeCheckPending})
+    : getTransactionRequestData?.feeEstimated
+      ? 'Estimated max'
+      : null;
 
   return (
     <>
@@ -647,128 +650,69 @@ const WalletConnectTransactionModal = props => {
         aria-describedby='modal-modal-description'>
         <Box sx={style}>
           <div className={styles.container}>
-            <WalletConnectModalHeader
-              image={image}
-              title={title}
-              url={url}
-              verifyContext={transactionData?.verifyContext}
-            />
-            {!!walletData?.address && (
-              <p className={styles.signingAccount}>
-                {`Signing with: ${
-                  signerName ? `${signerName} · ` : ''
-                }${getCustomizePublicAddress(walletData.address)}`}
-              </p>
-            )}
-            {batchReview ? (
-              BatchCallsView()
-            ) : isWalletConnectTransaction(method) ? (
-              <div className={styles.formInput}>
-                <p className={styles.amountTitle}>{`-${amount || 0} ${
-                  walletData?.symbol || ''
-                }`}</p>
-                <div className={styles.boxBalance}>
-                  {currencySymbol[localCurrency] || ''}
-                  {priceValue?.toFixed(2) || '0'}
-                </div>
-
-                <div className={styles.box2Balance}>
-                  <DetailRow
-                    label={'Chain'}
-                    value={`${walletData?.chain_display_name}`}
-                  />
-                  <DetailRow
-                    label={'Asset'}
-                    value={`${walletData?.name} (${walletData?.symbol})`}
-                  />
-                  <DetailRow
-                    label={'From'}
-                    value={getCustomizePublicAddress(walletData?.address)}
-                  />
-                  <DetailRow
-                    label={'To'}
-                    value={
-                      getTransactionRequestData?.toAddress
-                        ? getCustomizePublicAddress(
-                            getTransactionRequestData?.toAddress,
-                          )
-                        : evmReview?.tx
-                          ? 'Contract creation'
-                          : '—'
-                    }
-                  />
-                </div>
-                <div className={styles.box}>
-                  <TxCalldataView review={checkedEvmReview} />
-                </div>
-                <div className={styles.box}>
-                  {getTransactionRequestData?.feeUnknown ? (
-                    <DetailRow
-                      label={'Network Fee'}
-                      value={feeUnknownLabel({feeSetBySite, feeCheckPending})}
-                    />
-                  ) : (
-                    !!finalTransactionFee && (
-                      <DetailRow
-                        label={
-                          getTransactionRequestData?.feeEstimated
-                            ? 'Network Fee (estimated max)'
-                            : 'Network Fee'
-                        }
-                        value={`${finalTransactionFee} ${walletData?.chain_symbol}`}
-                      />
-                    )
-                  )}
-                  <DetailRow
-                    label={
-                      getTransactionRequestData?.feeUnknown
-                        ? 'Total (before network fee)'
-                        : 'Max Total'
-                    }
-                    value={`${currencySymbol[localCurrency]}${totalValue || 0}`}
-                  />
-                </div>
-                {needsAcknowledgement && (
-                  <label className={styles.checkboxRow}>
-                    <input
-                      type='checkbox'
-                      checked={acknowledged}
-                      onChange={e => setAcknowledged(e.target.checked)}
-                    />
-                    <span className={styles.checkboxText}>
-                      {'I understand the risk and want to continue'}
-                    </span>
-                  </label>
-                )}
+            {showRaw ? (
+              <div className={styles.rawView}>
+                <RawTransactionView
+                  raw={view.raw}
+                  onBack={() => setShowRaw(false)}
+                />
               </div>
             ) : (
-              MessageView()
+              <>
+                <RequestHeader title={view.title} onClose={onPressReject} />
+                <div className={styles.scroll}>
+                  {isVerifyRisky && (
+                    <WalletConnectVerifyBadge
+                      verifyContext={transactionData?.verifyContext}
+                      appUrl={url}
+                    />
+                  )}
+                  <RiskBanner warning={view.warning} />
+                  <AssetsCard
+                    assets={view.assets}
+                    onRetry={onRetrySimulation}
+                  />
+                  <DetailsCard details={view.details} site={{icon: image}} />
+                  {view.calls.map((call, index) => (
+                    <DetailsCard
+                      key={`call-${index}`}
+                      title={call.title}
+                      details={call.details}
+                    />
+                  ))}
+                  {showMessage && (
+                    <MessageCard
+                      method={method}
+                      signTypeData={getTransactionRequestData?.signTypeData}
+                    />
+                  )}
+                  {showFee && (
+                    <FeeCard
+                      native={feeUnknown ? null : String(finalTransactionFee)}
+                      symbol={walletData?.chain_symbol}
+                      icon={walletData?.icon}
+                      fiat={feeFiat}
+                      note={feeNote}
+                    />
+                  )}
+                  {!showMessage && (
+                    <RawTransactionButton onClick={() => setShowRaw(true)} />
+                  )}
+                </div>
+                <div className={styles.bottomView}>
+                  {view.needsAcknowledgement && (
+                    <AcknowledgeRow
+                      checked={acknowledged}
+                      onToggle={e => setAcknowledged(e.target.checked)}
+                    />
+                  )}
+                  <ConfirmBar
+                    disabled={approveDisabled}
+                    onConfirm={() => setConfirmVisible(true)}
+                  />
+                </div>
+              </>
             )}
-            {needsAcknowledgement && !isWalletConnectTransaction(method) && (
-              <label className={styles.checkboxRow}>
-                <input
-                  type='checkbox'
-                  checked={acknowledged}
-                  onChange={e => setAcknowledged(e.target.checked)}
-                />
-                <span className={styles.checkboxText}>
-                  {'I understand the risk and want to continue'}
-                </span>
-              </label>
-            )}
-            <div className={styles.bottomView}>
-              <div className={styles.rowView}>
-                <button className={styles.button} onClick={onPressReject}>
-                  {'Reject'}
-                </button>
-                <button
-                  className={styles.button}
-                  onClick={() => setConfirmVisible(true)}
-                  disabled={approveDisabled}>
-                  {'Approve'}
-                </button>
-              </div>
-            </div>
           </div>
         </Box>
       </Modal>
