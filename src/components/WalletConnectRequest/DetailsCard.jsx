@@ -16,7 +16,8 @@ const Row = ({row, site}) => {
   let value;
   if (row.kind === 'site') {
     // `host` and `status` come from the view model: the origin Verify
-    // confirmed, else the URL's host as a browser reads it. Shown in full.
+    // reported, else the URL's host as a browser reads it. Shown in full;
+    // anything Verify did not confirm says so.
     const risky = row.status === 'mismatch' || row.status === 'scam';
     value = (
       <div className={s.startWrap}>
@@ -34,6 +35,9 @@ const Row = ({row, site}) => {
           row.status === 'verified' && (
             <VerifiedUserIcon sx={{fontSize: 18}} className={s.verified} />
           )
+        )}
+        {row.status !== 'verified' && (
+          <span className={s.tag}>{'Not verified'}</span>
         )}
       </div>
     );
