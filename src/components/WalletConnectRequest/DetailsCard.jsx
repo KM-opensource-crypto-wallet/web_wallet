@@ -4,14 +4,18 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
 import GppMaybeIcon from '@mui/icons-material/GppMaybe';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import {copyToClipboard} from 'utils/copyToClipboard';
 import s from './WalletConnectRequest.module.css';
 
 // The label, and the value under it. Addresses are shown in full (the screen
 // is where they are checked) and copy on click, like tokens and the signing
-// wallet.
-const Row = ({row, site}) => {
-  const copyable = !!row.copy && row.kind !== 'site';
+// wallet. An approval amount the user may change (`edit: 'approval'`) opens
+// the editor on click instead, and is tagged Edited once changed.
+const Row = ({row, site, onEditApproval}) => {
+  const editable =
+    row.edit === 'approval' && typeof onEditApproval === 'function';
+  const copyable = !editable && !!row.copy && row.kind !== 'site';
   const shown = row.kind === 'address' ? row.copy : row.value;
   let value;
   if (row.kind === 'site') {
@@ -54,10 +58,31 @@ const Row = ({row, site}) => {
         {row.kind === 'token' && !row.verified && (
           <span className={s.tag}>{'Unverified'}</span>
         )}
+        {editable && row.edited && (
+          <span className={s.editedTag}>{'Edited'}</span>
+        )}
+        {editable && (
+          <span className={s.editLink}>
+            <EditOutlinedIcon sx={{fontSize: 16}} />
+            {'Edit'}
+          </span>
+        )}
         {copyable && (
           <ContentCopyIcon sx={{fontSize: 14}} className={s.copyIcon} />
         )}
       </div>
+    );
+  }
+  if (editable) {
+    return (
+      <button
+        type='button'
+        className={s.stackedRow}
+        title='Edit approval amount'
+        onClick={onEditApproval}>
+        <span className={s.label}>{row.label}</span>
+        {value}
+      </button>
     );
   }
   if (!copyable) {
@@ -82,9 +107,9 @@ const Row = ({row, site}) => {
 /**
  * The request's details: `details.first` always, `details.more` behind Show
  * more. `site`: {icon} of the requesting site. `title` names the card
- * (default "Details").
+ * (default "Details"). `onEditApproval` opens the approval amount editor.
  */
-const DetailsCard = ({details, site, title = 'Details'}) => {
+const DetailsCard = ({details, site, title = 'Details', onEditApproval}) => {
   const [expanded, setExpanded] = useState(false);
   const first = details?.first || [];
   const more = details?.more || [];
@@ -94,7 +119,12 @@ const DetailsCard = ({details, site, title = 'Details'}) => {
       <p className={s.section}>{title}</p>
       <div className={s.card}>
         {rows.map((row, index) => (
-          <Row key={`${row.key}-${index}`} row={row} site={site} />
+          <Row
+            key={`${row.key}-${index}`}
+            row={row}
+            site={site}
+            onEditApproval={onEditApproval}
+          />
         ))}
         {more.length > 0 && (
           <>

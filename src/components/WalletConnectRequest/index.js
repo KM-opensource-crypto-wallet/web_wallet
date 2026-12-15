@@ -1,5 +1,6 @@
 export {default as AcknowledgeRow} from './AcknowledgeRow';
 export {default as AdvancedFeesView} from './AdvancedFeesView';
+export {default as ApprovalAmountView} from './ApprovalAmountView';
 export {default as AssetsCard} from './AssetsCard';
 export {default as ConfirmBar} from './ConfirmBar';
 export {default as DetailsCard} from './DetailsCard';

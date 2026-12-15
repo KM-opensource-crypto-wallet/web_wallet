@@ -349,3 +349,92 @@ button.stackedRow {
   overflow-y: auto;
   max-height: 60vh;
 }
+
+/* Approval amount: Edit on the Amount row, and the view that changes it. */
+.editLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--background);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.editedTag {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--background);
+  color: var(--background);
+  font-size: 12px;
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--whiteOutline);
+}
+
+.choiceSelected {
+  border-color: var(--background);
+}
+
+.choiceHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.choiceHead input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--background);
+  cursor: pointer;
+}
+
+.choiceTitle {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--font);
+}
+
+.choiceValue {
+  padding-left: 28px;
+  font-size: 15px;
+  color: var(--gray);
+}
+
+.amountInput {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--sidebarIcon);
+}
+
+.amountInput:focus-within {
+  border-color: var(--borderActiveColor);
+}
+
+.amountInputError,
+.amountInputError:focus-within {
+  border-color: var(--error);
+}
+
+.amountInput input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--font);
+  font-size: 16px;
+}
