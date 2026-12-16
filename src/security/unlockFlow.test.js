@@ -110,6 +110,11 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => {
       },
       resetCoinsToDefaultAddressForPrivacyMode: () => {},
       reassignCurrentWalletIfHidden: () => {},
+      setWalletHideSettings: (state, {payload}) => {
+        const {clientId, ...settings} = payload;
+        const found = state.allWallets.find(w => w.clientId === clientId);
+        found.hideSettings = {...settings, isHidden: true};
+      },
       setWallets: (state, {payload}) => {
         state.allWallets = payload;
       },
@@ -360,6 +365,58 @@ describe('web unlock flow', () => {
     expect(after.some(w => w.phrase || w.coins?.some(c => c.privateKey))).toBe(
       false,
     );
+  });
+
+  it('signs in and hides again a wallet whose hiding the saved list lost', async () => {
+    vault.lock();
+    __resetSealedForTests();
+    const {store, vaultSync} = require('redux/store');
+    const {
+      unlockWithPassword,
+      __resetUnlockFlowForTests,
+    } = require('security/unlockFlow');
+    const {
+      setWallets,
+    } = require('dok-wallet-blockchain-networks/redux/wallets/walletsSlice');
+    const checkValues = {
+      secretCodeHash: 'h',
+      secretCodeSalt: 's',
+      secretCodeIterations: 1000,
+    };
+    // Another tab hid w3: the vault has its sealed copy and its code's check
+    // values. The list saved last is from a tab that still showed it.
+    const before = await vault.unlockWithPassword('pw');
+    await vault.saveSecrets({
+      ...before,
+      wallets: {...before.wallets, w3: {hideSettings: checkValues}},
+      sealed: {w3: {wrap: {}, blob: {}}},
+    });
+    const {writeSealed} = require('redux/storage/sealedStorage');
+    await writeSealed(
+      'persist:wallets',
+      buildPersistEnvelope({
+        allWallets: [
+          strippedWallet,
+          {clientId: 'w3', walletName: 'Savings', coins: []},
+        ],
+      }),
+      await vault.getStateKey(),
+    );
+    vault.lock();
+    __resetSealedForTests();
+    __resetUnlockFlowForTests();
+    store.dispatch(setWallets([]));
+    await store.dispatch(unlockWithPassword('pw'));
+
+    expect(store.getState().auth.isVaultUnlocked).toBe(true);
+    const [w1, w3] = store.getState().wallets.allWallets;
+    expect(w1.phrase).toBe(MNEMONIC);
+    expect(w3.hideSettings).toEqual({...checkValues, isHidden: true});
+    await vaultSync.flush();
+    const after = await vault.readSecrets();
+    expect(after.wallets.w3.hideSettings).toEqual(checkValues);
+    expect(Object.keys(after.sealed)).toEqual(['w3']);
+    await vault.saveSecrets(before);
   });
 
   it('reports where keyless wallets went missing, as counts only', async () => {

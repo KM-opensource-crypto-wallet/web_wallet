@@ -23,6 +23,7 @@ import {
   repairWalletContracts,
   resetCoinsToDefaultAddressForPrivacyMode,
   recoverVaultOnlyWallets,
+  setWalletHideSettings,
   setWalletRevealed,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
@@ -215,6 +216,12 @@ export const completeUnlock = async (dispatch, getState, payload, via) => {
     dispatch(hydrateWalletSecrets(hiddenWallets.payload));
     for (const clientId of hiddenWallets.relock) {
       dispatch(setWalletRevealed({clientId, isHidden: true}));
+    }
+    // The saved list is from before the wallet was hidden (another tab, or a
+    // failed save): hidden again with its own code, or this sign-in would
+    // fail for every wallet.
+    for (const settings of hiddenWallets.rehide) {
+      dispatch(setWalletHideSettings(settings));
     }
     const allWallets = getState().wallets?.allWallets;
     const missing = findWalletsWithoutKeys(allWallets).filter(
