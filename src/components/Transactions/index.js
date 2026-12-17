@@ -7,8 +7,14 @@ const icons = require(`assets/images/icons`).default;
 import dayjs from 'dayjs';
 
 const getTxTypeConfig = (item, walletAddress) => {
-  if (item?.isNFT) {
-    return {icon: icons.nft, bg: '#e8eaf6', color: '#5c6bc0', label: 'NFT'};
+  // `isNFT`: saved by older versions, which could send NFTs themselves.
+  if (item?.isNFT || item?.transactionType === 'nftTransfer') {
+    return {
+      icon: icons.nft,
+      bg: '#fdf4ff',
+      color: '#9333ea',
+      label: 'NFT Transfer',
+    };
   }
   if (item?.isBatchTransaction || item?.transactionType === 'batch') {
     return {

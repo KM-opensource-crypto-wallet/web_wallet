@@ -80,4 +80,20 @@ describe('mergeBackupWallets', () => {
 
     expect(existing).toEqual(snapshot);
   });
+
+  it('refuses a wallet without phrase and private key', () => {
+    const good = [wallet('id-a', 'Main Wallet')];
+    expect(() =>
+      mergeBackupWallets(good, [wallet('id-a', 'Main Wallet', {phrase: ''})]),
+    ).toThrow(/keys of "Main Wallet" are not available/);
+    expect(good[0].phrase).toBe('phrase of id-a');
+  });
+
+  it('accepts a wallet imported by its private key', () => {
+    const merged = mergeBackupWallets(
+      [],
+      [wallet('id-a', 'Imported', {phrase: '', privateKey: 'key'})],
+    );
+    expect(merged).toHaveLength(1);
+  });
 });

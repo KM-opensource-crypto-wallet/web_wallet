@@ -19,9 +19,23 @@ const findBackupMatch = (wallets, newW) => {
   );
 };
 
+// A wallet can be restored only from its phrase or private key. An entry with
+// neither (its keys are not open right now) would also replace a good entry of
+// the same wallet, so nothing is written and the user is told which wallet.
+const requireSecrets = wallet => {
+  if (!wallet?.phrase && !wallet?.privateKey) {
+    throw new Error(
+      `The keys of "${
+        wallet?.walletName || 'this wallet'
+      }" are not available right now, so nothing was backed up. Sign in again and try once more.`,
+    );
+  }
+};
+
 export const mergeBackupWallets = (existing = [], incoming = []) => {
   const merged = [...existing];
   incoming.forEach(newW => {
+    requireSecrets(newW);
     const index = findBackupMatch(merged, newW);
     if (index !== -1) {
       merged[index] = {...merged[index], ...newW};

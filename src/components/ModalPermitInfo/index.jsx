@@ -404,6 +404,16 @@ const ModalPermitInfo = ({
                   tokenSymbol || 'tokens'
                 } through Permit2. Your tokens stay in your wallet until you swap.`}
               </p>
+              {!!permitAllowanceData?.spender && (
+                <div className={s.spenderBox}>
+                  <span className={s.spenderLabel}>
+                    Address that gets access
+                  </span>
+                  <span className={s.spenderValue}>
+                    {permitAllowanceData.spender}
+                  </span>
+                </div>
+              )}
 
               <div className={s.cardsRow}>
                 <button

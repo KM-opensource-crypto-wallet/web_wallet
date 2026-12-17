@@ -32,7 +32,11 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
 import {getHasAccount} from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import {addBreadcrumb, captureError, logger} from 'services/logger';
-import {SEALED_PERSIST_CONFIGS, vaultSync} from 'redux/store';
+import {clearPhraseAccess} from 'security/phraseAccess';
+import {SEALED_PERSIST_CONFIGS, persistor, vaultSync} from 'redux/store';
+import * as secureStore from 'security/secureStore';
+import {stopDatabases} from 'redux/storage/idb';
+import {stateDatabase} from 'redux/storage/stateDb';
 import {
   enableSealedWrites,
   isSealedWritable,
@@ -322,11 +326,12 @@ export const createAccount =
       logger.warn('vault.discarded', {by: 'registration'});
       await vault.destroy();
       failedOrphanVault = false;
-      if (discardExistingVault) {
-        // Sealed slices under the destroyed vault's key can never be read
-        // again, and a later unlock would fail on them: the user chose to
-        // delete them. (The orphan path rewrites them under the new key.)
-        for (const key of await listSealedKeys()) {
+      // Sealed entries under the destroyed vault's key can never be read
+      // again, and a later unlock would fail on them. The orphan path rewrites
+      // the slices under the new key, so there only the others go
+      // (walletConnectStorage).
+      for (const key of await listSealedKeys()) {
+        if (discardExistingVault || !key.startsWith('persist:')) {
           await sealedStorage.removeItem(key);
         }
       }
@@ -379,7 +384,33 @@ export const lockSession = () => async dispatch => {
   sealStorage();
   vault.lock();
   dispatch(vaultLocked());
+  clearPhraseAccess();
   addBreadcrumb('auth', 'vault.locked', {});
+};
+
+/** Another tab logged out: the same here, without telling it back. */
+export const lockWithOtherTab = () => async dispatch => {
+  if (vault.isUnlocked()) {
+    await dispatch(lockSession());
+  }
+};
+
+/**
+ * Another tab deletes all data: nothing of this tab may be written any more,
+ * and its databases must be closed. Nothing is flushed, unlike lockSession.
+ */
+export const stopForWipe = () => async dispatch => {
+  persistor.pause();
+  vaultSync.reset();
+  sealStorage();
+  stopDatabases();
+  dispatch(clearWalletSecrets());
+  resetHiddenWalletVault();
+  vault.lock();
+  dispatch(vaultLocked());
+  // The lock above can have staged a vault write of its own.
+  vaultSync.reset();
+  await Promise.all([secureStore.close(), stateDatabase.close()]);
 };
 
 export const isInvalidPassword = error =>

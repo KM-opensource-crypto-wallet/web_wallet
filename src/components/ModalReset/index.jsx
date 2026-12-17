@@ -1,6 +1,7 @@
 import React, {useState, useEffect, useContext, useLayoutEffect} from 'react';
 import {logOutSuccess} from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
 import {lockSession} from 'security/unlockFlow';
+import {TAB_MESSAGES, tellOtherTabs} from 'security/tabSync';
 import {persistor} from 'redux/store';
 import {wipeAllLocalData} from 'redux/storage/wipe';
 import {captureError} from 'services/logger';
@@ -67,6 +68,8 @@ const ModalReset = ({visible, hideModal, page, link}) => {
       hideModal(false);
       router.push('/auth/reset-wallet');
     } else if (list === 'Forgot') {
+      // Other open tabs stop writing and let go of the databases first.
+      tellOtherTabs(TAB_MESSAGES.WIPING);
       // Forgot password provably means the vault is unrecoverable: the account,
       // its wallets, the vault and every local trace go (seed phrase or nothing).
       // Pause redux-persist first so the reset dispatches below cannot stage
@@ -92,6 +95,7 @@ const ModalReset = ({visible, hideModal, page, link}) => {
       } catch (e) {
         captureError(e, {tags: {area: 'storage', op: 'wipe'}});
       }
+      tellOtherTabs(TAB_MESSAGES.WIPED);
       // Full page load, not a client-side push: it drops every IndexedDB
       // connection (a delete blocked by one only completes then) and boots
       // the empty profile from scratch instead of the reset in-memory store.
@@ -101,6 +105,7 @@ const ModalReset = ({visible, hideModal, page, link}) => {
       // until the next login. Awaited: the keys must be gone before the
       // login page renders.
       await dispatch(lockSession());
+      tellOtherTabs(TAB_MESSAGES.LOCKED);
       hideModal(false);
       router.push('/auth/login');
     }

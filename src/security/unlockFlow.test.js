@@ -24,6 +24,7 @@ import {
   consumeOrphanLegacyState,
   peekOrphanLegacyState,
 } from 'redux/storage/migrateLegacyRoot';
+import {__resumeDatabasesForTests} from 'redux/storage/idb';
 import {plainKv, stateDatabase} from 'redux/storage/stateDb';
 import {LEGACY_ROOT_KEY} from 'redux/storage/wipe';
 import {
@@ -537,6 +538,41 @@ describe('web unlock flow', () => {
     expect(restored.phrase).toBe(MNEMONIC);
     expect(restored.coins[0].privateKey).toBe(HEX(1));
     expect(isSealedWritable()).toBe(true);
+
+    // The same when another tab logged out; a locked tab is left alone.
+    const {lockWithOtherTab} = require('security/unlockFlow');
+    await store.dispatch(lockWithOtherTab());
+    expect(vault.isUnlocked()).toBe(false);
+    expect(store.getState().wallets.allWallets[0].phrase).toBeUndefined();
+    const before = store.getState();
+    await store.dispatch(lockWithOtherTab());
+    expect(store.getState()).toBe(before);
+    await store.dispatch(unlockWithPassword('pw'));
+  });
+
+  it('stopForWipe drops the keys and writes nothing any more', async () => {
+    const {store, persistor} = require('redux/store');
+    const {stopForWipe} = require('security/unlockFlow');
+    const {
+      setWallets,
+    } = require('dok-wallet-blockchain-networks/redux/wallets/walletsSlice');
+    expect(vault.isUnlocked()).toBe(true);
+    // A change that is not written yet must not be written later either.
+    store.dispatch(setWallets([{...wallet, walletName: 'Changed'}]));
+    await store.dispatch(stopForWipe());
+    expect(vault.isUnlocked()).toBe(false);
+    expect(isSealedReadable()).toBe(false);
+    expect(store.getState().auth.isVaultUnlocked).toBe(false);
+    expect(store.getState().wallets.allWallets[0].phrase).toBeUndefined();
+
+    // The databases can be deleted now, and nothing brings them back.
+    global.indexedDB = new IDBFactory();
+    await persistor.flush().catch(() => {});
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(await global.indexedDB.databases()).toEqual([]);
+    await expect(plainKv.set('a', 1)).rejects.toThrow(/being deleted/);
+    __resumeDatabasesForTests();
+    persistor.persist();
   });
 
   it('createAccount seals orphaned legacy wallets and only then marks the migration done', async () => {

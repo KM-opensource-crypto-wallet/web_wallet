@@ -19,7 +19,9 @@ import {
   getIsVaultUnlocked,
 } from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import {persistor, vaultSync} from 'redux/store';
-import {lockSession} from 'security/unlockFlow';
+import {lockSession, lockWithOtherTab, stopForWipe} from 'security/unlockFlow';
+import {TAB_MESSAGES, listenToOtherTabs} from 'security/tabSync';
+import {areDatabasesStopped} from 'redux/storage/idb';
 import {useRouter} from 'next/navigation';
 import {
   checkNewsAvailable,
@@ -262,6 +264,31 @@ function AppRouting({children, wlData}) {
     return () => clearInterval(intervalId);
   }, [hasAccount, lockTime, pathname, redirectToLoginOnTimeout]);
 
+  // Logged out, or all data deleted, in another tab (security/tabSync). The
+  // effect below then sends a wallet page to the login page.
+  useEffect(() => {
+    let timer;
+    const startOver = () => window.location.replace('/auth/registration');
+    const unsubscribe = listenToOtherTabs(type => {
+      if (type === TAB_MESSAGES.LOCKED) {
+        dispatch(lockWithOtherTab());
+      } else if (type === TAB_MESSAGES.WIPING) {
+        dispatch(stopForWipe()).catch(e =>
+          captureError(e, {tags: {area: 'storage', op: 'stop_for_wipe'}}),
+        );
+        // In case that tab is closed before it can say it is done.
+        clearTimeout(timer);
+        timer = setTimeout(startOver, 20 * 1000);
+      } else if (type === TAB_MESSAGES.WIPED) {
+        startOver();
+      }
+    });
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [dispatch]);
+
   // A wallet page reached while the vault is locked (the Back button after
   // the idle lock or a log out, a link, a typed address) goes to the login
   // page instead of showing what is still in memory. The first load is
@@ -400,6 +427,9 @@ function AppRouting({children, wlData}) {
       return;
     }
     const flush = () => {
+      if (areDatabasesStopped()) {
+        return;
+      }
       persistor.flush().catch(() => {});
       vaultSync.flush().catch(() => {});
     };

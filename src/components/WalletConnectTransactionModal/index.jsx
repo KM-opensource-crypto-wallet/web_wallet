@@ -57,6 +57,7 @@ import useWalletConnectApprovalEdit from 'components/WalletConnectRequest/useWal
 import {clearWalletConnectTransactionData} from 'dok-wallet-blockchain-networks/redux/walletConnect/walletConnectSlice';
 import {
   isEvmFeeSetBySite,
+  getKnownTokenContracts,
   reviewEvmWalletConnectTx,
   reviewWalletSendCalls,
   withEvmFeeEstimate,
@@ -265,13 +266,27 @@ const WalletConnectTransactionModal = props => {
   );
   const livePrivateKey = useSelector(selectSessionPrivateKey);
 
+  // This wallet's own tokens on the request's chain: the only contracts whose
+  // approve / transfer number is known to be an amount and not an NFT's ID.
+  // Keyed by the addresses, so a balance refresh does not redo the review.
+  const knownTokensKey = getKnownTokenContracts(
+    signerCoins,
+    walletData?.chain_name,
+  ).join(',');
+  const knownTokens = useMemo(
+    () => knownTokensKey.split(','),
+    [knownTokensKey],
+  );
   // Canonical allow-listed tx + decoded calldata + risk for EVM transactions.
   const evmReview = useMemo(
     () =>
       isWalletConnectTransaction(method) && !isNonEVMChain(chainId)
-        ? reviewEvmWalletConnectTx(transactionData?.params?.[0], {chainId})
+        ? reviewEvmWalletConnectTx(transactionData?.params?.[0], {
+            chainId,
+            knownTokens,
+          })
         : null,
-    [method, chainId, transactionData],
+    [method, chainId, transactionData, knownTokens],
   );
   // When the site sets the gas price, the fee is checked against the
   // network's current price (read-only, time-limited) and Approve waits for
@@ -321,9 +336,10 @@ const WalletConnectTransactionModal = props => {
         ? reviewWalletSendCalls(transactionData?.params?.[0], {
             chainId,
             account: walletData?.address,
+            knownTokens,
           })
         : null,
-    [method, chainId, transactionData, walletData?.address],
+    [method, chainId, transactionData, walletData?.address, knownTokens],
   );
 
   const getTransactionRequestData = useMemo(() => {
@@ -429,7 +445,10 @@ const WalletConnectTransactionModal = props => {
     if (!evmReview || !approval.edited) {
       return checkedEvmReview;
     }
-    const edited = reviewEvmWalletConnectTx(approval.edited, {chainId});
+    const edited = reviewEvmWalletConnectTx(approval.edited, {
+      chainId,
+      knownTokens,
+    });
     return feeSetBySite && !feeCheckPending
       ? withEvmFeeEstimate(edited, feeEstimate)
       : edited;
@@ -438,6 +457,7 @@ const WalletConnectTransactionModal = props => {
     approval.edited,
     checkedEvmReview,
     chainId,
+    knownTokens,
     feeSetBySite,
     feeCheckPending,
     feeEstimate,
