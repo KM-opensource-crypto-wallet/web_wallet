@@ -33,6 +33,15 @@ const style = {
   },
 };
 
+// The Google session is ended as far as possible: without an answer the wipe
+// goes on.
+const GOOGLE_SIGN_OUT_TIMEOUT_MS = 5000;
+const signOutOfGoogle = () =>
+  Promise.race([
+    signOut({redirect: false}),
+    new Promise(resolve => setTimeout(resolve, GOOGLE_SIGN_OUT_TIMEOUT_MS)),
+  ]);
+
 const ModalReset = ({visible, hideModal, page, link}) => {
   //   const {theme} = useContext(ThemeContext);
   //   const styles = myStyles(theme);
@@ -76,7 +85,7 @@ const ModalReset = ({visible, hideModal, page, link}) => {
       await disconnectAllWalletConnectSessions({timeoutMs: 3000}).catch(
         () => {},
       );
-      await signOut({redirect: false}).catch(error =>
+      await signOutOfGoogle().catch(error =>
         captureError(error, {
           level: 'warning',
           tags: {area: 'backup', op: 'google_sign_out', from: 'wipe'},
