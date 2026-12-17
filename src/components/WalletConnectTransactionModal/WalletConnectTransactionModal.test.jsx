@@ -8,6 +8,7 @@
 import React from 'react';
 import {act, fireEvent, render, screen} from '@testing-library/react';
 import {useSelector} from 'react-redux';
+import {walletConnect} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {fetchEvmWalletConnectFeeEstimate} from 'dok-wallet-blockchain-networks/service/walletConnectFee';
 import {rejectSessionRequest} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import WalletConnectTransactionModal from '.';
@@ -28,7 +29,12 @@ jest.mock('react-redux', () => ({
 }));
 jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 jest.mock('utils/copyToClipboard', () => ({copyToClipboard: jest.fn()}));
-jest.mock('components/ModalConfirmTransaction', () => () => null);
+// The password window: `mockConfirmPassword` is a right password.
+let mockConfirmPassword;
+jest.mock('components/ModalConfirmTransaction', () => ({onSuccess}) => {
+  mockConfirmPassword = onSuccess;
+  return null;
+});
 jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
   walletConnect: jest.fn(),
 }));
@@ -72,6 +78,7 @@ const ethereum = {
   type: 'coin',
   decimal: 18,
   address: OWNER,
+  privateKey: 'key-0',
 };
 const state = {
   walletConnect: {
@@ -134,6 +141,17 @@ it('asks for the tick again when another warning comes', async () => {
   expect(confirmButton().disabled).toBe(true);
   fireEvent.click(tick());
   expect(confirmButton().disabled).toBe(false);
+});
+
+it('signs nothing when the warning comes while the password is asked', async () => {
+  fireEvent.click(tick());
+  await act(async () => answerFee({gasPrice: '20000000000'}));
+  await act(async () => mockConfirmPassword());
+  expect(walletConnect).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(tick());
+  await act(async () => mockConfirmPassword());
+  expect(walletConnect).toHaveBeenCalledTimes(1);
 });
 
 it.each([

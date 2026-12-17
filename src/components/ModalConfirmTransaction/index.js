@@ -63,13 +63,19 @@ const ModalConfirmTransaction = ({
     };
   }, [visible]);
 
+  // The screen as it is when the check ends, not when it began.
+  const onSuccessRef = useRef(onSuccess);
+  useEffect(() => {
+    onSuccessRef.current = onSuccess;
+  }, [onSuccess]);
+
   const triggerSuccess = useCallback(() => {
     if (isSubmittingRef.current) {
       return;
     }
     isSubmittingRef.current = true;
-    onSuccess && onSuccess();
-  }, [onSuccess]);
+    onSuccessRef.current?.();
+  }, []);
   // const fingerprint = useSelector(isFingerprint);
 
   // const handleFingerprintAuth = useCallback(async () => {

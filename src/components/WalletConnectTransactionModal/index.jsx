@@ -864,7 +864,11 @@ const WalletConnectTransactionModal = props => {
         hideModal={() => setConfirmVisible(false)}
         onSuccess={() => {
           setConfirmVisible(false);
-          approveRequest();
+          // A warning that came while the password was asked: back to the
+          // request, nothing is signed.
+          if (!approveDisabled) {
+            approveRequest();
+          }
         }}
       />
     </>
