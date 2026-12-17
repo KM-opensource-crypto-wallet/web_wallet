@@ -145,6 +145,7 @@ const SellCrypto = () => {
   const launchWebView = useCallback(
     async url => {
       if (!isHttpsLink(url)) {
+        handlePageLoadingClose();
         toast.error('The provider link could not be opened safely.');
         return;
       }
@@ -154,7 +155,7 @@ const SellCrypto = () => {
         toast.error('Please allow pop-ups to continue');
       }
     },
-    [handleWebViewClose, handlePageLoading],
+    [handleWebViewClose, handlePageLoading, handlePageLoadingClose],
   );
 
   const getCoinDetails = useCallback(

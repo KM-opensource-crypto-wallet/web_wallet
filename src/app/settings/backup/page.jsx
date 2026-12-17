@@ -228,7 +228,7 @@ const BackupPage = () => {
     const password = pendingPasswordRef.current;
     pendingPasswordRef.current = null;
     if (password) {
-      runBackup(password, {replaceLegacy: true});
+      void runBackup(password, {replaceLegacy: true});
     }
   };
 

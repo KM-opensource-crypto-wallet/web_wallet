@@ -615,7 +615,7 @@ const Exchange = () => {
       checkPoisoningThenProceed(customAddress, handleSubmit);
       return;
     }
-    handleSubmit();
+    void handleSubmit();
   };
 
   const handleSubmit = async () => {
