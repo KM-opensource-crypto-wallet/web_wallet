@@ -236,11 +236,7 @@ function AppRouting({children, wlData}) {
     // Zeroise before showing the lock screen: keys leave memory, sealed
     // persistence pauses, and only re-login brings them back.
     dispatch(lockSession());
-    const currentSearchString = searchParams?.toString();
-    const searchString = currentSearchString
-      ? `${currentSearchString}&redirectRoute=${encodeURIComponent(pathname)}`
-      : `redirectRoute=${encodeURIComponent(pathname)}`;
-    routing.replace(`/auth/login?${searchString}`);
+    routing.replace(loginPathFor(pathname, searchParams));
   }, [dispatch, pathname, searchParams, routing]);
 
   useEffect(() => {
@@ -304,9 +300,9 @@ function AppRouting({children, wlData}) {
     }
     loadPathRef.current = null;
     if (isLockedPage) {
-      routing.replace(loginPathFor(pathname));
+      routing.replace(loginPathFor(pathname, searchParams));
     }
-  }, [isLockedPage, pathname, routing]);
+  }, [isLockedPage, pathname, searchParams, routing]);
 
   useEffect(() => {
     if (isReduxStoreLoad) {

@@ -767,6 +767,37 @@ describe('web unlock flow', () => {
     await expect(vault.unlockWithPassword('new')).resolves.toBeDefined();
   });
 
+  // "Wallet Reset on Failure" of earlier versions removed the vault but not the
+  // slices sealed with it.
+  it('createAccount drops sealed entries left behind by a vault that is gone', async () => {
+    const {store, vaultSync} = require('redux/store');
+    const {createAccount} = require('security/unlockFlow');
+    const {
+      logOutSuccess,
+    } = require('dok-wallet-blockchain-networks/redux/auth/authSlice');
+    const {sealStorage, writeSealed} = require('redux/storage/sealedStorage');
+    store.dispatch(logOutSuccess());
+    await vaultSync.flush();
+    await waitFor(() => !vault.isUnlocked());
+    await vault.createVault('old');
+    const oldKey = await vault.getStateKey();
+    for (const key of ['persist:customRpc', 'walletConnect:wc@2:core']) {
+      await writeSealed(key, buildPersistEnvelope({rpc: 'old'}), oldKey);
+    }
+    await vault.destroy();
+    sealStorage();
+
+    await store.dispatch(createAccount('new'));
+    const stateKey = await vault.getStateKey();
+    const keys = await listSealedKeys();
+    expect(keys).not.toContain('walletConnect:wc@2:core');
+    for (const key of keys) {
+      await expect(readSealed(key, stateKey)).resolves.toEqual(
+        expect.any(String),
+      );
+    }
+  });
+
   // Legacy wallets waiting for a password say nothing about a vault that is
   // already on the device: it may hold other wallets, so it is refused like
   // any vault from earlier.

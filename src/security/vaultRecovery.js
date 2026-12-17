@@ -235,7 +235,12 @@ export const inspectSealedWallets = async (stateKey, payload) => {
   const wallets = Array.isArray(allWallets) ? allWallets : [];
   const usable =
     wallets.length > 0 &&
-    wallets.every(w => entryHasKeys(payload?.wallets?.[w?.clientId]));
+    wallets.every(
+      w =>
+        entryHasKeys(payload?.wallets?.[w?.clientId]) ||
+        // Hidden with a code: its keys are in its own sealed entry.
+        Boolean(payload?.sealed?.[w?.clientId]),
+    );
   return usable
     ? {status: 'usable', count: wallets.length}
     : {status: 'unmatched', raw};

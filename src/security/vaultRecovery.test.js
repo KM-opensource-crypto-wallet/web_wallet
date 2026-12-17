@@ -272,6 +272,20 @@ describe('restoreFromVault', () => {
     expect(store.actions).toContain('auth/signUpSuccess');
   });
 
+  it('unlocks normally with a wallet hidden with a code: its keys are sealed', async () => {
+    vault.unlockWithPassword.mockResolvedValueOnce({
+      ...OLD,
+      sealed: {hidden: {v: 1}},
+    });
+    mockSealed.set(
+      'persist:wallets',
+      sealedEnvelope([{clientId: 'a'}, {clientId: 'hidden'}]),
+    );
+    const store = makeStore();
+    const result = await store.dispatch(restoreFromVault('old-pw'));
+    expect(result).toEqual({wallets: 2, skipped: 0, via: 'unlock'});
+  });
+
   it('sets an unreadable sealed copy aside before rebuilding over it', async () => {
     mockSealed.set('persist:wallets', 'garbage');
     const store = makeStore();

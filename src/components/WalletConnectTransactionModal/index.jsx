@@ -68,6 +68,7 @@ import {fetchWalletConnectSimulation} from 'dok-wallet-blockchain-networks/servi
 import {
   buildWalletConnectRequestView,
   getWalletConnectNetworkFeeGate,
+  getWalletConnectWarningKey,
 } from 'dok-wallet-blockchain-networks/helper/walletConnectRequestView';
 import {getBitcoinAccountAddresses} from 'dok-wallet-blockchain-networks/helper/bitcoinAccount';
 import {fetchWalletConnectNetworkFee} from 'dok-wallet-blockchain-networks/service/walletConnectNetworkFee';
@@ -218,7 +219,8 @@ const WalletConnectTransactionModal = props => {
   // requests while the modal is open, and the thunk re-checks id and digest.
   const liveTransactionData = useSelector(selectWalletConnectTransactionData);
   const [transactionData] = useState(() => liveTransactionData);
-  const [acknowledged, setAcknowledged] = useState(false);
+  // The warning the user ticked "I understand" for.
+  const [acknowledgedWarning, setAcknowledgedWarning] = useState(null);
   // The raw view replaces the request screen; back returns to it.
   const [showRaw, setShowRaw] = useState(false);
   const dispatch = useDispatch();
@@ -489,6 +491,7 @@ const WalletConnectTransactionModal = props => {
         verifyContext: transactionData?.verifyContext,
         peerUrl: url,
         decoded: decodedRequest,
+        knownTokens,
       }),
     [
       method,
@@ -499,6 +502,7 @@ const WalletConnectTransactionModal = props => {
       transactionData,
       url,
       decodedRequest,
+      knownTokens,
     ],
   );
 
@@ -659,6 +663,13 @@ const WalletConnectTransactionModal = props => {
     isOpaqueSign ||
     !!networkFeeGate.needsAcknowledgement ||
     (requestReview?.level === 'danger' && !requestReview.blocked);
+  const warningKey = getWalletConnectWarningKey({
+    evmReview: shownEvmReview,
+    batchReview,
+    requestReview,
+    networkFeeGate,
+  });
+  const acknowledged = acknowledgedWarning === warningKey;
   const approveDisabled =
     !!evmReview?.error ||
     feeCheckPending ||
@@ -747,7 +758,8 @@ const WalletConnectTransactionModal = props => {
     <>
       <Modal
         open={props.visible}
-        onClose={() => props.onClose(false)}
+        // Clicking beside it or Escape is an answer too: the site gets a no.
+        onClose={onPressReject}
         aria-labelledby='modal-modal-title'
         aria-describedby='modal-modal-description'>
         <Box sx={style}>
@@ -830,7 +842,11 @@ const WalletConnectTransactionModal = props => {
                   {view.needsAcknowledgement && (
                     <AcknowledgeRow
                       checked={acknowledged}
-                      onToggle={e => setAcknowledged(e.target.checked)}
+                      onToggle={e =>
+                        setAcknowledgedWarning(
+                          e.target.checked ? warningKey : null,
+                        )
+                      }
                     />
                   )}
                   <ConfirmBar

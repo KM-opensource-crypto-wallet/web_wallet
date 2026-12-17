@@ -326,21 +326,21 @@ export const createAccount =
       logger.warn('vault.discarded', {by: 'registration'});
       await vault.destroy();
       failedOrphanVault = false;
-      // Sealed entries under the destroyed vault's key can never be read
-      // again, and a later unlock would fail on them. The orphan path rewrites
-      // the slices under the new key, so there only the others go
-      // (walletConnectStorage).
-      for (const key of await listSealedKeys()) {
-        if (discardExistingVault || !key.startsWith('persist:')) {
-          await sealedStorage.removeItem(key);
-        }
+    }
+    // Peek, never consume here: consuming before the commit landed would make a
+    // retry find nothing to migrate and leave the wallets without keys.
+    const orphan = peekOrphanLegacyState();
+    // Sealed entries of a vault that is gone (destroyed above, or earlier) can
+    // never be read again, and a later unlock would fail on them. The orphan
+    // path rewrites the slices under the new key, so there only the others go
+    // (walletConnectStorage).
+    for (const key of await listSealedKeys()) {
+      if (discardExistingVault || !orphan || !key.startsWith('persist:')) {
+        await sealedStorage.removeItem(key);
       }
     }
     await vault.createVault(password);
     const stateKey = await vault.getStateKey();
-    // Peek, never consume here: consuming before the commit landed would make a
-    // retry find nothing to migrate and leave the wallets without keys.
-    const orphan = peekOrphanLegacyState();
     if (orphan) {
       try {
         await commitOrphanLegacyMigration(stateKey);
