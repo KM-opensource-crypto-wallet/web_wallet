@@ -36,14 +36,15 @@ export const createResetFollower = ({stop, goToLogin}) => {
   let stopping = Promise.resolve();
   let timer = null;
   let hasLeft = false;
+  const goOnce = () => {
+    if (!hasLeft) {
+      hasLeft = true;
+      goToLogin();
+    }
+  };
   const leave = () => {
     clearTimeout(timer);
-    stopping.finally(() => {
-      if (!hasLeft) {
-        hasLeft = true;
-        goToLogin();
-      }
-    });
+    stopping.then(goOnce, goOnce);
   };
   return {
     onReset: () => {
