@@ -3,7 +3,6 @@ import s from './Dropdown.module.css';
 import {
   Autocomplete,
   Select as BaseSelect,
-  FormControl,
   MenuItem,
   TextField,
   Popper,
@@ -53,11 +52,16 @@ const Dropdown = ({
     />
   );
 
+  // A plain wrapper, not MUI's FormControl: in development builds its context
+  // changes on every render, which queued an update after each re-render of
+  // the form and ended in "Maximum update depth exceeded" while typing.
   return (
-    <FormControl className={s.select} sx={{width: '100%'}}>
+    <div className={s.select}>
       {searchable ? (
         <Autocomplete
           options={listData}
+          // Keyed by id: two coins can share a name (MUI keys by label).
+          getOptionKey={option => option.id}
           value={selectedOption}
           onChange={(_, newValue) => {
             const syntheticEvent = {
@@ -196,7 +200,7 @@ const Dropdown = ({
           ))}
         </BaseSelect>
       )}
-    </FormControl>
+    </div>
   );
 };
 

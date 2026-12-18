@@ -26,10 +26,14 @@ import {
   selectAllCustomRpc,
 } from 'dok-wallet-blockchain-networks/redux/customRpc/customRpcSelectors';
 
-const TOKEN_FIELDS = ['name', 'decimal', 'symbol', 'icon'];
+const NO_TOKEN = {name: '', decimal: '', symbol: '', icon: ''};
 
 const ModalAddToken = ({visible, hideModal, data}) => {
   const [networkInput, setNetworkInput] = useState({});
+  // The lookup's message for an address that is not a token. Kept out of
+  // Formik's errors: Formik validates again on every change and would replace
+  // it with the schema's own messages.
+  const [addressError, setAddressError] = useState('');
   const chain_name = useSelector(selectWalletChainName);
   const [possibleChain, setPossibleChain] = useState(ModalAddTokenList);
 
@@ -45,6 +49,7 @@ const ModalAddToken = ({visible, hideModal, data}) => {
     (() => {
       if (!visible) {
         setNetworkInput({});
+        setAddressError('');
       }
     })();
   }, [visible]);
@@ -89,19 +94,6 @@ const ModalAddToken = ({visible, hideModal, data}) => {
     }
   };
 
-  const showAddressError = useCallback(async () => {
-    await formikRef?.current?.setErrors({
-      fields: {
-        contract_address: `Invalid ${networkInput?.value?.toUpperCase()} contract contract_address`,
-      },
-    });
-    await formikRef?.current?.setValues({
-      name: '',
-      decimal: '',
-      symbol: '',
-    });
-  }, [networkInput?.value]);
-
   const style = {
     position: 'absolute',
     top: '50%',
@@ -120,12 +112,8 @@ const ModalAddToken = ({visible, hideModal, data}) => {
     value => {
       const foundChain = ModalAddTokenList.find(item => item.value === value);
       if (foundChain) {
-        formikRef?.current?.setValues({
-          contract_address: '',
-          name: '',
-          decimal: '',
-          symbol: '',
-        });
+        formikRef?.current?.setValues({contract_address: '', ...NO_TOKEN});
+        setAddressError('');
         setNetworkInput(foundChain);
         const customRPC = getCustomRPCWithData(
           allCustomRPC,
@@ -178,8 +166,7 @@ const ModalAddToken = ({visible, hideModal, data}) => {
                   handleBlur,
                   handleSubmit,
                   values,
-                  errors,
-                  setFieldValue,
+                  setValues,
                   setFieldTouched,
                   isValid,
                 }) => {
@@ -200,14 +187,16 @@ const ModalAddToken = ({visible, hideModal, data}) => {
                           name='contract_address'
                           onChange={async event => {
                             const value = event?.target.value;
-                            setFieldValue('contract_address', value);
+                            setAddressError('');
                             // Fills the form from the contract
                             // (helper/tokenLookup): the previous address's
                             // fields are cleared first and a late answer for
-                            // it is dropped.
-                            TOKEN_FIELDS.forEach(field =>
-                              setFieldValue(field, ''),
-                            );
+                            // it is dropped. Every field goes in one
+                            // setValues: Formik validates the values it is
+                            // given, and one setFieldValue per field would
+                            // validate a copy missing the others (the Add
+                            // button then stayed off).
+                            setValues({contract_address: value, ...NO_TOKEN});
                             const result = await tokenLookupRef.current(
                               value,
                               chainRef.current,
@@ -216,20 +205,28 @@ const ModalAddToken = ({visible, hideModal, data}) => {
                               return;
                             }
                             if (result.error) {
-                              showAddressError();
+                              // Same wording as mobile.
+                              const network =
+                                networkInput?.value?.toUpperCase();
+                              setAddressError(
+                                network
+                                  ? `Invalid ${network} contract address`
+                                  : 'Invalid contract address',
+                              );
                               return;
                             }
-                            TOKEN_FIELDS.forEach(field =>
-                              setFieldValue(field, result.fields[field]),
-                            );
-                            setFieldTouched('contract_address', true);
+                            setValues({
+                              contract_address: value,
+                              ...result.fields,
+                            });
+                            setFieldTouched('contract_address', true, false);
                           }}
                           onBlur={handleBlur('contract_address')}
                           value={values.contract_address}
                         />
                       </div>
-                      {errors.contract_address && (
-                        <p className={s.errorText}>{errors.contract_address}</p>
+                      {addressError && (
+                        <p className={s.errorText}>{addressError}</p>
                       )}
                       <input
                         className={s.input}
