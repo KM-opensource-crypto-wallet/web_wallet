@@ -21,6 +21,7 @@ import {
 import {persistor, vaultSync} from 'redux/store';
 import {lockSession, lockWithOtherTab, stopForWipe} from 'security/unlockFlow';
 import {TAB_MESSAGES, listenToOtherTabs} from 'security/tabSync';
+import {createResetFollower} from 'security/resetWallet';
 import {areDatabasesStopped} from 'redux/storage/idb';
 import {useRouter} from 'next/navigation';
 import {
@@ -266,6 +267,15 @@ function AppRouting({children, wlData}) {
   useEffect(() => {
     let timer;
     const startOver = () => window.location.replace('/auth/registration');
+    // The wallets in this tab's memory are being removed elsewhere: nothing of
+    // them may be written back, and the login reads the list once it is saved.
+    const reset = createResetFollower({
+      stop: () =>
+        dispatch(stopForWipe()).catch(e =>
+          captureError(e, {tags: {area: 'storage', op: 'stop_for_reset'}}),
+        ),
+      goToLogin: () => window.location.replace('/auth/login'),
+    });
     const unsubscribe = listenToOtherTabs(type => {
       if (type === TAB_MESSAGES.LOCKED) {
         dispatch(lockWithOtherTab());
@@ -279,17 +289,14 @@ function AppRouting({children, wlData}) {
       } else if (type === TAB_MESSAGES.WIPED) {
         startOver();
       } else if (type === TAB_MESSAGES.RESET) {
-        // The wallets in this tab's memory are gone elsewhere: nothing of
-        // them may be written back, and the next login reads the new list.
-        dispatch(stopForWipe())
-          .catch(e =>
-            captureError(e, {tags: {area: 'storage', op: 'stop_for_reset'}}),
-          )
-          .finally(() => window.location.replace('/auth/login'));
+        reset.onReset();
+      } else if (type === TAB_MESSAGES.RESET_DONE) {
+        reset.onResetDone();
       }
     });
     return () => {
       clearTimeout(timer);
+      reset.dispose();
       unsubscribe();
     };
   }, [dispatch]);

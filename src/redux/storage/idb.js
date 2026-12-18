@@ -134,6 +134,10 @@ export const openKvDatabase = (dbName, storeNames) => {
 
   const run = async (storeName, mode, fn) => {
     const db = await open();
+    // Stopped while the database was opening: nothing more may start.
+    if (stopped) {
+      throw unavailable('All data is being deleted');
+    }
     const tx = db.transaction(storeName, mode);
     const store = tx.objectStore(storeName);
     const result = await fn(store);

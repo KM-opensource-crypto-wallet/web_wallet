@@ -243,6 +243,44 @@ describe('disconnectAllLightning', () => {
     expect(connect).not.toHaveBeenCalled();
   });
 
+  it('builds no connection when the session ended while its storage opened', async () => {
+    const {getBalance, connect, disconnectAllLightning} = load();
+    const {SdkBuilder} = require('@breeztech/breez-sdk-spark/web');
+    const stored = openGate();
+    SdkBuilder.new.mockImplementationOnce((config, seed) => ({
+      withDefaultStorage: () =>
+        stored.promise.then(() => ({build: () => build(seed.mnemonic)})),
+    }));
+    const pending = getBalance('wallet-a');
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const closing = disconnectAllLightning();
+    stored.release();
+    await closing;
+    expect(await pending).toBeUndefined();
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('makes a second lock wait for a connection still opening too', async () => {
+    const {getBalance, sdks, state, disconnectAllLightning} = load();
+    const gate = openGate();
+    state.gate = () => gate.promise;
+
+    const pending = getBalance('wallet-a');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const first = disconnectAllLightning();
+    let isSecondDone = false;
+    const second = disconnectAllLightning().then(() => {
+      isSecondDone = true;
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(isSecondDone).toBe(false);
+    gate.release();
+    await Promise.all([first, second]);
+    expect(sdks[0].disconnect).toHaveBeenCalledTimes(1);
+    expect(await pending).toBeUndefined();
+  });
+
   it('is what the lock, sign-out, hiding and wipe paths reach through lightningSessions', async () => {
     const {getBalance, sdks} = load();
     const {disconnectAllLightning} = require('myWallet/lightningSessions');

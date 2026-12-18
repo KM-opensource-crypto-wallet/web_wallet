@@ -100,6 +100,11 @@ const normalizeKey = key =>
     .replace(/^:|:$/g, '');
 
 export const openWalletConnectStorage = async () => {
+  // Locked: the "moved" mark cannot be read, and moving again would remove
+  // the moved entries. The library's own place is used until the next start.
+  if (!isSealedWritable()) {
+    return undefined;
+  }
   const database = openKvDatabase(WALLET_CONNECT_DB_NAME, [LEGACY_STORE]);
   const legacy = database.store(LEGACY_STORE);
   try {

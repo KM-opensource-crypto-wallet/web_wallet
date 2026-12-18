@@ -36,6 +36,9 @@ const sdkMap = new Map();
 // In-flight connects, keyed by sdkKeyOf(mnemonic). Keying matters: a single shared
 // promise would hand wallet B the SDK of whichever wallet connected first.
 const connectingMap = new Map();
+// Every connect until it has finished, also after a disconnectAllLightning
+// cleared connectingMap: each later lock or sign-out waits for them too.
+const opening = new Set();
 // Counts disconnectAllLightning calls: a connect that started before one is
 // closed again when it finishes instead of being kept.
 let session = 0;
@@ -47,13 +50,13 @@ const STORAGE_DIR = LIGHTNING_STORAGE_DIR;
 // long, so a slow network cannot hold them), so nothing of it is left after
 // them.
 const OPENING_WAIT_MS = 10000;
-const settleOpening = async opening => {
-  if (!opening.length) {
+const settleOpening = async () => {
+  if (!opening.size) {
     return;
   }
   let timer;
   await Promise.race([
-    Promise.allSettled(opening),
+    Promise.allSettled([...opening]),
     new Promise(resolve => {
       timer = setTimeout(resolve, OPENING_WAIT_MS);
     }),
@@ -80,11 +83,10 @@ const closeSdk = async sdk => {
 export const disconnectAllLightning = async () => {
   session += 1;
   const sdks = [...sdkMap.values()];
-  const opening = [...connectingMap.values()];
   sdkMap.clear();
   connectingMap.clear();
   preparedPayments = createPreparedPayments();
-  await Promise.all([...sdks.map(closeSdk), settleOpening(opening)]);
+  await Promise.all([...sdks.map(closeSdk), settleOpening()]);
 };
 registerLightningSessions(disconnectAllLightning);
 
@@ -112,6 +114,9 @@ const commonConnectSdk = async mnemonic => {
     });
 
     sdkBuilder = await sdkBuilder.withDefaultStorage(STORAGE_DIR);
+    if (startedIn !== session) {
+      throw new Error(LIGHTNING_SESSION_ENDED_MESSAGE);
+    }
 
     sdk = await sdkBuilder.build();
 
@@ -162,9 +167,11 @@ async function connectToSdk(phrase) {
   }
   const promise = commonConnectSdk(mnemonic);
   connectingMap.set(key, promise);
+  opening.add(promise);
   try {
     return await promise;
   } finally {
+    opening.delete(promise);
     // Only this connect's own entry: after a disconnectAllLightning a newer
     // connect for the same wallet may be in the map.
     if (connectingMap.get(key) === promise) {

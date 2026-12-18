@@ -131,4 +131,16 @@ describe('web WalletConnect storage', () => {
     expect(await old.store('keyvaluestorage').keys()).toHaveLength(1);
     await old.close();
   });
+
+  it('keeps the moved entries when opened while locked', async () => {
+    const storage = await openWalletConnectStorage();
+    await storage.setItem(SESSION_KEY, ['a']);
+    sealStorage();
+    expect(await openWalletConnectStorage()).toBeUndefined();
+
+    unlock();
+    await settle();
+    const next = await reload();
+    expect(await next.getItem(SESSION_KEY)).toEqual(['a']);
+  });
 });

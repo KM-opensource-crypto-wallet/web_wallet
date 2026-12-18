@@ -47,4 +47,14 @@ describe('loginPathFor', () => {
       '/auth/login?q=a%26b&page=2&redirectRoute=%2Fwallet%2Fa%2Fhome',
     );
   });
+
+  it('returns to the locked page, not to a redirect in its own query', () => {
+    const query = new URLSearchParams({
+      redirectRoute: '/settings/backup',
+      tab: '1',
+    });
+    expect(loginPathFor('/wallet/w1/home', query)).toBe(
+      '/auth/login?tab=1&redirectRoute=%2Fwallet%2Fw1%2Fhome',
+    );
+  });
 });

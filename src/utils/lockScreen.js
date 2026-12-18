@@ -52,7 +52,10 @@ export const isProtectedPath = pathname =>
  * the same query (resolvePostUnlockRoute).
  */
 export const loginPathFor = (pathname, searchParams) => {
-  const search = searchParams?.toString();
+  // The page's own redirectRoute would be read first after login.
+  const query = new URLSearchParams(searchParams ?? undefined);
+  query.delete('redirectRoute');
+  const search = query.toString();
   return `/auth/login?${search ? `${search}&` : ''}redirectRoute=${encodeURIComponent(
     pathname,
   )}`;
