@@ -61,7 +61,9 @@ export const removeLightningStorage = async () => {
   const names = (await indexedDB.databases())
     .map(database => database?.name)
     .filter(isLightningDatabaseName);
-  const results = await Promise.allSettled(names.map(deleteDatabase));
+  const results = await Promise.allSettled(
+    names.map(name => deleteDatabase(name)),
+  );
   const failed = results.find(result => result.status === 'rejected');
   if (failed) {
     throw failed.reason;
