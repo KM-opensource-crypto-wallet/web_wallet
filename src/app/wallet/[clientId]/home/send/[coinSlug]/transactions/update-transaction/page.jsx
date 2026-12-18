@@ -1,5 +1,5 @@
 'use client';
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {useDispatch, useSelector} from 'react-redux';
 import {selectCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 
@@ -35,8 +35,9 @@ const UpdateTransaction = () => {
   const isLoading = transactionData?.isLoading;
   const isSubmitting = transactionData?.isSubmitting;
   const success = transactionData?.success;
-  const [showModal, setShowModal] = useState(false);
-  const isCancelTransactionRef = useRef(false);
+  // What the password window is open for: {isCancel, tx}, or null. Fixed when
+  // it opens, so a second tap on the other button cannot change it.
+  const [pendingAction, setPendingAction] = useState(null);
   const router = useRouter();
   // A Speed up of a payment the app has no copy of its own for: the user
   // confirms the receiver and amount first.
@@ -63,8 +64,11 @@ const UpdateTransaction = () => {
   );
 
   const onSuccess = useCallback(() => {
-    setShowModal(false);
-    const tx = transactionData?.transactionData;
+    setPendingAction(null);
+    if (!pendingAction) {
+      return;
+    }
+    const {tx, isCancel} = pendingAction;
     dispatch(
       sendPendingTransactions({
         from: tx?.extraPendingTransactionData?.from,
@@ -73,22 +77,17 @@ const UpdateTransaction = () => {
         data: tx?.extraPendingTransactionData?.data,
         nonce: tx?.extraPendingTransactionData?.nonce,
         pendingTxHash: tx?.extraPendingTransactionData?.txHash,
-        isCancelTransaction: isCancelTransactionRef.current,
+        isCancelTransaction: isCancel,
         router: router,
         isFromUpdateScreen: true,
       }),
     );
-  }, [dispatch, router, transactionData?.transactionData]);
+  }, [dispatch, router, pendingAction]);
 
-  const onPressCancelTransaction = useCallback(() => {
-    isCancelTransactionRef.current = true;
-    setShowModal(true);
-  }, []);
-
-  const onPressSpeedupTransaction = useCallback(() => {
-    isCancelTransactionRef.current = false;
-    setShowModal(true);
-  }, []);
+  const askPassword = isCancel => {
+    const tx = transactionData?.transactionData;
+    setPendingAction(current => current ?? {isCancel, tx});
+  };
 
   const renderBox = () => {
     const tx = transactionData?.transactionData;
@@ -282,7 +281,7 @@ const UpdateTransaction = () => {
           <>
             <button
               className={styles.button}
-              onClick={onPressSpeedupTransaction}
+              onClick={() => askPassword(false)}
               disabled={isSubmitting || isSpeedUpDisabled}
               style={
                 isSubmitting || isSpeedUpDisabled
@@ -293,7 +292,7 @@ const UpdateTransaction = () => {
             </button>
             <button
               className={styles.button}
-              onClick={onPressCancelTransaction}
+              onClick={() => askPassword(true)}
               disabled={isSubmitting}
               style={isSubmitting ? {backgroundColor: 'var(--gray)'} : {}}>
               Cancel transaction
@@ -303,10 +302,15 @@ const UpdateTransaction = () => {
       </div>
       <ModalConfirmTransaction
         hideModal={() => {
-          setShowModal(false);
+          setPendingAction(null);
         }}
-        visible={showModal}
+        visible={!!pendingAction}
         onSuccess={onSuccess}
+        title={
+          pendingAction?.isCancel
+            ? 'Please enter your password to cancel this transaction'
+            : 'Please enter your password to speed up this transaction'
+        }
       />
     </div>
   );

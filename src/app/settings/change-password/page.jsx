@@ -18,6 +18,7 @@ import {captureError} from 'services/logger';
 import {toast} from 'react-toastify';
 import {useRouter} from 'next/navigation';
 import {changePasswordSuccess} from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
+import {logOutAllTabs} from 'security/logOut';
 
 const ChangePassword = () => {
   const [hideCurrentPassword, setHideCurrentPassword] = useState(true);
@@ -54,6 +55,9 @@ const ChangePassword = () => {
     setBusy(false);
     setWrong(false);
     dispatch(changePasswordSuccess());
+    // The message asks to log in again: the session really ends, here and in
+    // every other open tab (as Log out does), before the login page shows.
+    await dispatch(logOutAllTabs());
     toast.success('Password updated sucessfully. Please do login again');
     router.replace('/auth/login');
   };

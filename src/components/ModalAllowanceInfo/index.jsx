@@ -26,6 +26,7 @@ import {
   getExchangeAllowanceLoading,
 } from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSelectors';
 import {selectUserCoins} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import ModalConfirmTransaction from 'components/ModalConfirmTransaction';
 import s from './ModalAllowanceInfo.module.css';
 
 const selectNativeBalance = (chainName, chainSymbol) => state => {
@@ -74,6 +75,7 @@ const ModalAllowanceInfo = ({
   const [isFetchingFeesAgain, setIsFetchingFeesAgain] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
 
   const convertedChainName = isEVMChain(chainName) ? 'ethereum' : chainName;
 
@@ -114,6 +116,7 @@ const ModalAllowanceInfo = ({
         setHasError(false);
         setShowAdvanced(false);
       }
+      setShowConfirmModal(false);
     })();
   }, [visible]);
 
@@ -267,11 +270,24 @@ const ModalAllowanceInfo = ({
     insufficientBalance ||
     isInsufficientFeeBalance;
 
+  // The password is asked first: an approval lets another address spend the
+  // token, as a transfer does.
   const handleApprove = useCallback(() => {
     if (!onContinue) {
       return;
     }
     isPauseCalculateFees.current = true;
+    setShowConfirmModal(true);
+  }, [onContinue]);
+
+  const hideConfirmModal = useCallback(() => {
+    setShowConfirmModal(false);
+    // Resume refresh only if not on a custom fee (custom must stay local).
+    isPauseCalculateFees.current = selectedFeesTypeRef.current === 'custom';
+  }, []);
+
+  const submitApproval = useCallback(() => {
+    setShowConfirmModal(false);
     const gasFeeWei =
       selectedFeesType === 'recommended' && allowanceData?.gasFee
         ? allowanceData?.gasFee
@@ -320,7 +336,12 @@ const ModalAllowanceInfo = ({
   };
 
   return (
-    <Modal open={!!visible} onClose={onClose} sx={{zIndex: 99999}}>
+    // ModalConfirmTransaction renders at MUI's default modal z-index (1300),
+    // so while it is open this modal must sit just below it.
+    <Modal
+      open={!!visible}
+      onClose={onClose}
+      sx={{zIndex: showConfirmModal ? 1299 : 99999}}>
       <Box sx={style}>
         <div className={s.container}>
           <div className={s.title}>Token Allowance</div>
@@ -379,6 +400,16 @@ const ModalAllowanceInfo = ({
                   isExchange ? 'swap' : 'stake'
                 }.`}
               </p>
+              {!!allowanceData?.spender && (
+                <div className={s.spenderBox}>
+                  <span className={s.spenderLabel}>
+                    Address that gets access
+                  </span>
+                  <span className={s.spenderValue}>
+                    {allowanceData.spender}
+                  </span>
+                </div>
+              )}
 
               <div className={s.cardsRow}>
                 <button
@@ -535,6 +566,12 @@ const ModalAllowanceInfo = ({
               </button>
             </div>
           )}
+          <ModalConfirmTransaction
+            visible={showConfirmModal}
+            hideModal={hideConfirmModal}
+            onSuccess={submitApproval}
+            title='Please enter your password to approve'
+          />
         </div>
       </Box>
     </Modal>

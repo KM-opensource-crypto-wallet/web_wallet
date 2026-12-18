@@ -26,6 +26,7 @@ import {sealedKv} from './stateDb';
 let readKey = null;
 let writable = false;
 let droppedWrites = 0;
+const writesEnabledListeners = new Set();
 
 const assertKey = key => {
   if (!(key instanceof Uint8Array) || key.byteLength !== 32) {
@@ -45,6 +46,13 @@ export const enableSealedWrites = () => {
     throw new Error('enableSealedWrites: unsealStorage(key) must run first');
   }
   writable = true;
+  writesEnabledListeners.forEach(listener => listener());
+};
+
+/** Called on every unlock, once writes work again (walletConnectStorage). */
+export const onSealedWritesEnabled = listener => {
+  writesEnabledListeners.add(listener);
+  return () => writesEnabledListeners.delete(listener);
 };
 
 export const sealStorage = () => {

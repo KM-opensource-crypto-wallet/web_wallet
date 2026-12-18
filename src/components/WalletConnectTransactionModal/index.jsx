@@ -57,6 +57,7 @@ import useWalletConnectApprovalEdit from 'components/WalletConnectRequest/useWal
 import {clearWalletConnectTransactionData} from 'dok-wallet-blockchain-networks/redux/walletConnect/walletConnectSlice';
 import {
   isEvmFeeSetBySite,
+  getKnownTokenContracts,
   reviewEvmWalletConnectTx,
   reviewWalletSendCalls,
   withEvmFeeEstimate,
@@ -67,6 +68,7 @@ import {fetchWalletConnectSimulation} from 'dok-wallet-blockchain-networks/servi
 import {
   buildWalletConnectRequestView,
   getWalletConnectNetworkFeeGate,
+  getWalletConnectWarningKey,
 } from 'dok-wallet-blockchain-networks/helper/walletConnectRequestView';
 import {getBitcoinAccountAddresses} from 'dok-wallet-blockchain-networks/helper/bitcoinAccount';
 import {fetchWalletConnectNetworkFee} from 'dok-wallet-blockchain-networks/service/walletConnectNetworkFee';
@@ -217,7 +219,8 @@ const WalletConnectTransactionModal = props => {
   // requests while the modal is open, and the thunk re-checks id and digest.
   const liveTransactionData = useSelector(selectWalletConnectTransactionData);
   const [transactionData] = useState(() => liveTransactionData);
-  const [acknowledged, setAcknowledged] = useState(false);
+  // The warning the user ticked "I understand" for.
+  const [acknowledgedWarning, setAcknowledgedWarning] = useState(null);
   // The raw view replaces the request screen; back returns to it.
   const [showRaw, setShowRaw] = useState(false);
   const dispatch = useDispatch();
@@ -265,13 +268,27 @@ const WalletConnectTransactionModal = props => {
   );
   const livePrivateKey = useSelector(selectSessionPrivateKey);
 
+  // This wallet's own tokens on the request's chain: the only contracts whose
+  // approve / transfer number is known to be an amount and not an NFT's ID.
+  // Keyed by the addresses, so a balance refresh does not redo the review.
+  const knownTokensKey = getKnownTokenContracts(
+    signerCoins,
+    walletData?.chain_name,
+  ).join(',');
+  const knownTokens = useMemo(
+    () => knownTokensKey.split(','),
+    [knownTokensKey],
+  );
   // Canonical allow-listed tx + decoded calldata + risk for EVM transactions.
   const evmReview = useMemo(
     () =>
       isWalletConnectTransaction(method) && !isNonEVMChain(chainId)
-        ? reviewEvmWalletConnectTx(transactionData?.params?.[0], {chainId})
+        ? reviewEvmWalletConnectTx(transactionData?.params?.[0], {
+            chainId,
+            knownTokens,
+          })
         : null,
-    [method, chainId, transactionData],
+    [method, chainId, transactionData, knownTokens],
   );
   // When the site sets the gas price, the fee is checked against the
   // network's current price (read-only, time-limited) and Approve waits for
@@ -321,9 +338,10 @@ const WalletConnectTransactionModal = props => {
         ? reviewWalletSendCalls(transactionData?.params?.[0], {
             chainId,
             account: walletData?.address,
+            knownTokens,
           })
         : null,
-    [method, chainId, transactionData, walletData?.address],
+    [method, chainId, transactionData, walletData?.address, knownTokens],
   );
 
   const getTransactionRequestData = useMemo(() => {
@@ -429,7 +447,10 @@ const WalletConnectTransactionModal = props => {
     if (!evmReview || !approval.edited) {
       return checkedEvmReview;
     }
-    const edited = reviewEvmWalletConnectTx(approval.edited, {chainId});
+    const edited = reviewEvmWalletConnectTx(approval.edited, {
+      chainId,
+      knownTokens,
+    });
     return feeSetBySite && !feeCheckPending
       ? withEvmFeeEstimate(edited, feeEstimate)
       : edited;
@@ -438,6 +459,7 @@ const WalletConnectTransactionModal = props => {
     approval.edited,
     checkedEvmReview,
     chainId,
+    knownTokens,
     feeSetBySite,
     feeCheckPending,
     feeEstimate,
@@ -469,6 +491,7 @@ const WalletConnectTransactionModal = props => {
         verifyContext: transactionData?.verifyContext,
         peerUrl: url,
         decoded: decodedRequest,
+        knownTokens,
       }),
     [
       method,
@@ -479,6 +502,7 @@ const WalletConnectTransactionModal = props => {
       transactionData,
       url,
       decodedRequest,
+      knownTokens,
     ],
   );
 
@@ -528,11 +552,12 @@ const WalletConnectTransactionModal = props => {
     setSimulationRun(run => run + 1);
   }, []);
 
-  // The network fee (Tron, a single EVM transaction, Solana, a Bitcoin
-  // payment) and whether the wallet can pay it: Confirm waits for the answer
-  // (8 s at most) and is blocked when it cannot be paid, or needs the tick
-  // when the wallet only signs and the site decides whether to send. A Tron
-  // transaction that runs out of TRX fails and still burns the TRX it used.
+  // The network fee (Tron, an EVM transaction or wallet_sendCalls batch,
+  // Solana, a Bitcoin payment) and whether the wallet can pay it: Confirm
+  // waits for the answer (8 s at most) and is blocked when it cannot be paid,
+  // or needs the tick when the wallet only signs and the site decides whether
+  // to send. A Tron transaction that runs out of TRX fails and still burns
+  // the TRX it used.
   const [networkFee, setNetworkFee] = useState(undefined);
   useEffect(() => {
     let active = true;
@@ -542,6 +567,7 @@ const WalletConnectTransactionModal = props => {
       chainName: walletData?.chain_name,
       transaction: requestSignTypeData,
       evmTx: evmReview?.tx,
+      evmBatch: batchReview?.batch,
       account: simulationAccount,
       bitcoinAddresses,
     }).then(answer => {
@@ -560,6 +586,7 @@ const WalletConnectTransactionModal = props => {
     method,
     networkFee,
     evmReview: shownEvmReview,
+    batchReview,
     customFee: advanced.saved,
   });
 
@@ -639,6 +666,13 @@ const WalletConnectTransactionModal = props => {
     isOpaqueSign ||
     !!networkFeeGate.needsAcknowledgement ||
     (requestReview?.level === 'danger' && !requestReview.blocked);
+  const warningKey = getWalletConnectWarningKey({
+    evmReview: shownEvmReview,
+    batchReview,
+    requestReview,
+    networkFeeGate,
+  });
+  const acknowledged = acknowledgedWarning === warningKey;
   const approveDisabled =
     !!evmReview?.error ||
     feeCheckPending ||
@@ -727,7 +761,8 @@ const WalletConnectTransactionModal = props => {
     <>
       <Modal
         open={props.visible}
-        onClose={() => props.onClose(false)}
+        // Clicking beside it or Escape is an answer too: the site gets a no.
+        onClose={onPressReject}
         aria-labelledby='modal-modal-title'
         aria-describedby='modal-modal-description'>
         <Box sx={style}>
@@ -810,7 +845,11 @@ const WalletConnectTransactionModal = props => {
                   {view.needsAcknowledgement && (
                     <AcknowledgeRow
                       checked={acknowledged}
-                      onToggle={e => setAcknowledged(e.target.checked)}
+                      onToggle={e =>
+                        setAcknowledgedWarning(
+                          e.target.checked ? warningKey : null,
+                        )
+                      }
                     />
                   )}
                   <ConfirmBar
@@ -828,7 +867,11 @@ const WalletConnectTransactionModal = props => {
         hideModal={() => setConfirmVisible(false)}
         onSuccess={() => {
           setConfirmVisible(false);
-          approveRequest();
+          // A warning that came while the password was asked: back to the
+          // request, nothing is signed.
+          if (!approveDisabled) {
+            approveRequest();
+          }
         }}
       />
     </>

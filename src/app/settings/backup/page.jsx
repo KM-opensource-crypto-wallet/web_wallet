@@ -43,6 +43,8 @@ const BackupPage = () => {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isBackingUp, setIsBackingUp] = useState(false);
   const [showAppPasswordModal, setShowAppPasswordModal] = useState(false);
+  // Back from Google sign-in: after the app password, the backup password.
+  const [isResumingBackup, setIsResumingBackup] = useState(false);
   const [showLegacyModal, setShowLegacyModal] = useState(false);
   // The backup password while the user decides about an older backup.
   const pendingPasswordRef = useRef(null);
@@ -93,8 +95,8 @@ const BackupPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasMounted, allWallets.length]);
 
-  // Resume after the OAuth redirect: the password is never persisted, so
-  // reopen the password modal instead of backing up directly
+  // Resume after the OAuth redirect: nothing of the earlier password checks
+  // is kept, so the app password is asked again, then the backup password.
   useEffect(() => {
     // see comment on the first wrapped effect above
     (() => {
@@ -107,9 +109,8 @@ const BackupPage = () => {
       ) {
         sessionStorage.removeItem('backup_pending');
         sessionStorage.removeItem('backup_selected_wallet_ids');
-        setPasswordMode('create');
-        setPasswordError('');
-        setShowPasswordModal(true);
+        setIsResumingBackup(true);
+        setShowAppPasswordModal(true);
       }
     })();
   }, [hasMounted, status, allWallets.length, selectedWalletIds.length]);
@@ -160,6 +161,13 @@ const BackupPage = () => {
 
   const handleAppPasswordSuccess = () => {
     setShowAppPasswordModal(false);
+    if (isResumingBackup) {
+      setIsResumingBackup(false);
+      setPasswordMode('create');
+      setPasswordError('');
+      setShowPasswordModal(true);
+      return;
+    }
     setShowDriveGuideModal(true);
   };
 
@@ -397,7 +405,10 @@ const BackupPage = () => {
 
       <ModalConfirmTransaction
         visible={showAppPasswordModal}
-        hideModal={() => setShowAppPasswordModal(false)}
+        hideModal={() => {
+          setShowAppPasswordModal(false);
+          setIsResumingBackup(false);
+        }}
         onSuccess={handleAppPasswordSuccess}
         title='Enter your app password to back up your recovery phrases'
       />

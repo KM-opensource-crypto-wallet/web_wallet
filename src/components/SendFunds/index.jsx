@@ -282,7 +282,7 @@ const SendFunds = () => {
       checkPoisoningThenProceed(resolvedToAddress, () => {
         dispatch(
           // Full reset+merge: drops whatever a previous flow (exchange quote,
-          // staking, NFT, batch) left behind in transferData. The UTXO fields
+          // staking, batch) left behind in transferData. The UTXO fields
           // are the one thing set before this dispatch (SelectUTXOs screen)
           // that the fee poll, the max clamp and the send itself still read
           // from the store, so they must be carried through the reset.

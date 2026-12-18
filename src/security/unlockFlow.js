@@ -32,7 +32,12 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
 import {getHasAccount} from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import {addBreadcrumb, captureError, logger} from 'services/logger';
-import {SEALED_PERSIST_CONFIGS, vaultSync} from 'redux/store';
+import {clearPhraseAccess} from 'security/phraseAccess';
+import {disconnectAllLightning} from 'myWallet/lightningSessions';
+import {SEALED_PERSIST_CONFIGS, persistor, vaultSync} from 'redux/store';
+import * as secureStore from 'security/secureStore';
+import {stopDatabases} from 'redux/storage/idb';
+import {stateDatabase} from 'redux/storage/stateDb';
 import {
   enableSealedWrites,
   isSealedWritable,
@@ -322,20 +327,21 @@ export const createAccount =
       logger.warn('vault.discarded', {by: 'registration'});
       await vault.destroy();
       failedOrphanVault = false;
-      if (discardExistingVault) {
-        // Sealed slices under the destroyed vault's key can never be read
-        // again, and a later unlock would fail on them: the user chose to
-        // delete them. (The orphan path rewrites them under the new key.)
-        for (const key of await listSealedKeys()) {
-          await sealedStorage.removeItem(key);
-        }
+    }
+    // Peek, never consume here: consuming before the commit landed would make a
+    // retry find nothing to migrate and leave the wallets without keys.
+    const orphan = peekOrphanLegacyState();
+    // Sealed entries of a vault that is gone (destroyed above, or earlier) can
+    // never be read again, and a later unlock would fail on them. The orphan
+    // path rewrites the slices under the new key, so there only the others go
+    // (walletConnectStorage).
+    for (const key of await listSealedKeys()) {
+      if (discardExistingVault || !orphan || !key.startsWith('persist:')) {
+        await sealedStorage.removeItem(key);
       }
     }
     await vault.createVault(password);
     const stateKey = await vault.getStateKey();
-    // Peek, never consume here: consuming before the commit landed would make a
-    // retry find nothing to migrate and leave the wallets without keys.
-    const orphan = peekOrphanLegacyState();
     if (orphan) {
       try {
         await commitOrphanLegacyMigration(stateKey);
@@ -368,9 +374,10 @@ export const createAccount =
 /**
  * Zeroise on lock (Phase 5). Idle lock and logout route to /auth/login; before
  * that, drop every secret from memory: the DEK and state key in the vault,
- * the sealed adapter's key (writes pause until re-login), and the mnemonics /
- * private keys on the in-memory wallets. Non-secret state stays so the page
- * can still render behind the lock; re-login hydrates the secrets back.
+ * the sealed adapter's key (writes pause until re-login), the mnemonics /
+ * private keys on the in-memory wallets, and the Lightning connections (each
+ * holds its wallet's phrase). Non-secret state stays so the page can still
+ * render behind the lock; re-login hydrates the secrets back.
  */
 export const lockSession = () => async dispatch => {
   await vaultSync.flush().catch(() => {});
@@ -379,7 +386,38 @@ export const lockSession = () => async dispatch => {
   sealStorage();
   vault.lock();
   dispatch(vaultLocked());
+  clearPhraseAccess();
+  await disconnectAllLightning();
   addBreadcrumb('auth', 'vault.locked', {});
+};
+
+/** Another tab logged out: the same here, without telling it back. */
+export const lockWithOtherTab = () => async dispatch => {
+  if (vault.isUnlocked()) {
+    await dispatch(lockSession());
+  }
+};
+
+/**
+ * Another tab deletes all data: nothing of this tab may be written any more,
+ * and its databases must be closed. Nothing is flushed, unlike lockSession.
+ */
+export const stopForWipe = () => async dispatch => {
+  persistor.pause();
+  vaultSync.reset();
+  sealStorage();
+  stopDatabases();
+  dispatch(clearWalletSecrets());
+  resetHiddenWalletVault();
+  vault.lock();
+  dispatch(vaultLocked());
+  // The lock above can have staged a vault write of its own.
+  vaultSync.reset();
+  await Promise.all([
+    secureStore.close(),
+    stateDatabase.close(),
+    disconnectAllLightning(),
+  ]);
 };
 
 export const isInvalidPassword = error =>

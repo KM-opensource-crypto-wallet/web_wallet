@@ -50,19 +50,32 @@ const ModalConfirmTransaction = ({
   // firing onSuccess twice and broadcasting the transaction twice.
   const isSubmittingRef = useRef(false);
 
+  // Which opening of this window a password check belongs to: closed in the
+  // meantime, the check confirms nothing any more.
+  const openingRef = useRef(0);
+
   useEffect(() => {
     if (!visible) {
       isSubmittingRef.current = false;
     }
+    return () => {
+      openingRef.current += 1;
+    };
   }, [visible]);
+
+  // The screen as it is when the check ends, not when it began.
+  const onSuccessRef = useRef(onSuccess);
+  useEffect(() => {
+    onSuccessRef.current = onSuccess;
+  }, [onSuccess]);
 
   const triggerSuccess = useCallback(() => {
     if (isSubmittingRef.current) {
       return;
     }
     isSubmittingRef.current = true;
-    onSuccess && onSuccess();
-  }, [onSuccess]);
+    onSuccessRef.current?.();
+  }, []);
   // const fingerprint = useSelector(isFingerprint);
 
   // const handleFingerprintAuth = useCallback(async () => {
@@ -102,10 +115,14 @@ const ModalConfirmTransaction = ({
       return;
     }
     setVerifying(true);
+    const opening = openingRef.current;
     try {
       const {ok, waitSeconds} = await verifySecretAccessPassword(
         values.currentPassword,
       );
+      if (opening !== openingRef.current) {
+        return;
+      }
       if (ok) {
         setWaitMessage(null);
         triggerSuccess();

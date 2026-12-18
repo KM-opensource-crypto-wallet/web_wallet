@@ -26,33 +26,6 @@
   height: 32px;
 }
 
-.nftHeroImage {
-  position: relative;
-  width: 120px;
-  height: 120px;
-  border-radius: 12px;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: var(--whiteOutline);
-  margin-bottom: 4px;
-}
-
-.nftPlaceholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-}
-
-.nftPlaceholderText {
-  color: var(--gray);
-  font-size: 28px;
-  font-weight: bold;
-}
-
 .txType {
   color: var(--font);
   font-size: 15px;

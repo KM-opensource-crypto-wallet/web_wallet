@@ -5,6 +5,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import {setBackedUp} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {selectAllWallets} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import GoBackButton from 'components/GoBackButton';
+import PhraseGate from 'components/PhraseGate';
 import styles from './Verify.module.css';
 import {
   Checkbox,
@@ -18,7 +19,7 @@ import {cryptoRandom} from 'utils/common';
 
 const icons = require(`assets/images/verify`).default;
 
-export const Verify = () => {
+const ConfirmPhrase = () => {
   const [list, setList] = useState([]);
   const [checked, setChecked] = useState(false);
   const [textInputEnabled, setTextInputEnabled] = useState(true);
@@ -272,5 +273,11 @@ export const Verify = () => {
     </div>
   );
 };
+
+const Verify = () => (
+  <PhraseGate>
+    <ConfirmPhrase />
+  </PhraseGate>
+);
 
 export default Verify;

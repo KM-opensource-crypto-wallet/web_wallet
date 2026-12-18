@@ -30,6 +30,7 @@ import {
   isInvalidPassword,
   unlockWithPassword,
 } from 'security/unlockFlow';
+import {deleteAllData} from 'security/deleteAllData';
 import {captureError} from 'services/logger';
 import {store} from 'redux/store';
 import {resolvePostUnlockRoute} from 'utils/postUnlockRoute';
@@ -110,7 +111,13 @@ const LoginScreen = () => {
           dispatch(refreshCoins());
         }
       } else if (rateLimitCheck) {
-        dispatch(handleAttempts({router}));
+        // After too many wrong passwords this resets the store; the vault and
+        // everything sealed with it has to go too.
+        const {payload} = await dispatch(handleAttempts());
+        if (payload?.successful_deleted) {
+          await dispatch(deleteAllData());
+          return;
+        }
         setWrong(true);
         dispatch(loadingOff());
       } else {

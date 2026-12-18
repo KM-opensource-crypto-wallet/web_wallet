@@ -83,6 +83,18 @@ const openWithRetry = async (dbName, storeNames) => {
   }
 };
 
+// Another tab is deleting all data: from then on this tab may not open (and so
+// create) a database again. Ends with the reload that follows.
+let stopped = false;
+export const stopDatabases = () => {
+  stopped = true;
+};
+export const areDatabasesStopped = () => stopped;
+// Test hook only.
+export const __resumeDatabasesForTests = () => {
+  stopped = false;
+};
+
 /**
  * Opens (lazily, once) `dbName` with the given object stores and returns a
  * store-scoped KV API. Multiple stores in one database share one connection.
@@ -91,6 +103,9 @@ export const openKvDatabase = (dbName, storeNames) => {
   let dbPromise = null;
 
   const open = () => {
+    if (stopped) {
+      return Promise.reject(unavailable('All data is being deleted'));
+    }
     if (dbPromise) {
       return dbPromise;
     }
@@ -119,6 +134,10 @@ export const openKvDatabase = (dbName, storeNames) => {
 
   const run = async (storeName, mode, fn) => {
     const db = await open();
+    // Stopped while the database was opening: nothing more may start.
+    if (stopped) {
+      throw unavailable('All data is being deleted');
+    }
     const tx = db.transaction(storeName, mode);
     const store = tx.objectStore(storeName);
     const result = await fn(store);
