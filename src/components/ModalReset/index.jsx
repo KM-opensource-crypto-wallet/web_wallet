@@ -1,7 +1,7 @@
 import React, {useState, useEffect, useContext, useLayoutEffect} from 'react';
 import {deleteAllData} from 'security/deleteAllData';
+import {resetWalletAllTabs} from 'security/resetWallet';
 import {useDispatch} from 'react-redux';
-import {resetWallet} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {addBreadcrumb} from 'services/logger';
 import styles from './ModalReset.module.css';
 import Modal from '@mui/material/Modal';
@@ -55,7 +55,7 @@ const ModalReset = ({visible, hideModal, page, link}) => {
     // ends here (AppRouting clears it when the selector goes empty).
     addBreadcrumb('wallet', 'reset', {reason: list});
     if (list === 'Reset Wallet') {
-      dispatch(resetWallet());
+      await dispatch(resetWalletAllTabs());
       hideModal(false);
       router.push('/auth/reset-wallet');
     } else if (list === 'Forgot') {

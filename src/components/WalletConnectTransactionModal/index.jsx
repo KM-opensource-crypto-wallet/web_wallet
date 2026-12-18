@@ -552,11 +552,12 @@ const WalletConnectTransactionModal = props => {
     setSimulationRun(run => run + 1);
   }, []);
 
-  // The network fee (Tron, a single EVM transaction, Solana, a Bitcoin
-  // payment) and whether the wallet can pay it: Confirm waits for the answer
-  // (8 s at most) and is blocked when it cannot be paid, or needs the tick
-  // when the wallet only signs and the site decides whether to send. A Tron
-  // transaction that runs out of TRX fails and still burns the TRX it used.
+  // The network fee (Tron, an EVM transaction or wallet_sendCalls batch,
+  // Solana, a Bitcoin payment) and whether the wallet can pay it: Confirm
+  // waits for the answer (8 s at most) and is blocked when it cannot be paid,
+  // or needs the tick when the wallet only signs and the site decides whether
+  // to send. A Tron transaction that runs out of TRX fails and still burns
+  // the TRX it used.
   const [networkFee, setNetworkFee] = useState(undefined);
   useEffect(() => {
     let active = true;
@@ -566,6 +567,7 @@ const WalletConnectTransactionModal = props => {
       chainName: walletData?.chain_name,
       transaction: requestSignTypeData,
       evmTx: evmReview?.tx,
+      evmBatch: batchReview?.batch,
       account: simulationAccount,
       bitcoinAddresses,
     }).then(answer => {
@@ -584,6 +586,7 @@ const WalletConnectTransactionModal = props => {
     method,
     networkFee,
     evmReview: shownEvmReview,
+    batchReview,
     customFee: advanced.saved,
   });
 

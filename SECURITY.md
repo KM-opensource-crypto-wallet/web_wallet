@@ -20,7 +20,7 @@ The DOK Wallet and KIML Wallet web apps are non-custodial: only the user holds t
 ### Keys stay in the browser
 
 - Recovery phrases and private keys are created or imported in the browser and are never sent to our servers or to anyone else.
-- The app sends public addresses, never keys, to the blockchain providers and services it uses to show balances and send transactions. Registering a wallet with our backend sends only SHA-256 hashes of its addresses.
+- The app sends public addresses, never keys, to the blockchain providers and services it uses to show balances and send transactions. Registering a wallet with our backend sends a SHA-256 hash of each of its addresses, the wallet's id and an id of this installation, which links the wallets registered from it. The hashes are not salted, so anyone who already knows an address can match it. We use them to credit the partner a user came from: a new installation is matched to a partner by IP address, and buy and sell orders by their address hash. Registrations stay on our backend when a wallet is hidden or deleted.
 
 ### Encrypted vault
 

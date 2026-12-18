@@ -260,8 +260,9 @@ function AppRouting({children, wlData}) {
     return () => clearInterval(intervalId);
   }, [hasAccount, lockTime, pathname, redirectToLoginOnTimeout]);
 
-  // Logged out, or all data deleted, in another tab (security/tabSync). The
-  // effect below then sends a wallet page to the login page.
+  // Logged out, all data deleted, or the wallets reset in another tab
+  // (security/tabSync). The effect below then sends a wallet page to the
+  // login page.
   useEffect(() => {
     let timer;
     const startOver = () => window.location.replace('/auth/registration');
@@ -277,6 +278,14 @@ function AppRouting({children, wlData}) {
         timer = setTimeout(startOver, 20 * 1000);
       } else if (type === TAB_MESSAGES.WIPED) {
         startOver();
+      } else if (type === TAB_MESSAGES.RESET) {
+        // The wallets in this tab's memory are gone elsewhere: nothing of
+        // them may be written back, and the next login reads the new list.
+        dispatch(stopForWipe())
+          .catch(e =>
+            captureError(e, {tags: {area: 'storage', op: 'stop_for_reset'}}),
+          )
+          .finally(() => window.location.replace('/auth/login'));
       }
     });
     return () => {

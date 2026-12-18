@@ -7,11 +7,14 @@
  *  wiping  another tab started deleting everything: stop writing and let go
  *          of the databases, or they could not be deleted (or would come back).
  *  wiped   it is done: start over on the empty profile.
+ *  reset   another tab removed every wallet (Reset Wallet): stop writing,
+ *          drop what is not written yet and log in again.
  */
 export const TAB_MESSAGES = Object.freeze({
   LOCKED: 'locked',
   WIPING: 'wiping',
   WIPED: 'wiped',
+  RESET: 'reset',
 });
 
 const CHANNEL_NAME = 'dokwallet.session';
