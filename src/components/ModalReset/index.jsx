@@ -1,7 +1,5 @@
 import React, {useState, useEffect, useContext, useLayoutEffect} from 'react';
 import {deleteAllData} from 'security/deleteAllData';
-import {lockSession} from 'security/unlockFlow';
-import {TAB_MESSAGES, tellOtherTabs} from 'security/tabSync';
 import {useDispatch} from 'react-redux';
 import {resetWallet} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {addBreadcrumb} from 'services/logger';
@@ -62,14 +60,6 @@ const ModalReset = ({visible, hideModal, page, link}) => {
       router.push('/auth/reset-wallet');
     } else if (list === 'Forgot') {
       await dispatch(deleteAllData());
-    } else {
-      // Log out (W2): zeroise keys in memory and pause sealed persistence
-      // until the next login. Awaited: the keys must be gone before the
-      // login page renders.
-      await dispatch(lockSession());
-      tellOtherTabs(TAB_MESSAGES.LOCKED);
-      hideModal(false);
-      router.push('/auth/login');
     }
   };
 
