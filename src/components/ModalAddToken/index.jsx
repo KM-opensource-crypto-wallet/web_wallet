@@ -5,6 +5,7 @@ import {addToken} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlic
 import {TronChain} from 'dok-wallet-blockchain-networks/cryptoChain/chains/TronChain';
 import {modalAddTokenValidation} from 'utils/validationSchema';
 import {getChain} from 'dok-wallet-blockchain-networks/cryptoChain';
+import {createTokenLookup} from 'dok-wallet-blockchain-networks/helper/tokenLookup';
 import {useDispatch} from 'react-redux';
 
 import Modal from '@mui/material/Modal';
@@ -25,6 +26,8 @@ import {
   selectAllCustomRpc,
 } from 'dok-wallet-blockchain-networks/redux/customRpc/customRpcSelectors';
 
+const TOKEN_FIELDS = ['name', 'decimal', 'symbol', 'icon'];
+
 const ModalAddToken = ({visible, hideModal, data}) => {
   const [networkInput, setNetworkInput] = useState({});
   const chain_name = useSelector(selectWalletChainName);
@@ -32,7 +35,7 @@ const ModalAddToken = ({visible, hideModal, data}) => {
 
   const dispatch = useDispatch();
   const chainRef = useRef(TronChain());
-  const previousTimerRef = useRef(null);
+  const tokenLookupRef = useRef(createTokenLookup());
   const formikRef = useRef(null);
   const currentWallet = useSelector(selectCurrentWallet);
   const allCustomRPC = useSelector(selectAllCustomRpc);
@@ -198,45 +201,28 @@ const ModalAddToken = ({visible, hideModal, data}) => {
                           onChange={async event => {
                             const value = event?.target.value;
                             setFieldValue('contract_address', value);
-                            const isValidAddress =
-                              chainRef.current?.isValidAddress({
-                                address: value,
-                              });
-                            if (isValidAddress) {
-                              const resp = await chainRef?.current?.getContract(
-                                {
-                                  contractAddress: value,
-                                },
-                              );
-                              if (resp?.name) {
-                                setFieldValue('name', resp?.name);
-                              } else {
-                                showAddressError();
-                              }
-                              if (resp?.decimals) {
-                                setFieldValue(
-                                  'decimal',
-                                  resp?.decimals?.toString(),
-                                );
-                              }
-                              if (resp?.symbol) {
-                                setFieldValue('symbol', resp?.symbol);
-                              }
-                              setFieldTouched('contract_address', true);
-                              if (resp?.icon) {
-                                setFieldValue('icon', resp?.icon);
-                              }
-                            } else {
-                              if (previousTimerRef.current) {
-                                previousTimerRef.current = null;
-                                clearTimeout(previousTimerRef.current);
-                              }
-                              showAddressError();
-                              previousTimerRef.current = setTimeout(() => {
-                                // showAddressError();
-                                previousTimerRef.current = null;
-                              }, 500);
+                            // Fills the form from the contract
+                            // (helper/tokenLookup): the previous address's
+                            // fields are cleared first and a late answer for
+                            // it is dropped.
+                            TOKEN_FIELDS.forEach(field =>
+                              setFieldValue(field, ''),
+                            );
+                            const result = await tokenLookupRef.current(
+                              value,
+                              chainRef.current,
+                            );
+                            if (!result) {
+                              return;
                             }
+                            if (result.error) {
+                              showAddressError();
+                              return;
+                            }
+                            TOKEN_FIELDS.forEach(field =>
+                              setFieldValue(field, result.fields[field]),
+                            );
+                            setFieldTouched('contract_address', true);
                           }}
                           onBlur={handleBlur('contract_address')}
                           value={values.contract_address}

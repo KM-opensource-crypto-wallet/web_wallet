@@ -33,6 +33,7 @@ import {
 import {getHasAccount} from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import {addBreadcrumb, captureError, logger} from 'services/logger';
 import {clearPhraseAccess} from 'security/phraseAccess';
+import {disconnectAllLightning} from 'myWallet/lightningSessions';
 import {SEALED_PERSIST_CONFIGS, persistor, vaultSync} from 'redux/store';
 import * as secureStore from 'security/secureStore';
 import {stopDatabases} from 'redux/storage/idb';
@@ -373,9 +374,10 @@ export const createAccount =
 /**
  * Zeroise on lock (Phase 5). Idle lock and logout route to /auth/login; before
  * that, drop every secret from memory: the DEK and state key in the vault,
- * the sealed adapter's key (writes pause until re-login), and the mnemonics /
- * private keys on the in-memory wallets. Non-secret state stays so the page
- * can still render behind the lock; re-login hydrates the secrets back.
+ * the sealed adapter's key (writes pause until re-login), the mnemonics /
+ * private keys on the in-memory wallets, and the Lightning connections (each
+ * holds its wallet's phrase). Non-secret state stays so the page can still
+ * render behind the lock; re-login hydrates the secrets back.
  */
 export const lockSession = () => async dispatch => {
   await vaultSync.flush().catch(() => {});
@@ -385,6 +387,7 @@ export const lockSession = () => async dispatch => {
   vault.lock();
   dispatch(vaultLocked());
   clearPhraseAccess();
+  await disconnectAllLightning();
   addBreadcrumb('auth', 'vault.locked', {});
 };
 
@@ -410,7 +413,11 @@ export const stopForWipe = () => async dispatch => {
   dispatch(vaultLocked());
   // The lock above can have staged a vault write of its own.
   vaultSync.reset();
-  await Promise.all([secureStore.close(), stateDatabase.close()]);
+  await Promise.all([
+    secureStore.close(),
+    stateDatabase.close(),
+    disconnectAllLightning(),
+  ]);
 };
 
 export const isInvalidPassword = error =>

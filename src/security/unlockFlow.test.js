@@ -50,6 +50,10 @@ jest.mock('services/logger', () => ({
 jest.mock('utils/localStorageData', () => ({
   clearWalletConnectStorageCache: jest.fn(async () => {}),
 }));
+jest.mock('myWallet/lightningSessions', () => ({
+  disconnectAllLightning: jest.fn(async () => {}),
+  removeLightningStorage: jest.fn(async () => {}),
+}));
 // SWC-compiled ES exports are not configurable, so jest.spyOn cannot patch the
 // vault namespace; a partial mock with a one-shot failure flag does the job.
 jest.mock('dok-wallet-blockchain-networks/security/vault', () => {
@@ -523,7 +527,11 @@ describe('web unlock flow', () => {
     await store.dispatch(unlockWithPassword('pw'));
     expect(store.getState().wallets.allWallets[0].phrase).toBe(MNEMONIC);
 
+    const {disconnectAllLightning} = require('myWallet/lightningSessions');
+    disconnectAllLightning.mockClear();
     await store.dispatch(lockSession());
+    // Lightning connections hold the phrases too.
+    expect(disconnectAllLightning).toHaveBeenCalledTimes(1);
     expect(vault.isUnlocked()).toBe(false);
     expect(isSealedReadable()).toBe(false);
     expect(isSealedWritable()).toBe(false);
@@ -559,7 +567,10 @@ describe('web unlock flow', () => {
     expect(vault.isUnlocked()).toBe(true);
     // A change that is not written yet must not be written later either.
     store.dispatch(setWallets([{...wallet, walletName: 'Changed'}]));
+    const {disconnectAllLightning} = require('myWallet/lightningSessions');
+    disconnectAllLightning.mockClear();
     await store.dispatch(stopForWipe());
+    expect(disconnectAllLightning).toHaveBeenCalledTimes(1);
     expect(vault.isUnlocked()).toBe(false);
     expect(isSealedReadable()).toBe(false);
     expect(store.getState().auth.isVaultUnlocked).toBe(false);
