@@ -42,6 +42,25 @@ let session = 0;
 
 const STORAGE_DIR = LIGHTNING_STORAGE_DIR;
 
+// A connect still opening when the session ends closes itself when it
+// finishes. Lock, sign-out and "delete all data" wait for that (at most this
+// long, so a slow network cannot hold them), so nothing of it is left after
+// them.
+const OPENING_WAIT_MS = 10000;
+const settleOpening = async opening => {
+  if (!opening.length) {
+    return;
+  }
+  let timer;
+  await Promise.race([
+    Promise.allSettled(opening),
+    new Promise(resolve => {
+      timer = setTimeout(resolve, OPENING_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+};
+
 const closeSdk = async sdk => {
   try {
     await sdk?.disconnect?.();
@@ -61,10 +80,11 @@ const closeSdk = async sdk => {
 export const disconnectAllLightning = async () => {
   session += 1;
   const sdks = [...sdkMap.values()];
+  const opening = [...connectingMap.values()];
   sdkMap.clear();
   connectingMap.clear();
   preparedPayments = createPreparedPayments();
-  await Promise.all(sdks.map(closeSdk));
+  await Promise.all([...sdks.map(closeSdk), settleOpening(opening)]);
 };
 registerLightningSessions(disconnectAllLightning);
 
@@ -74,6 +94,10 @@ const commonConnectSdk = async mnemonic => {
   try {
     // Initialise the WebAssembly module
     await init();
+    // Nothing is stored or opened for a session that ended meanwhile.
+    if (startedIn !== session) {
+      throw new Error(LIGHTNING_SESSION_ENDED_MESSAGE);
+    }
     // "mainnet" | "regtest";
     const network = IS_SANDBOX ? 'regtest' : 'mainnet';
 
@@ -93,6 +117,10 @@ const commonConnectSdk = async mnemonic => {
 
     // await sdk.addEventListener(eventListener);
   } catch (err) {
+    if (startedIn !== session) {
+      // Locked, signed out or a wallet hidden meanwhile: nothing to report.
+      throw err;
+    }
     // Breez errors carry their cause in .tag/.inner, which a bare
     // console.error drops -- leaving only "Error" with no message.
     console.error('❌ Connection error:', {

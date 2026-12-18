@@ -210,14 +210,37 @@ describe('disconnectAllLightning', () => {
     state.gate = () => gate.promise;
 
     const pending = getBalance('wallet-a');
-    await disconnectAllLightning();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    // Lock and sign-out return only once that connection is closed.
+    let isDone = false;
+    const closing = disconnectAllLightning().then(() => {
+      isDone = true;
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(isDone).toBe(false);
     gate.release();
-    expect(await pending).toBeUndefined();
+    await closing;
     expect(sdks[0].disconnect).toHaveBeenCalledTimes(1);
+    expect(await pending).toBeUndefined();
 
     state.gate = null;
     expect(await getBalance('wallet-a')).toBe(balanceFor('wallet-a'));
     expect(connect).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens no connection when the session ended before it started', async () => {
+    const {getBalance, connect, disconnectAllLightning} = load();
+    const init = require('@breeztech/breez-sdk-spark/web').default;
+    const started = openGate();
+    init.mockImplementationOnce(() => started.promise);
+    const pending = getBalance('wallet-a');
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const closing = disconnectAllLightning();
+    started.release();
+    await closing;
+    expect(await pending).toBeUndefined();
+    expect(connect).not.toHaveBeenCalled();
   });
 
   it('is what the lock, sign-out, hiding and wipe paths reach through lightningSessions', async () => {
