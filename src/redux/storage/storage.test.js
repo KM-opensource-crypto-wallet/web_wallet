@@ -483,6 +483,22 @@ describe('web storage', () => {
       }
     }, 10000);
 
+    it("removes WalletConnect's own database", async () => {
+      const {WALLET_CONNECT_DB_NAME} = require('redux/storage/wipe');
+      await new Promise((resolve, reject) => {
+        const req = indexedDB.open(WALLET_CONNECT_DB_NAME);
+        req.onsuccess = () => {
+          req.result.close();
+          resolve();
+        };
+        req.onerror = () => reject(req.error);
+      });
+      await bootstrapStorage();
+      await wipeAllLocalData({persistor: {purge: jest.fn(async () => {})}});
+      const names = (await indexedDB.databases()).map(db => db.name);
+      expect(names).not.toContain(WALLET_CONNECT_DB_NAME);
+    });
+
     it('removes vault, both databases, the legacy blob and the WalletConnect cache', async () => {
       await bootstrapStorage();
       await vault.createVault('pw');

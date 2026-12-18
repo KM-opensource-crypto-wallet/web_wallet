@@ -83,6 +83,7 @@ const FeeSummaryBox = ({
   maxTotalDisplay,
   isEip1559,
   estimatedFee,
+  maxNetworkFee,
   children,
 }) => {
   const formatFee = value =>
@@ -99,7 +100,14 @@ const FeeSummaryBox = ({
           <InfoRow label={'Max Fee'} value={formatFee(fee)} />
         </>
       ) : (
-        <InfoRow label={'Network Fee'} value={formatFee(fee)} />
+        <>
+          <InfoRow label={'Network Fee'} value={formatFee(fee)} />
+          {/* The most the network may charge, when the chain reports a cap
+              above the estimate (Tron token sends). */}
+          {maxNetworkFee != null && (
+            <InfoRow label={'Max Fee'} value={formatFee(maxNetworkFee)} />
+          )}
+        </>
       )}
       {maxTotalDisplay != null && (
         <InfoRow label={'Max Total'} value={maxTotalDisplay} />
@@ -650,6 +658,7 @@ const CommonTransfer = () => {
     feeSymbol: transferData?.currentCoin?.chain_symbol,
     isEip1559,
     estimatedFee: transferData?.estimatedFee,
+    maxNetworkFee: transferData?.maxNetworkFee,
   };
 
   const currencyRate =

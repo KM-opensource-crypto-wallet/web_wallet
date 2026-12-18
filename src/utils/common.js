@@ -49,7 +49,18 @@ function getQueryParams(urlString) {
   return paramsObj;
 }
 
+/** True for an absolute https link (with a host). */
+export const isHttpsLink = url =>
+  typeof url === 'string' && /^https:\/\/[^\s/?#]+/i.test(url.trim());
+
 export const popupCenter = async ({url, title, callback}) => {
+  // A provider link is opened only as an https page: any other link type
+  // (javascript:, data:) would run with the wallet's origin.
+  if (!isHttpsLink(url)) {
+    console.warn('provider link not opened: not https');
+    callback?.(false);
+    return null;
+  }
   if (window) {
     const dualScreenLeft =
       window.screenLeft !== undefined ? window.screenLeft : window.screenX;

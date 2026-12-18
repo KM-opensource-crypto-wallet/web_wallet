@@ -9,6 +9,35 @@ const projectDir = process.cwd();
 loadEnvConfig(projectDir);
 
 const withNextIntl = createNextIntlPlugin();
+
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  // Next.js inline bootstraps, the Lightning SDK's WebAssembly, Google
+  // Analytics and reCAPTCHA.
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://www.googletagmanager.com https://www.google.com https://www.gstatic.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https:",
+  // Chain nodes, the backend, WalletConnect relays, Sentry.
+  "connect-src 'self' https: wss:",
+  "frame-src 'self' https:",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join('; ');
+
+const SECURITY_HEADERS = [
+  {key: 'Content-Security-Policy-Report-Only', value: CONTENT_SECURITY_POLICY},
+  // Only the wallet's own pages may show it in a frame.
+  {key: 'X-Frame-Options', value: 'SAMEORIGIN'},
+  {key: 'X-Content-Type-Options', value: 'nosniff'},
+  // Page addresses carry the wallet id: other sites get the origin only.
+  {key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin'},
+  {key: 'Strict-Transport-Security', value: 'max-age=31536000'},
+  {key: 'Permissions-Policy', value: 'microphone=(), geolocation=()'},
+];
 const nextConfig = {
   // Loaded with Node's own require() instead of being bundled. sodium-native
   // is @stellar/stellar-base's optional native signer; bundling it drags in
@@ -93,7 +122,13 @@ const nextConfig = {
   },
   async headers() {
     return [
-      // Your existing headers...
+      // Every page. The content-security-policy starts in report-only mode:
+      // the browser reports what it would block (developer console) without
+      // blocking it. Enforce it once the main flows show no reports.
+      {
+        source: '/:path*',
+        headers: SECURITY_HEADERS,
+      },
 
       // Headers for ONLY mobile app specific files
       {

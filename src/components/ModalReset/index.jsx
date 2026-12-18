@@ -11,6 +11,8 @@ import styles from './ModalReset.module.css';
 import Modal from '@mui/material/Modal';
 import Box from '@mui/material/Box';
 import {useRouter} from 'next/navigation';
+import {signOut} from 'next-auth/react';
+import {disconnectAllWalletConnectSessions} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import {resetCurrentTransferData} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import {resetBatchTransactions} from 'dok-wallet-blockchain-networks/redux/batchTransaction/batchTransactionSlice';
 
@@ -30,6 +32,15 @@ const style = {
     width: '40%',
   },
 };
+
+// The Google session is ended as far as possible: without an answer the wipe
+// goes on.
+const GOOGLE_SIGN_OUT_TIMEOUT_MS = 5000;
+const signOutOfGoogle = () =>
+  Promise.race([
+    signOut({redirect: false}),
+    new Promise(resolve => setTimeout(resolve, GOOGLE_SIGN_OUT_TIMEOUT_MS)),
+  ]);
 
 const ModalReset = ({visible, hideModal, page, link}) => {
   //   const {theme} = useContext(ThemeContext);
@@ -69,6 +80,17 @@ const ModalReset = ({visible, hideModal, page, link}) => {
       // its wallets, the vault and every local trace go (seed phrase or nothing).
       // Pause redux-persist first so the reset dispatches below cannot stage
       // writes that would re-open the databases while the wipe deletes them.
+      // Connected sites are told the wallet is gone, and the Google session
+      // used for Drive backups ends with the account. Both best effort.
+      await disconnectAllWalletConnectSessions({timeoutMs: 3000}).catch(
+        () => {},
+      );
+      await signOutOfGoogle().catch(error =>
+        captureError(error, {
+          level: 'warning',
+          tags: {area: 'backup', op: 'google_sign_out', from: 'wipe'},
+        }),
+      );
       persistor.pause();
       dispatch(logOutSuccess());
       dispatch(resetWallet());

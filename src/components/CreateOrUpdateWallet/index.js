@@ -33,7 +33,7 @@ import {wallet} from 'data/data';
 import {
   isWalletHiddenAndLocked,
   selectCurrentWalletClientId,
-  selectAllWalletName,
+  selectVisibleWalletNames,
   selectAllWallets,
   selectCurrentWallet,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
@@ -76,6 +76,7 @@ import {
   setPrivateKey,
 } from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {resetPaymentUrl} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
+import {sameOriginUrl} from 'utils/postUnlockRoute';
 
 const CreateOrUpdateWallet = () => {
   // const { theme } = useContext(ThemeContext);
@@ -92,7 +93,7 @@ const CreateOrUpdateWallet = () => {
 
   const currentWallet = useSelector(selectCurrentWallet);
   const currentWalletClientId = useSelector(selectCurrentWalletClientId);
-  const allWalletName = useSelector(selectAllWalletName, shallowEqual);
+  const allWalletName = useSelector(selectVisibleWalletNames, shallowEqual);
   const allWallets = useSelector(selectAllWallets);
   // The other wallets' names, captured once at mount (the schema below is
   // rebuilt every render, so this must not be a ref read during render).
@@ -141,7 +142,9 @@ const CreateOrUpdateWallet = () => {
     if (!walletName) {
       let newWalletName = null;
       if (allWallets.length !== 0) {
-        let newWalletIndex = allWallets.length + 1;
+        // Visible wallets only: a default name never shows how many
+        // wallets are hidden.
+        let newWalletIndex = allWalletName.length + 1;
         do {
           newWalletName = `Wallet ${newWalletIndex}`;
           newWalletIndex += 1;
@@ -187,8 +190,14 @@ const CreateOrUpdateWallet = () => {
 
   const validateNewWalletName = value => {
     if (currentWallet?.walletName !== value) {
-      const wrong = allWallets.some(({walletName}, index) => {
-        if (walletName === value && index !== currentWallet.id) {
+      // Visible wallets only: the warning must not show that a hidden
+      // wallet has this name.
+      const wrong = allWallets.some((wallet, index) => {
+        if (
+          !isWalletHiddenAndLocked(wallet) &&
+          wallet?.walletName === value &&
+          index !== currentWallet.id
+        ) {
           return true;
         }
         return false;
@@ -246,11 +255,16 @@ const CreateOrUpdateWallet = () => {
           // holds the previous id; land on the wallet that was just created.
           const newWalletClientId =
             created?.newStoreWallet?.clientId || currentWalletClientId;
-          const redirectRoute = searchParams?.get('redirectRoute');
+          // Only a page of this wallet (sameOriginUrl); anything else lands
+          // on the new wallet's home.
+          const redirectUrl = sameOriginUrl(searchParams?.get('redirectRoute'));
+          const redirectRoute = redirectUrl ? redirectUrl.pathname : null;
           let searchParamsString = '';
           for (const key of searchParams.keys()) {
             if (key !== 'redirectRoute') {
-              searchParamsString += `${key}=${searchParams.get(key)}&`;
+              searchParamsString += `${encodeURIComponent(
+                key,
+              )}=${encodeURIComponent(searchParams.get(key))}&`;
             }
           }
           if (redirectRoute) {

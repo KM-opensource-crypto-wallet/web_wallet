@@ -111,3 +111,32 @@ describe('resolvePostUnlockRoute', () => {
     });
   });
 });
+
+describe('sameOriginUrl', () => {
+  const {sameOriginUrl} = require('utils/postUnlockRoute');
+
+  it('keeps a page of this wallet', () => {
+    expect(sameOriginUrl('/settings?x=1')?.pathname).toBe('/settings');
+    expect(sameOriginUrl(`${window.location.origin}/swap`)?.pathname).toBe(
+      '/swap',
+    );
+  });
+
+  it.each([
+    'https://evil.example/login',
+    '//evil.example/login',
+    '/\\evil.example/login',
+    '\\\\evil.example',
+    'javascript:alert(1)',
+    // Same origin, but the path they resolve to starts with `//`: pushed as
+    // a path, the browser reads it as another host.
+    '/.//evil.example/login',
+    '/%2e//evil.example/login',
+    '/./\\evil.example/login',
+    '/a/..//evil.example/login',
+    '',
+    null,
+  ])('refuses %p', raw => {
+    expect(sameOriginUrl(raw)).toBeNull();
+  });
+});

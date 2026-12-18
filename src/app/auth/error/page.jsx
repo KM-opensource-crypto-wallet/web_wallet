@@ -3,6 +3,7 @@
 import {useEffect, Suspense} from 'react';
 import {useSearchParams, useRouter} from 'next/navigation';
 import styles from './Error.module.css';
+import {sameOriginUrl} from 'utils/postUnlockRoute';
 
 function SignInContent() {
   const searchParams = useSearchParams();
@@ -10,27 +11,11 @@ function SignInContent() {
   const error = searchParams.get('error');
   const callbackUrl = searchParams.get('callbackUrl');
 
+  // Only a page of this wallet: anything that resolves elsewhere (another
+  // host, `//host`, `/\\host`, `javascript:`) goes to the login page.
   const getRedirectPath = () => {
-    if (!callbackUrl) return '/auth/login';
-    // Allow local paths only — reject protocol-relative ('//') and other schemes
-    if (callbackUrl.startsWith('/') && !callbackUrl.startsWith('//')) {
-      return callbackUrl;
-    }
-    if (callbackUrl.startsWith('http')) {
-      try {
-        const url = new URL(callbackUrl);
-        const appOrigin =
-          typeof window !== 'undefined'
-            ? window.location.origin
-            : process.env.NEXT_PUBLIC_APP_URL || '';
-        if (url.origin === appOrigin) {
-          return url.pathname + url.search;
-        }
-      } catch {
-        return '/auth/login';
-      }
-    }
-    return '/auth/login';
+    const url = sameOriginUrl(callbackUrl);
+    return url ? `${url.pathname}${url.search}` : '/auth/login';
   };
 
   const redirectPath = getRedirectPath();

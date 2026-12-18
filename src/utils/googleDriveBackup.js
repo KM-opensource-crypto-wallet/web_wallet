@@ -14,14 +14,43 @@ import {mergeBackupWallets} from './backupMerge';
 // Version prefixes for encrypted payloads
 // v1-gcm: key derived from the app-wide WALLET_BACKUP_SECRET only (legacy)
 // v2-gcm: key derived from a user-supplied backup password + WALLET_BACKUP_SECRET
+// v3-gcm: as v2, with 600,000 PBKDF2 rounds (the vault's setting). Read
+//         here; written once every installed app can read it.
 const VERSION_V1_GCM = 'v1-gcm:';
 const VERSION_V2_GCM = 'v2-gcm:';
+const VERSION_V3_GCM = 'v3-gcm:';
+const KDF_ROUNDS = {
+  [VERSION_V1_GCM]: 100000,
+  [VERSION_V2_GCM]: 100000,
+  [VERSION_V3_GCM]: 600000,
+};
+
+const backupVersionOf = ciphertext =>
+  typeof ciphertext === 'string'
+    ? [VERSION_V3_GCM, VERSION_V2_GCM, VERSION_V1_GCM].find(prefix =>
+        ciphertext.startsWith(prefix),
+      ) || null
+    : null;
+
+/** True for a backup that opens with a backup password (v2, v3). */
+export const isPasswordBackup = ciphertext =>
+  [VERSION_V2_GCM, VERSION_V3_GCM].includes(backupVersionOf(ciphertext));
+
+/**
+ * True for an old backup without a backup password (v1): anyone who could
+ * write the backup file could also have changed it.
+ */
+export const isLegacyBackup = ciphertext =>
+  backupVersionOf(ciphertext) === VERSION_V1_GCM;
 
 export const BACKUP_ERROR_CODES = {
   PASSWORD_REQUIRED: 'BACKUP_PASSWORD_REQUIRED',
   WRONG_PASSWORD: 'BACKUP_WRONG_PASSWORD',
   CORRUPTED: 'BACKUP_CORRUPTED',
   NO_BACKUP: 'BACKUP_NOT_FOUND',
+  // An old backup without a password is on Drive: it is never merged into a
+  // new backup; the user decides whether the new one replaces it.
+  LEGACY_BACKUP_EXISTS: 'BACKUP_LEGACY_EXISTS',
 };
 
 const createBackupError = (code, message) => {
@@ -74,7 +103,7 @@ const base64ToBytes = base64 =>
   Uint8Array.from(atob(base64), c => c.charCodeAt(0));
 
 // Key derivation using PBKDF2-SHA256 (same parameters as mobile)
-const deriveKey = async (keyMaterial, salt) => {
+const deriveKey = async (keyMaterial, salt, rounds = 100000) => {
   if (!keyMaterial) {
     throw new Error('Encryption password is not configured');
   }
@@ -89,7 +118,7 @@ const deriveKey = async (keyMaterial, salt) => {
     {
       name: 'PBKDF2',
       salt: salt,
-      iterations: 100000,
+      iterations: rounds,
       hash: 'SHA-256',
     },
     baseKey,
@@ -165,10 +194,10 @@ export const encryptData = async (data, userPassword) => {
 // Decryption with AES-256-GCM (authenticated decryption)
 // v1 backups decrypt with the app secret (no password), v2 with the user's password
 export const decryptData = async (ciphertext, userPassword) => {
-  const isV2 =
-    typeof ciphertext === 'string' && ciphertext.startsWith(VERSION_V2_GCM);
-  const isV1 =
-    typeof ciphertext === 'string' && ciphertext.startsWith(VERSION_V1_GCM);
+  const version = backupVersionOf(ciphertext);
+  // v2 and v3 both need the backup password.
+  const isV2 = isPasswordBackup(ciphertext);
+  const isV1 = version === VERSION_V1_GCM;
 
   if (!isV1 && !isV2) {
     throw createBackupError(
@@ -184,15 +213,13 @@ export const decryptData = async (ciphertext, userPassword) => {
   }
 
   try {
-    const {salt, nonce, encryptedWithTag} = parsePayload(
-      ciphertext,
-      isV2 ? VERSION_V2_GCM : VERSION_V1_GCM,
-    );
+    const {salt, nonce, encryptedWithTag} = parsePayload(ciphertext, version);
 
     const secret = await fetchBackupSecret();
     const key = await deriveKey(
       isV2 ? getV2KeyMaterial(userPassword, secret) : secret,
       salt,
+      KDF_ROUNDS[version],
     );
 
     let decrypted;
@@ -230,7 +257,15 @@ export const decryptData = async (ciphertext, userPassword) => {
 // Backup / Restore Functions
 // ============================================
 
-export const backupWalletsToDrive = async (payload, userPassword) => {
+/**
+ * `replaceLegacy`: the user agreed that this backup replaces an old backup
+ * without a password (BACKUP_LEGACY_EXISTS). Such a backup is never merged.
+ */
+export const backupWalletsToDrive = async (
+  payload,
+  userPassword,
+  {replaceLegacy = false} = {},
+) => {
   if (!userPassword) {
     throw createBackupError(
       BACKUP_ERROR_CODES.PASSWORD_REQUIRED,
@@ -244,7 +279,18 @@ export const backupWalletsToDrive = async (payload, userPassword) => {
     // 1. Try to fetch existing backup to merge
     try {
       const {encryptedData} = await fetchEncryptedBackup();
-      const existingData = await decryptData(encryptedData, userPassword);
+      // An old backup without a password may have been changed by someone
+      // else: its wallets are never merged. It is only ever replaced, and
+      // only when the user agreed to that.
+      if (isLegacyBackup(encryptedData) && !replaceLegacy) {
+        throw createBackupError(
+          BACKUP_ERROR_CODES.LEGACY_BACKUP_EXISTS,
+          'An older backup without a backup password is on your Google Drive.',
+        );
+      }
+      const existingData = isLegacyBackup(encryptedData)
+        ? null
+        : await decryptData(encryptedData, userPassword);
       if (existingData && Array.isArray(existingData.wallets)) {
         finalWallets = existingData.wallets;
         // Keep existing masterClientId if not provided in new payload (though usually it is)
@@ -258,6 +304,9 @@ export const backupWalletsToDrive = async (payload, userPassword) => {
           BACKUP_ERROR_CODES.WRONG_PASSWORD,
           "This password doesn't match your existing backup. Enter the same password you used before, or delete the existing backup first.",
         );
+      }
+      if (e?.code === BACKUP_ERROR_CODES.LEGACY_BACKUP_EXISTS) {
+        throw e;
       }
       if (
         e?.code !== BACKUP_ERROR_CODES.NO_BACKUP &&
@@ -285,7 +334,7 @@ export const backupWalletsToDrive = async (payload, userPassword) => {
       version: 2,
     });
 
-    // 4. Upload via API (server does delete-then-create)
+    // 4. Upload via API (the server updates the file in place)
     const response = await fetch('/api/drive/backup', {
       method: 'POST',
       headers: {
@@ -346,9 +395,8 @@ export const fetchEncryptedBackup = async () => {
 
     return {
       encryptedData: parsedContent.data,
-      needsPassword:
-        typeof parsedContent.data === 'string' &&
-        parsedContent.data.startsWith(VERSION_V2_GCM),
+      needsPassword: isPasswordBackup(parsedContent.data),
+      isLegacy: isLegacyBackup(parsedContent.data),
     };
   } catch (error) {
     console.error('Fetch Backup Failed:', error);

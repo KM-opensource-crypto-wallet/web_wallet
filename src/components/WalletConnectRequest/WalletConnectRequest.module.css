@@ -1,0 +1,440 @@
+/* Cards of the WalletConnect request screen (mobile:
+   src/components/WalletConnectRequest/styles.js). */
+
+.section {
+  margin: 18px 0 8px;
+  font-size: 14px;
+  color: var(--gray);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background-color: var(--lightBackground);
+}
+
+.divider {
+  height: 1px;
+  background-color: var(--whiteOutline);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.stackedRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+
+button.stackedRow {
+  cursor: pointer;
+}
+
+.label {
+  font-size: 13px;
+  color: var(--gray);
+}
+
+.startWrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.endColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.value {
+  font-size: 15px;
+  color: var(--font);
+  overflow-wrap: anywhere;
+}
+
+.strong {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--font);
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  font-size: 13px;
+  color: var(--gray);
+  overflow-wrap: anywhere;
+}
+
+.end {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--font);
+  white-space: nowrap;
+}
+
+.endSub {
+  font-size: 13px;
+  color: var(--gray);
+}
+
+.muted {
+  color: var(--gray);
+}
+
+.positive {
+  color: var(--success);
+}
+
+.negative,
+.danger {
+  color: var(--error);
+}
+
+.verified {
+  color: #2e9e5b;
+}
+
+.noteRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.note {
+  flex: 1;
+  font-size: 14px;
+  color: var(--gray);
+}
+
+.link {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--background);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.centerLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: var(--background);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.smallIcon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.iconFallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  flex-shrink: 0;
+  background-color: var(--gray);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.tag {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--warning);
+  color: var(--warning);
+  font-size: 12px;
+}
+
+.copyIcon {
+  flex-shrink: 0;
+  color: var(--gray);
+}
+
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  align-self: center;
+  margin: 18px auto 4px;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 22px;
+  background-color: var(--lightBackground);
+  color: var(--font);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Header: ✕, title, ⚙. */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px;
+}
+
+.headerButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--font);
+  cursor: pointer;
+}
+
+.headerTitle {
+  flex: 1;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--font);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Warning banner. */
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid currentColor;
+}
+
+.bannerDanger {
+  color: var(--error);
+}
+
+.bannerWarn {
+  color: var(--warning);
+}
+
+.reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Tick and Confirm. */
+.ackRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--font);
+}
+
+.ackRow input {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+}
+
+.confirm {
+  width: 100%;
+  height: 56px;
+  border: none;
+  border-radius: 28px;
+  background-color: var(--background);
+  color: var(--title);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.confirm:disabled {
+  background-color: var(--disabledButton);
+  cursor: not-allowed;
+}
+
+/* Raw transaction view. */
+.raw {
+  flex: 1;
+  margin: 8px 0 0;
+  padding: 12px;
+  border-radius: 12px;
+  background-color: var(--lightBackground);
+  color: var(--font);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow-y: auto;
+  min-height: 200px;
+  max-height: 60vh;
+}
+
+.copyButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 56px;
+  margin-top: 16px;
+  border: none;
+  border-radius: 28px;
+  background-color: var(--background);
+  color: var(--title);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Advanced view (fee, nonce, gas limit): the Transfer panel, scrolling above
+   Save. */
+.advanced {
+  flex: 1;
+  margin: 8px 0 16px;
+  overflow-y: auto;
+  max-height: 60vh;
+}
+
+/* Approval amount: Edit on the Amount row, and the view that changes it. */
+.editLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--background);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.editedTag {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--background);
+  color: var(--background);
+  font-size: 12px;
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--whiteOutline);
+}
+
+.choiceSelected {
+  border-color: var(--background);
+}
+
+.choiceHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.choiceHead input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--background);
+  cursor: pointer;
+}
+
+.choiceTitle {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--font);
+}
+
+.choiceValue {
+  padding-left: 28px;
+  font-size: 15px;
+  color: var(--gray);
+}
+
+.amountInput {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--sidebarIcon);
+}
+
+.amountInput:focus-within {
+  border-color: var(--borderActiveColor);
+}
+
+.amountInputError,
+.amountInputError:focus-within {
+  border-color: var(--error);
+}
+
+.amountInput input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--font);
+  font-size: 16px;
+}

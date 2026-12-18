@@ -22,6 +22,9 @@ import {
   reassignCurrentWalletIfHidden,
   repairWalletContracts,
   resetCoinsToDefaultAddressForPrivacyMode,
+  recoverVaultOnlyWallets,
+  setWalletHideSettings,
+  setWalletRevealed,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
   vaultLocked,
@@ -44,6 +47,16 @@ import {
   finalizeLegacyMigration,
   peekOrphanLegacyState,
 } from 'redux/storage/migrateLegacyRoot';
+import {
+  findVaultOnlyWallets,
+  withoutVaultWallets,
+} from 'dok-wallet-blockchain-networks/security/vaultOnlyWallets';
+import {
+  isWalletSealed,
+  loadSealedWallets,
+  prepareHiddenWalletsForUnlock,
+  resetHiddenWalletVault,
+} from 'dok-wallet-blockchain-networks/security/hiddenWalletVault';
 
 export const UNLOCK_ERROR_CODES = Object.freeze({
   ...VAULT_ERROR_CODES,
@@ -157,6 +170,7 @@ const runPostUnlockThunks = dispatch => {
 const rollbackUnlock = dispatch => {
   try {
     dispatch(clearWalletSecrets());
+    resetHiddenWalletVault();
   } finally {
     sealStorage();
     vault.lock();
@@ -166,6 +180,23 @@ const rollbackUnlock = dispatch => {
 
 // Also the restore fast path (vaultRecovery): a vault without an account whose
 // sealed wallets are still on disk is unlocked exactly like a login.
+// Rebuilds, in the background, the wallets the saved list lost. Counts only
+// in the report: the entries carry the phrases and keys.
+const recoverLostWallets = (dispatch, {carry, rebuild, deleted}) => {
+  const kept = Object.keys(carry).length;
+  if (kept || deleted.length) {
+    captureError(new Error('Vault holds wallets the wallet list does not'), {
+      level: 'warning',
+      tags: {area: 'vault', op: 'vault_only_wallets'},
+      extra: {kept, rebuild: rebuild.length, dropped: deleted.length},
+    });
+  }
+  if (rebuild.length) {
+    const entries = Object.fromEntries(rebuild.map(id => [id, carry[id]]));
+    dispatch(recoverVaultOnlyWallets({entries}));
+  }
+};
+
 export const completeUnlock = async (dispatch, getState, payload, via) => {
   try {
     unsealStorage(await vault.getStateKey());
@@ -173,9 +204,34 @@ export const completeUnlock = async (dispatch, getState, payload, via) => {
       await rehydrateSealedSlices(dispatch);
       sealedRehydrated = true;
     }
-    dispatch(hydrateWalletSecrets(payload));
+    // Hidden wallets whose keys are sealed with their code stay sealed:
+    // only their code's check values go back into memory. A wallet left
+    // revealed gets its keys back only when its saved wallet key still opens
+    // its sealed copy; otherwise it is hidden again and its code reveals it.
+    loadSealedWallets(payload);
+    const hiddenWallets = await prepareHiddenWalletsForUnlock(
+      payload,
+      getState().wallets?.allWallets,
+    );
+    dispatch(hydrateWalletSecrets(hiddenWallets.payload));
+    for (const clientId of hiddenWallets.relock) {
+      dispatch(setWalletRevealed({clientId, isHidden: true}));
+    }
+    // The saved list is from before the wallet was hidden (another tab, or a
+    // failed save): hidden again with its own code, or this sign-in would
+    // fail for every wallet.
+    for (const settings of hiddenWallets.rehide) {
+      dispatch(setWalletHideSettings(settings));
+    }
     const allWallets = getState().wallets?.allWallets;
-    const missing = findWalletsWithoutKeys(allWallets);
+    const missing = findWalletsWithoutKeys(allWallets).filter(
+      clientId =>
+        !(
+          isWalletSealed(clientId) &&
+          allWallets.find(wallet => wallet?.clientId === clientId)?.hideSettings
+            ?.isHidden
+        ),
+    );
     if (missing.length) {
       captureError(new Error('Wallets without secrets after unlock'), {
         tags: {area: 'vault', op: 'missing_secrets'},
@@ -191,11 +247,22 @@ export const completeUnlock = async (dispatch, getState, payload, via) => {
     rollbackUnlock(dispatch);
     throw error;
   }
-  vaultSync.markSynced(payload);
+  // Wallets the vault holds but the saved list lost (a failed save): kept in
+  // every vault write and rebuilt below. A deleted or re-imported one is
+  // dropped instead.
+  const vaultOnly = findVaultOnlyWallets(
+    payload,
+    getState().wallets?.allWallets,
+    getState().wallets?.deletedWalletIds,
+  );
+  vaultSync.markSynced(withoutVaultWallets(payload, vaultOnly.deleted), {
+    carryForward: vaultOnly.carry,
+  });
   enableSealedWrites();
   dispatch(vaultUnlocked());
   addBreadcrumb('auth', 'vault.unlocked', {via});
   runPostUnlockThunks(dispatch);
+  recoverLostWallets(dispatch, vaultOnly);
   try {
     await finalizeLegacyMigration({getState});
   } catch (error) {
@@ -308,6 +375,7 @@ export const createAccount =
 export const lockSession = () => async dispatch => {
   await vaultSync.flush().catch(() => {});
   dispatch(clearWalletSecrets());
+  resetHiddenWalletVault();
   sealStorage();
   vault.lock();
   dispatch(vaultLocked());

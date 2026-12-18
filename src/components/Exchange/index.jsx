@@ -75,6 +75,8 @@ import {currencySymbol} from 'data/currency';
 import {setCurrentTransferSuccess} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import {setRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {getExchangeProviders} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
+import ModalAddressPoisoningWarning from 'components/ModalAddressPoisoningWarning';
+import useAddressPoisoningCheck from 'src/hooks/useAddressPoisoningCheck';
 
 const QUOTE_DEBOUNCE_MS = 700;
 
@@ -600,6 +602,22 @@ const Exchange = () => {
     [dispatch, finishToTransfer],
   );
 
+  const {
+    poisonWarning,
+    checkPoisoningThenProceed,
+    cancelPoisonWarning,
+    confirmPoisonWarning,
+  } = useAddressPoisoningCheck(selectedToAsset?.chain_name);
+
+  // A custom receiving address gets the same look-alike check as a send.
+  const onPressSubmit = () => {
+    if (customOption === 'Custom' && customAddress) {
+      checkPoisoningThenProceed(customAddress, handleSubmit);
+      return;
+    }
+    void handleSubmit();
+  };
+
   const handleSubmit = async () => {
     setIsQuoteLocked(true);
     dispatch(setCurrentTransferSuccess(false));
@@ -872,7 +890,7 @@ const Exchange = () => {
                 ? 'var(--disabledButton)'
                 : 'var(--background)',
           }}
-          onClick={handleSubmit}
+          onClick={onPressSubmit}
           disabled={isButtonDisabled || isPreparingAllowance}>
           {isPreparingAllowance ? (
             <CircularProgress size={20} sx={{color: 'var(--title)'}} />
@@ -921,6 +939,13 @@ const Exchange = () => {
           onContinue={onPermitAllowanceContinue}
         />
       )}
+      <ModalAddressPoisoningWarning
+        visible={!!poisonWarning}
+        suspiciousAddress={poisonWarning?.suspiciousAddress}
+        matchedAddress={poisonWarning?.matchedAddress}
+        onCancel={cancelPoisonWarning}
+        onContinue={confirmPoisonWarning}
+      />
     </div>
   );
 };

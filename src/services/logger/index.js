@@ -21,6 +21,7 @@
 // This module is evaluated during SSR of client components too, so it keeps
 // no module-level state: Sentry's isolation scope is per request on the
 // server and global in the browser, which is exactly the lifetime we want.
+import {supportIdOf} from 'dok-wallet-blockchain-networks/helper/supportId';
 import * as Sentry from '@sentry/nextjs';
 import {scrubString, stripQuery} from './scrub';
 import {isDev} from './sentryOptions';
@@ -113,17 +114,20 @@ export const addBreadcrumb = (category, message, data, level = 'info') => {
 // The wallet's persisted masterClientId: stable per browser profile, not tied
 // to any address. Support can look up a user's events once they share it.
 export const setUserContext = masterClientId => {
+  // A one-way id from the install id: the install id is also the key for the
+  // user's alerts, so it is never shown or reported itself.
+  const supportId = supportIdOf(masterClientId);
   try {
     // Reaches both events and logs as `user.id`.
-    Sentry.setUser(masterClientId ? {id: String(masterClientId)} : null);
+    Sentry.setUser(supportId ? {id: supportId} : null);
   } catch (e) {
     // Never let observability break the app.
   }
 };
 
 // What the user gives support: the full `user.id` set above, found in Sentry
-// with `user.id:<id>`. A random per-profile id the backend only stores, never
-// looks anything up by. Read back from the isolation scope (no module state),
+// with `user.id:<id>`. Worked out one way from the install id
+// (helper/supportId), so it reveals nothing the backend accepts. Read back from the isolation scope (no module state),
 // so it also works on the crash screens outside the redux Provider.
 export const getSupportId = () => {
   try {

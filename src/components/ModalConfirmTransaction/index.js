@@ -11,7 +11,10 @@ import React, {
 // import {Modal, Text, input} from 'react-native-paper';
 // import myStyles from './ModalConfirmTransactionStyles';
 // import {Formik} from 'formik';
-import * as vault from 'dok-wallet-blockchain-networks/security/vault';
+import {
+  secretAccessWaitMessage,
+  verifySecretAccessPassword,
+} from 'security/secretAccess';
 // import {IS_IOS, useFloatingHeight} from 'dok-wallet-blockchain-networks/service/dimensions';
 import {validationSchemaFingerprintVerification} from 'utils/validationSchema';
 // import {useKeyboardHeight} from 'dok-wallet-blockchain-networks/service/useKeyboardHeight';
@@ -26,13 +29,22 @@ import {Formik} from 'formik';
 
 const icons = require(`assets/images/icons`).default;
 
-const ModalConfirmTransaction = ({visible, hideModal, onSuccess}) => {
+const DEFAULT_TITLE = 'Please enter your password  for confirm the transfer';
+
+const ModalConfirmTransaction = ({
+  visible,
+  hideModal,
+  onSuccess,
+  title = DEFAULT_TITLE,
+}) => {
   // const {theme} = useContext(ThemeContext);
   // const styles = myStyles(theme);
 
   // const floatingModalHeight = useFloatingHeight();
   // const keyboardHeight = useKeyboardHeight();
   const [wrong, setWrong] = useState(false);
+  // Set while wrong passwords make the next try wait.
+  const [waitMessage, setWaitMessage] = useState(null);
   const [verifying, setVerifying] = useState(false);
   // Guards against double-submit (Enter key + click racing, or rapid clicks)
   // firing onSuccess twice and broadcasting the transaction twice.
@@ -91,11 +103,17 @@ const ModalConfirmTransaction = ({visible, hideModal, onSuccess}) => {
     }
     setVerifying(true);
     try {
-      const ok = await vault.verifyPassword(values.currentPassword);
+      const {ok, waitSeconds} = await verifySecretAccessPassword(
+        values.currentPassword,
+      );
       if (ok) {
+        setWaitMessage(null);
         triggerSuccess();
       } else {
         setWrong(true);
+        setWaitMessage(
+          waitSeconds > 0 ? secretAccessWaitMessage(waitSeconds) : null,
+        );
       }
     } catch (e) {
       console.error('Error verifying password', e);
@@ -132,9 +150,7 @@ const ModalConfirmTransaction = ({visible, hideModal, onSuccess}) => {
       <Box sx={style}>
         <div className={s.infoList}>
           <div className={s.infoHeader}>
-            <p className={s.titleInfo}>
-              {'Please enter your password  for confirm the transfer'}
-            </p>
+            <p className={s.titleInfo}>{title}</p>
             <button
               className={s.infoIcon}
               onClick={() => {
@@ -183,7 +199,9 @@ const ModalConfirmTransaction = ({visible, hideModal, onSuccess}) => {
                 />
 
                 {wrong === true ? (
-                  <p className={s.textWarning}>* Wrong password</p>
+                  <p className={s.textWarning}>
+                    {waitMessage || '* Wrong password'}
+                  </p>
                 ) : (
                   <>
                     {errors.currentPassword && touched.currentPassword && (

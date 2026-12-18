@@ -14,9 +14,10 @@ import {
   rearrangeWallet,
   refreshCoins,
   setCurrentWalletClientId,
-  setWalletRevealed,
   sortWallets,
+  revealHiddenWallet,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
+import {listWalletsForSearch} from 'dok-wallet-blockchain-networks/helper/walletSearch';
 import {
   getLocalCurrency,
   getWalletsSortOption,
@@ -53,6 +54,7 @@ import {SortableContext, verticalListSortingStrategy} from '@dnd-kit/sortable';
 import SortableItem from 'components/Sortable/sortable';
 import {getAppIcon} from 'whitelabel/whiteLabelInfo';
 import {currencySymbol} from 'data/currency';
+import {toast} from 'react-toastify';
 
 function getStyle(style) {
   if (style.transform) {
@@ -96,6 +98,21 @@ const Wallets = () => {
   const {themeType} = useContext(ThemeContext);
   const [searchQuery, setSearchQuery] = useState('');
   const [matchedReveal, setMatchedReveal] = useState(null);
+
+  // Opens a hidden wallet's sealed keys with the code that listed it.
+  const revealWithCode = useCallback(
+    async clientId => {
+      const code = matchedReveal?.code;
+      try {
+        await dispatch(revealHiddenWallet({clientId, code})).unwrap();
+        return true;
+      } catch (e) {
+        toast.error('This wallet could not be opened. Check the code.');
+        return false;
+      }
+    },
+    [dispatch, matchedReveal],
+  );
   const PngIcons = getPngIcons(themeType);
   const [sortMenuVisible, setSortMenuVisible] = useState(false);
   const filterButtonRef = useRef(null);
@@ -118,26 +135,12 @@ const Wallets = () => {
   // Name matches from the visible set, plus a hidden wallet appended when the
   // search text is its exact (revealed) secret code.
   const displayedWallets = useMemo(() => {
-    const nameMatches = visibleWallets;
-    if (!searchQuery) {
-      return nameMatches;
-    }
-    const query = searchQuery.toLowerCase();
-    const normalizedQuery = normalizeSecretCode(searchQuery);
-    const filteredNameMatches = nameMatches.filter(item =>
-      item?.walletName?.toLowerCase()?.includes(query),
-    );
-    if (matchedReveal && normalizedQuery === matchedReveal.code) {
-      const matchedWallet = allWallets.find(
-        item => item.walletName === matchedReveal.walletName,
-      );
-      // Once revealed (tapped), the wallet may already be in the name
-      // matches - appending it again would duplicate the row (and its key).
-      if (matchedWallet && !filteredNameMatches.includes(matchedWallet)) {
-        return [...filteredNameMatches, matchedWallet];
-      }
-    }
-    return filteredNameMatches;
+    return listWalletsForSearch({
+      visibleWallets,
+      allWallets,
+      searchQuery,
+      matchedReveal,
+    });
   }, [searchQuery, visibleWallets, allWallets, matchedReveal]);
 
   const attemptRevealByCode = useMemo(
@@ -146,7 +149,7 @@ const Wallets = () => {
         const result = await findHiddenWalletByCode(store.getState(), code);
         setMatchedReveal(
           result?.matched
-            ? {code: normalizeSecretCode(code), walletName: result.walletName}
+            ? {code: normalizeSecretCode(code), clientId: result.clientId}
             : null,
         );
       }, 400),
@@ -338,17 +341,17 @@ const Wallets = () => {
                           <div className={s.cardHeader}>
                             <button
                               className={s.leftHeader}
-                              onClick={() => {
+                              onClick={async () => {
+                                // Its keys are sealed with its code: opened
+                                // here first.
+                                if (
+                                  isWalletHiddenAndLocked(item) &&
+                                  !(await revealWithCode(item?.clientId))
+                                ) {
+                                  return;
+                                }
                                 dispatch(refreshCoins());
                                 dispatch(resetPaymentUrl());
-                                if (isWalletHiddenAndLocked(item)) {
-                                  dispatch(
-                                    setWalletRevealed({
-                                      clientId: item?.clientId,
-                                      isHidden: false,
-                                    }),
-                                  );
-                                }
                                 dispatch(
                                   setCurrentWalletClientId(item?.clientId),
                                 );
@@ -440,18 +443,16 @@ const Wallets = () => {
                               {/* Menu Button */}
                               <button
                                 className={s.actionButton}
-                                onClick={e => {
+                                onClick={async e => {
                                   e.stopPropagation();
                                   // A hidden wallet listed by its secret code
                                   // is still locked: reveal it, as clicking
                                   // its row does, so Edit can open it.
-                                  if (isWalletHiddenAndLocked(item)) {
-                                    dispatch(
-                                      setWalletRevealed({
-                                        clientId: item?.clientId,
-                                        isHidden: false,
-                                      }),
-                                    );
+                                  if (
+                                    isWalletHiddenAndLocked(item) &&
+                                    !(await revealWithCode(item?.clientId))
+                                  ) {
+                                    return;
                                   }
                                   const walletName = item?.walletName;
                                   router.push(

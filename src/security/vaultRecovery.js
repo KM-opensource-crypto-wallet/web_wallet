@@ -27,6 +27,7 @@ import {
   reassignCurrentWalletIfHidden,
   resetCoinsToDefaultAddressForPrivacyMode,
   resetWallet,
+  addHiddenWalletPlaceholders,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
   logInSuccess,
@@ -52,6 +53,7 @@ import {
   markSealedSlicesLoaded,
 } from './unlockFlow';
 import {setRestoringFromVault} from './restoreState';
+import {loadSealedWallets} from 'dok-wallet-blockchain-networks/security/hiddenWalletVault';
 
 // The plain slices a restore may find blocked (see store.js guardFailedRehydrate).
 const RESTORED_PERSIST_KEYS = ['persist:auth', 'persist:settings'];
@@ -172,7 +174,12 @@ const chainOfPrivateKey = entry => {
 export const buildRestorePlan = payload => {
   const plan = [];
   let skipped = 0;
-  for (const entry of Object.values(payload?.wallets || {})) {
+  for (const [clientId, entry] of Object.entries(payload?.wallets || {})) {
+    // A hidden wallet sealed with its code comes back hidden, never from a
+    // plain copy (one written while it was revealed): only its code opens it.
+    if (payload?.sealed?.[clientId]) {
+      continue;
+    }
     if (entry?.phrase) {
       plan.push({phrase: entry.phrase});
       continue;
@@ -280,7 +287,24 @@ const restoreByRebuild = async (dispatch, getState, password, payload) => {
         createWallet({walletName: `Restored wallet ${index + 1}`, ...item}),
       ).unwrap();
     }
+    // Hidden wallets whose keys are sealed with their code cannot be
+    // rebuilt without it: they come back hidden, with their code's check
+    // values, and their sealed keys are kept. Their code reveals them.
+    const sealedIds = Object.keys(payload?.sealed || {});
+    if (sealedIds.length) {
+      dispatch(
+        addHiddenWalletPlaceholders({
+          wallets: sealedIds.map(clientId => ({
+            clientId,
+            hideSettings: payload.wallets?.[clientId]?.hideSettings,
+          })),
+        }),
+      );
+    }
     const rebuilt = extractVaultPayload(getState().wallets?.allWallets);
+    if (sealedIds.length) {
+      rebuilt.sealed = {...payload.sealed};
+    }
     if (findMissingAfterRestore(plan, rebuilt)) {
       throw new Error('A restored wallet is missing its key');
     }
@@ -290,6 +314,7 @@ const restoreByRebuild = async (dispatch, getState, password, payload) => {
     await vault.unlockWithPassword(password);
     saving = true;
     await vault.saveSecrets(rebuilt);
+    loadSealedWallets(rebuilt);
     vaultSync.markSynced(rebuilt);
   } catch (error) {
     if (saving && vault.isUnlocked()) {

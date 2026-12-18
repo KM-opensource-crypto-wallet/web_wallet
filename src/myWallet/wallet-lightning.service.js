@@ -4,6 +4,7 @@ import {
   convertToSmallAmount,
   parseBalance,
 } from 'dok-wallet-blockchain-networks/helper';
+import {createPreparedPayments} from 'dok-wallet-blockchain-networks/helper/preparedPayments';
 import {sha256, toUtf8Bytes} from 'ethers';
 
 // Map keys must not be the mnemonic itself: a Map key is a live string that
@@ -11,7 +12,8 @@ import {sha256, toUtf8Bytes} from 'ethers';
 // it is enough to tell wallets apart (W5 in the secure-storage plan).
 const sdkKeyOf = mnemonic => sha256(toUtf8Bytes(String(mnemonic ?? '')));
 
-let prepareSendResponse;
+// Prepared (priced) payments, per wallet connection, recipient and amount.
+const preparedPayments = createPreparedPayments();
 // Connected instances, keyed by sdkKeyOf(mnemonic). This is the single source of truth:
 // never gate a lookup on a mutable "current instance" global, or a failed
 // connect for one wallet makes the next call re-connect an already-live one.
@@ -108,7 +110,7 @@ async function prepareAndSendPayment(phrase, paymentRequest, amount) {
       paymentRequest: {type: 'input', input: paymentRequest},
       amount: BigInt(convertToSmallAmount(amount, 8)),
     });
-    prepareSendResponse = prepareResponse;
+    preparedPayments.remember(sdk, paymentRequest, amount, prepareResponse);
     if (prepareResponse.paymentMethod?.type === 'bitcoinAddress') {
       const lightningFee =
         prepareResponse.paymentMethod.feeQuote.speedFast.userFeeSat;
@@ -256,21 +258,42 @@ export const prepareLightning = async (phrase, toAddress, amount) => {
   }
 };
 
-export const sendLightning = async phrase => {
+// Sends the payment prepared for exactly this wallet, recipient and amount.
+// When the estimate on file is for something else (the fee is re-estimated on
+// a timer, and another wallet or amount may have been priced meanwhile) it is
+// prepared again for what the user confirmed.
+export const sendLightning = async (phrase, toAddress, amount) => {
   try {
     const sdk = await connectToSdk(phrase);
-    if (!sdk || !prepareSendResponse) {
+    if (!sdk || !toAddress) {
+      console.error('Error', 'SDK not connected or no payment request');
+      return;
+    }
+    let prepared = preparedPayments.find(sdk, toAddress, amount);
+    if (!prepared) {
+      await prepareAndSendPayment(phrase, toAddress, amount);
+      prepared = preparedPayments.find(sdk, toAddress, amount);
+    }
+    if (!prepared) {
       console.error('Error', 'SDK not connected or no payment request');
       return;
     }
 
-    // Send the token payment
+    // Send the token payment. The key is the same for every attempt at this
+    // payment, so a repeat after an attempt that got no answer is the same
+    // payment to the SDK, not a second one.
     const sendResponse = await sdk.sendPayment({
-      prepareResponse: prepareSendResponse,
+      prepareResponse: prepared.response,
       options: undefined,
-      idempotencyKey: undefined,
+      idempotencyKey: prepared.idempotencyKey,
     });
+    preparedPayments.forget(sdk, toAddress, amount);
     const payment = sendResponse.payment;
+    // An answer, not a lost one: the SDK says this payment failed. Reported
+    // now rather than as sent; a retry is a new payment (new key).
+    if (payment?.status === 'failed') {
+      throw new Error('The Lightning payment failed. Please try again.');
+    }
     return payment.id;
   } catch (error) {
     console.error('Error in bitcoin gas fee', error);

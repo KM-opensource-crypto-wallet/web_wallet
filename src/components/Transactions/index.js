@@ -107,6 +107,8 @@ const Transactions = ({renderList, currentCoin, localCurrency}) => {
   const [showCancelModal, setShowCancelModal] = useState(false);
   // Rendered (passed to the modal), so it is state rather than a ref.
   const [isCancelTransaction, setIsCancelTransaction] = useState(null);
+  // The transaction the dialog is about (rendered there, so it is state).
+  const [selectedTransaction, setSelectedTransaction] = useState(null);
 
   const isTransactionNotSupported = useMemo(
     () =>
@@ -128,6 +130,7 @@ const Transactions = ({renderList, currentCoin, localCurrency}) => {
         }),
       );
       selectedTransactionRef.current = tx;
+      setSelectedTransaction(tx);
     },
     [dispatch],
   );
@@ -262,6 +265,7 @@ const Transactions = ({renderList, currentCoin, localCurrency}) => {
         currentCoin={currentCoin}
         localCurrency={localCurrency}
         isCancelTransaction={isCancelTransaction}
+        transaction={selectedTransaction}
       />
     </>
   );
