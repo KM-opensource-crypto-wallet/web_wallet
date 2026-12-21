@@ -34,8 +34,10 @@ import {
   isBitcoinChain,
   isEip7702SupportedChain,
   isBatchSupportedChain,
+  truncateToCoinDecimals,
 } from 'dok-wallet-blockchain-networks/helper';
 import PageTitle from 'components/PageTitle';
+import InscriptionsNotice from 'components/InscriptionsNotice';
 import s from './SendFunds.module.css';
 import {showToast} from 'src/utils/toast';
 import {setExchangeSuccess} from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
@@ -51,6 +53,7 @@ import {getBolt11InvoiceAmount} from 'dok-wallet-blockchain-networks/helper/bolt
 import ModalAddressPoisoningWarning from 'components/ModalAddressPoisoningWarning';
 import useAddressPoisoningCheck from 'src/hooks/useAddressPoisoningCheck';
 import {useHederaRecipientLookup} from 'src/hooks/useHederaAccount';
+import {getSendLinkPrefill} from './linkPrefill';
 
 const HEDERA_LOOKUP_DEBOUNCE_MS = 400;
 
@@ -90,6 +93,7 @@ const SendFunds = () => {
   const searchParams = useSearchParams();
   const qrAddress = searchParams.get('address');
   const qrAmount = searchParams.get('amount');
+  const linkMemo = searchParams.get('memo');
   const localCurrency = useSelector(getLocalCurrency);
   const transferData = useSelector(getTransferData);
   const isBitcoin = isBitcoinChain(currentCoin?.chain_name);
@@ -131,6 +135,20 @@ const SendFunds = () => {
   const linkInvoiceAmount = useMemo(() => {
     return isLightning ? getBolt11InvoiceAmount(qrAddress) : null;
   }, [isLightning, qrAddress]);
+  // The link's amount cut to the coin's decimals, and its memo or tag on
+  // chains that send one (an exchange deposit is not credited without it).
+  const linkPrefill = useMemo(
+    () =>
+      getSendLinkPrefill({
+        amount: qrAmount,
+        memo: linkMemo,
+        coin: {
+          decimal: currentCoin?.decimal,
+          chain_name: currentCoin?.chain_name,
+        },
+      }),
+    [qrAmount, linkMemo, currentCoin?.decimal, currentCoin?.chain_name],
+  );
   const [sendInput, setSendInput] = useState(qrAddress || '');
   const [isDelegationModalVisible, setIsDelegationModalVisible] =
     useState(false);
@@ -150,11 +168,17 @@ const SendFunds = () => {
 
     const minBalance = currentCoin?.minimumBalance || '0';
     // toFixed, never toString: a balance under 1e-7 would render as "1.3e-7".
-    return new BigNumber(amount).minus(new BigNumber(minBalance)).toFixed();
+    // Cut (never rounded up) to the coin's decimals, so Max fills in an
+    // amount the form accepts.
+    return truncateToCoinDecimals(
+      new BigNumber(amount).minus(new BigNumber(minBalance)).toFixed(),
+      currentCoin?.decimal,
+    );
   }, [
     isBitcoin,
     currentCoin?.minimumBalance,
     currentCoin?.totalAmount,
+    currentCoin?.decimal,
     transferData?.selectedUTXOsValue,
   ]);
 
@@ -379,13 +403,16 @@ const SendFunds = () => {
   return (
     <>
       <PageTitle title='Send Funds' />
+      <div style={{padding: '0 20px'}}>
+        <InscriptionsNotice chainName={currentCoin?.chain_name} />
+      </div>
       <div className={s.contentContainerStyle}>
         <Formik
           innerRef={formikRef}
           enableReinitialize={true}
           initialValues={{
             send: qrAddress || sendInput,
-            amount: linkInvoiceAmount || qrAmount || '',
+            amount: linkInvoiceAmount || linkPrefill.amount,
             currencyAmount: linkInvoiceAmount
               ? multiplyBNWithFixed(
                   linkInvoiceAmount,
@@ -393,11 +420,12 @@ const SendFunds = () => {
                   2,
                 )
               : '',
-            memo: '',
+            memo: linkPrefill.memo,
           }}
           validationSchema={validationSchemaSendFunds(
             availableAmount,
             availableAmountCurrency,
+            currentCoin?.decimal,
           )}
           onSubmit={handleSubmitForm}>
           {({

@@ -42,7 +42,10 @@ const PendingTransactionDialog = ({
   // anything that is not a plain transfer cannot be sped up.
   const check = getSpeedUpCheck(transaction, isCancelTransaction, currentCoin);
   const [checked, setChecked] = useState(false);
-  const isYesDisabled = !!check && (check.blocked || !checked);
+  // Yes waits for the quote: its gas limit and fee caps are what is signed.
+  const isQuoteReady = !isLoading && !!success && !!pendingTransferData?.quoted;
+  const isYesDisabled =
+    !isQuoteReady || (!!check && (check.blocked || !checked));
   return (
     <div className={styles.container}>
       <div className={styles.infoList}>
@@ -61,7 +64,7 @@ const PendingTransactionDialog = ({
             </div>
           ) : success ? (
             <div>
-              <div className={styles.feeTitle}>{'Estimate Fees:'}</div>
+              <div className={styles.feeTitle}>{'Max fee:'}</div>
               <div
                 className={
                   styles.feeDescription
