@@ -4,13 +4,17 @@
 //
 // Order: purge (stop the persistoid writing) → vault items → close connections
 // → delete both databases → legacy localStorage blob → WalletConnect cache and
-// database → error-report choice.
+// database → Lightning connections and databases → error-report choice.
 // Each step is independent; errors are collected and the first rethrown.
 import * as secureStore from 'security/secureStore';
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
 import {addBreadcrumb, captureError} from 'services/logger';
 import {clearErrorReportingChoice} from 'services/logger/errorReporting';
 import {clearWalletConnectStorageCache} from 'utils/localStorageData';
+import {
+  disconnectAllLightning,
+  removeLightningStorage,
+} from 'myWallet/lightningSessions';
 import {deleteDatabase} from './idb';
 import {resetBootstrap} from './bootstrap';
 import {sealStorage} from './sealedStorage';
@@ -61,6 +65,11 @@ export const wipeAllLocalData = async ({persistor} = {}) => {
   await attempt('walletconnectDb', () =>
     deleteDatabase(WALLET_CONNECT_DB_NAME),
   );
+  // The Lightning SDK keeps its own databases; it is closed first.
+  await attempt('lightning', async () => {
+    await disconnectAllLightning();
+    await removeLightningStorage();
+  });
   // The localStorage copy instrumentation-client.js reads to start Sentry.
   await attempt('errorReporting', clearErrorReportingChoice);
 

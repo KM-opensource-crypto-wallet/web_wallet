@@ -6,14 +6,29 @@ import {
 } from 'dok-wallet-blockchain-networks/helper';
 import {createPreparedPayments} from 'dok-wallet-blockchain-networks/helper/preparedPayments';
 import {sha256, toUtf8Bytes} from 'ethers';
+import {captureError} from 'services/logger';
+import {
+  LIGHTNING_STORAGE_DIR,
+  registerLightningSessions,
+} from 'myWallet/lightningSessions';
 
 // Map keys must not be the mnemonic itself: a Map key is a live string that
 // survives for the process lifetime and shows up in heap dumps. A SHA-256 of
 // it is enough to tell wallets apart (W5 in the secure-storage plan).
 const sdkKeyOf = mnemonic => sha256(toUtf8Bytes(String(mnemonic ?? '')));
 
+// Callers pass the wallet's phrase from the store, which is absent while the
+// session is locked or the wallet is hidden. Such a call is refused:
+// answering it with another wallet's connection would act on the wrong
+// wallet, or on a locked one.
+export const LIGHTNING_NO_PHRASE_MESSAGE =
+  'Lightning is not available: the recovery phrase of this wallet is not loaded.';
+const LIGHTNING_SESSION_ENDED_MESSAGE =
+  'Lightning connection closed: the session ended while it was opening.';
+
 // Prepared (priced) payments, per wallet connection, recipient and amount.
-const preparedPayments = createPreparedPayments();
+// Replaced (emptied) by disconnectAllLightning.
+let preparedPayments = createPreparedPayments();
 // Connected instances, keyed by sdkKeyOf(mnemonic). This is the single source of truth:
 // never gate a lookup on a mutable "current instance" global, or a failed
 // connect for one wallet makes the next call re-connect an already-live one.
@@ -21,16 +36,70 @@ const sdkMap = new Map();
 // In-flight connects, keyed by sdkKeyOf(mnemonic). Keying matters: a single shared
 // promise would hand wallet B the SDK of whichever wallet connected first.
 const connectingMap = new Map();
-// Only for callers that pass no phrase at all (getChain is called with
-// currentWallet?.phrase, which can be undefined).
-let lastConnectedSdk = null;
+// Every connect until it has finished, also after a disconnectAllLightning
+// cleared connectingMap: each later lock or sign-out waits for them too.
+const opening = new Set();
+// Counts disconnectAllLightning calls: a connect that started before one is
+// closed again when it finishes instead of being kept.
+let session = 0;
 
-const STORAGE_DIR = './.data';
+const STORAGE_DIR = LIGHTNING_STORAGE_DIR;
+
+// A connect still opening when the session ends closes itself when it
+// finishes. Lock, sign-out and "delete all data" wait for that (at most this
+// long, so a slow network cannot hold them), so nothing of it is left after
+// them.
+const OPENING_WAIT_MS = 10000;
+const settleOpening = async () => {
+  if (!opening.size) {
+    return;
+  }
+  let timer;
+  await Promise.race([
+    Promise.allSettled([...opening]),
+    new Promise(resolve => {
+      timer = setTimeout(resolve, OPENING_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+};
+
+const closeSdk = async sdk => {
+  try {
+    await sdk?.disconnect?.();
+  } catch (error) {
+    captureError(error, {
+      level: 'warning',
+      tags: {area: 'lightning', op: 'disconnect'},
+    });
+  }
+};
+
+/**
+ * Closes every Lightning connection and forgets what was prepared with them
+ * (lock, sign-out, hiding a wallet, delete all data). The next call with a
+ * phrase connects again.
+ */
+export const disconnectAllLightning = async () => {
+  session += 1;
+  const sdks = [...sdkMap.values()];
+  sdkMap.clear();
+  connectingMap.clear();
+  preparedPayments = createPreparedPayments();
+  await Promise.all([...sdks.map(closeSdk), settleOpening()]);
+};
+registerLightningSessions(disconnectAllLightning);
 
 const commonConnectSdk = async mnemonic => {
+  const startedIn = session;
+  let sdk;
   try {
     // Initialise the WebAssembly module
     await init();
+    // Nothing is stored or opened for a session that ended meanwhile.
+    if (startedIn !== session) {
+      throw new Error(LIGHTNING_SESSION_ENDED_MESSAGE);
+    }
     // "mainnet" | "regtest";
     const network = IS_SANDBOX ? 'regtest' : 'mainnet';
 
@@ -45,14 +114,18 @@ const commonConnectSdk = async mnemonic => {
     });
 
     sdkBuilder = await sdkBuilder.withDefaultStorage(STORAGE_DIR);
+    if (startedIn !== session) {
+      throw new Error(LIGHTNING_SESSION_ENDED_MESSAGE);
+    }
 
-    const sdk = await sdkBuilder.build();
+    sdk = await sdkBuilder.build();
 
     // await sdk.addEventListener(eventListener);
-    sdkMap.set(sdkKeyOf(mnemonic), sdk);
-    lastConnectedSdk = sdk;
-    return sdk;
   } catch (err) {
+    if (startedIn !== session) {
+      // Locked, signed out or a wallet hidden meanwhile: nothing to report.
+      throw err;
+    }
     // Breez errors carry their cause in .tag/.inner, which a bare
     // console.error drops -- leaving only "Error" with no message.
     console.error('❌ Connection error:', {
@@ -67,29 +140,43 @@ const commonConnectSdk = async mnemonic => {
     // not invalidate another wallet's working instance.
     throw err;
   }
+  if (startedIn !== session) {
+    // Locked, signed out or a wallet hidden while this was connecting.
+    await closeSdk(sdk);
+    throw new Error(LIGHTNING_SESSION_ENDED_MESSAGE);
+  }
+  sdkMap.set(sdkKeyOf(mnemonic), sdk);
+  return sdk;
 };
 
 async function connectToSdk(phrase) {
   const mnemonic = phrase;
   if (!mnemonic) {
-    return lastConnectedSdk;
+    throw new Error(LIGHTNING_NO_PHRASE_MESSAGE);
   }
-  const existing = sdkMap.get(sdkKeyOf(mnemonic));
+  const key = sdkKeyOf(mnemonic);
+  const existing = sdkMap.get(key);
   if (existing) {
     return existing;
   }
   // Per mnemonic, so a concurrent connect for a DIFFERENT wallet is never
   // handed this wallet's in-flight promise.
-  const inflight = connectingMap.get(sdkKeyOf(mnemonic));
+  const inflight = connectingMap.get(key);
   if (inflight) {
     return inflight;
   }
   const promise = commonConnectSdk(mnemonic);
-  connectingMap.set(sdkKeyOf(mnemonic), promise);
+  connectingMap.set(key, promise);
+  opening.add(promise);
   try {
     return await promise;
   } finally {
-    connectingMap.delete(sdkKeyOf(mnemonic));
+    opening.delete(promise);
+    // Only this connect's own entry: after a disconnectAllLightning a newer
+    // connect for the same wallet may be in the map.
+    if (connectingMap.get(key) === promise) {
+      connectingMap.delete(key);
+    }
   }
 }
 

@@ -4,10 +4,12 @@ import styles from './VerifyCreate.module.css';
 import {useParams, useRouter, useSearchParams} from 'next/navigation';
 import React from 'react';
 import GoBackButton from 'components/GoBackButton';
+import PhraseGate from 'components/PhraseGate';
+import {allowPhraseAccess} from 'security/phraseAccess';
 import {useSelector} from 'react-redux';
 import {selectAllWallets} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 
-const VerifyCreate = () => {
+const SeedPhrase = () => {
   const router = useRouter();
   // Wallet to back up - always the wallet named in the URL (may not be the
   // currently active wallet, e.g. backing up another wallet from its Edit screen)
@@ -50,6 +52,7 @@ const VerifyCreate = () => {
           <button
             className={styles.btn}
             onClick={() => {
+              allowPhraseAccess(clientId);
               router.push(walletRoutes.verifyScreen(clientId));
             }}>
             I`ve written it down
@@ -62,5 +65,11 @@ const VerifyCreate = () => {
     </div>
   );
 };
+
+const VerifyCreate = () => (
+  <PhraseGate>
+    <SeedPhrase />
+  </PhraseGate>
+);
 
 export default VerifyCreate;

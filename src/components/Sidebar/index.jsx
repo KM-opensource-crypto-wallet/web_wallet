@@ -3,7 +3,8 @@ import React, {useMemo, useState} from 'react';
 import s from './Sidebar.module.css';
 import sidebarList from 'data/sidebarList';
 import ActiveLink from 'components/ActiveLink';
-import {usePathname} from 'next/navigation';
+import {usePathname, useRouter} from 'next/navigation';
+import {logOutAllTabs} from 'security/logOut';
 import ModalReset from 'components/ModalReset';
 import WalletConnectRequestModal from '../WalletConnectRequestModal';
 import {
@@ -57,6 +58,14 @@ const Sidebar = () => {
 
   const [isOpenMenu, setIsOpenMenu] = useState(false);
   const dispatch = useDispatch();
+  const router = useRouter();
+
+  // Logout deletes nothing, so there is nothing to confirm: lock this tab and
+  // the others, then show the login page.
+  const handleLogout = async () => {
+    await dispatch(logOutAllTabs());
+    router.push('/auth/login');
+  };
 
   const filterSideBarList = useMemo(
     () =>
@@ -92,7 +101,11 @@ const Sidebar = () => {
           <ul>
             {filterSideBarList.map(({key, href, item}) => (
               <li key={key}>
-                <ActiveLink href={href} setModal={setModal} setPage={setPage}>
+                <ActiveLink
+                  href={href}
+                  setModal={setModal}
+                  setPage={setPage}
+                  onLogout={handleLogout}>
                   {item(t)}
                 </ActiveLink>
               </li>
@@ -117,7 +130,11 @@ const Sidebar = () => {
           <ul className={s.navList}>
             {filterSideBarList.map(({key, href, item}) => (
               <li key={key} onClick={handleCheckMenu}>
-                <ActiveLink href={href} setModal={setModal} setPage={setPage}>
+                <ActiveLink
+                  href={href}
+                  setModal={setModal}
+                  setPage={setPage}
+                  onLogout={handleLogout}>
                   {item(t)}
                 </ActiveLink>
               </li>

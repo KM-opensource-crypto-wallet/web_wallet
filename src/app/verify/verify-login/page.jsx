@@ -47,6 +47,7 @@ import {
   secretAccessWaitMessage,
   verifySecretAccessPassword,
 } from 'security/secretAccess';
+import {allowPhraseAccess} from 'security/phraseAccess';
 // import RNScreenshotPrevent from 'react-native-screenshot-prevent';
 
 const VerifyLoginScreen = () => {
@@ -137,6 +138,7 @@ const VerifyLoginScreen = () => {
         !ok && waitSeconds > 0 ? secretAccessWaitMessage(waitSeconds) : null,
       );
       if (ok) {
+        allowPhraseAccess(currentWalletClientId);
         router.push(
           `${walletRoutes.verifyCreate(currentWalletClientId)}?showSeedPhrase=true`,
         );

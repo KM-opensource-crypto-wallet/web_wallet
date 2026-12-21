@@ -19,7 +19,10 @@ import {
   getIsVaultUnlocked,
 } from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import {persistor, vaultSync} from 'redux/store';
-import {lockSession} from 'security/unlockFlow';
+import {lockSession, lockWithOtherTab, stopForWipe} from 'security/unlockFlow';
+import {TAB_MESSAGES, listenToOtherTabs} from 'security/tabSync';
+import {createResetFollower} from 'security/resetWallet';
+import {areDatabasesStopped} from 'redux/storage/idb';
 import {useRouter} from 'next/navigation';
 import {
   checkNewsAvailable,
@@ -234,11 +237,7 @@ function AppRouting({children, wlData}) {
     // Zeroise before showing the lock screen: keys leave memory, sealed
     // persistence pauses, and only re-login brings them back.
     dispatch(lockSession());
-    const currentSearchString = searchParams?.toString();
-    const searchString = currentSearchString
-      ? `${currentSearchString}&redirectRoute=${encodeURIComponent(pathname)}`
-      : `redirectRoute=${encodeURIComponent(pathname)}`;
-    routing.replace(`/auth/login?${searchString}`);
+    routing.replace(loginPathFor(pathname, searchParams));
   }, [dispatch, pathname, searchParams, routing]);
 
   useEffect(() => {
@@ -262,6 +261,46 @@ function AppRouting({children, wlData}) {
     return () => clearInterval(intervalId);
   }, [hasAccount, lockTime, pathname, redirectToLoginOnTimeout]);
 
+  // Logged out, all data deleted, or the wallets reset in another tab
+  // (security/tabSync). The effect below then sends a wallet page to the
+  // login page.
+  useEffect(() => {
+    let timer;
+    const startOver = () => window.location.replace('/auth/registration');
+    // The wallets in this tab's memory are being removed elsewhere: nothing of
+    // them may be written back, and the login reads the list once it is saved.
+    const reset = createResetFollower({
+      stop: () =>
+        dispatch(stopForWipe()).catch(e =>
+          captureError(e, {tags: {area: 'storage', op: 'stop_for_reset'}}),
+        ),
+      goToLogin: () => window.location.replace('/auth/login'),
+    });
+    const unsubscribe = listenToOtherTabs(type => {
+      if (type === TAB_MESSAGES.LOCKED) {
+        dispatch(lockWithOtherTab());
+      } else if (type === TAB_MESSAGES.WIPING) {
+        dispatch(stopForWipe()).catch(e =>
+          captureError(e, {tags: {area: 'storage', op: 'stop_for_wipe'}}),
+        );
+        // In case that tab is closed before it can say it is done.
+        clearTimeout(timer);
+        timer = setTimeout(startOver, 20 * 1000);
+      } else if (type === TAB_MESSAGES.WIPED) {
+        startOver();
+      } else if (type === TAB_MESSAGES.RESET) {
+        reset.onReset();
+      } else if (type === TAB_MESSAGES.RESET_DONE) {
+        reset.onResetDone();
+      }
+    });
+    return () => {
+      clearTimeout(timer);
+      reset.dispose();
+      unsubscribe();
+    };
+  }, [dispatch]);
+
   // A wallet page reached while the vault is locked (the Back button after
   // the idle lock or a log out, a link, a typed address) goes to the login
   // page instead of showing what is still in memory. The first load is
@@ -277,9 +316,9 @@ function AppRouting({children, wlData}) {
     }
     loadPathRef.current = null;
     if (isLockedPage) {
-      routing.replace(loginPathFor(pathname));
+      routing.replace(loginPathFor(pathname, searchParams));
     }
-  }, [isLockedPage, pathname, routing]);
+  }, [isLockedPage, pathname, searchParams, routing]);
 
   useEffect(() => {
     if (isReduxStoreLoad) {
@@ -400,6 +439,9 @@ function AppRouting({children, wlData}) {
       return;
     }
     const flush = () => {
+      if (areDatabasesStopped()) {
+        return;
+      }
       persistor.flush().catch(() => {});
       vaultSync.flush().catch(() => {});
     };

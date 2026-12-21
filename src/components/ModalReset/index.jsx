@@ -1,20 +1,12 @@
 import React, {useState, useEffect, useContext, useLayoutEffect} from 'react';
-import {logOutSuccess} from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
-import {lockSession} from 'security/unlockFlow';
-import {persistor} from 'redux/store';
-import {wipeAllLocalData} from 'redux/storage/wipe';
-import {captureError} from 'services/logger';
+import {deleteAllData} from 'security/deleteAllData';
+import {resetWalletAllTabs} from 'security/resetWallet';
 import {useDispatch} from 'react-redux';
-import {resetWallet} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {addBreadcrumb} from 'services/logger';
 import styles from './ModalReset.module.css';
 import Modal from '@mui/material/Modal';
 import Box from '@mui/material/Box';
 import {useRouter} from 'next/navigation';
-import {signOut} from 'next-auth/react';
-import {disconnectAllWalletConnectSessions} from 'dok-wallet-blockchain-networks/service/walletconnect';
-import {resetCurrentTransferData} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
-import {resetBatchTransactions} from 'dok-wallet-blockchain-networks/redux/batchTransaction/batchTransactionSlice';
 
 const style = {
   position: 'absolute',
@@ -32,15 +24,6 @@ const style = {
     width: '40%',
   },
 };
-
-// The Google session is ended as far as possible: without an answer the wipe
-// goes on.
-const GOOGLE_SIGN_OUT_TIMEOUT_MS = 5000;
-const signOutOfGoogle = () =>
-  Promise.race([
-    signOut({redirect: false}),
-    new Promise(resolve => setTimeout(resolve, GOOGLE_SIGN_OUT_TIMEOUT_MS)),
-  ]);
 
 const ModalReset = ({visible, hideModal, page, link}) => {
   //   const {theme} = useContext(ThemeContext);
@@ -72,46 +55,11 @@ const ModalReset = ({visible, hideModal, page, link}) => {
     // ends here (AppRouting clears it when the selector goes empty).
     addBreadcrumb('wallet', 'reset', {reason: list});
     if (list === 'Reset Wallet') {
-      dispatch(resetWallet());
+      await dispatch(resetWalletAllTabs());
       hideModal(false);
       router.push('/auth/reset-wallet');
     } else if (list === 'Forgot') {
-      // Forgot password provably means the vault is unrecoverable: the account,
-      // its wallets, the vault and every local trace go (seed phrase or nothing).
-      // Pause redux-persist first so the reset dispatches below cannot stage
-      // writes that would re-open the databases while the wipe deletes them.
-      // Connected sites are told the wallet is gone, and the Google session
-      // used for Drive backups ends with the account. Both best effort.
-      await disconnectAllWalletConnectSessions({timeoutMs: 3000}).catch(
-        () => {},
-      );
-      await signOutOfGoogle().catch(error =>
-        captureError(error, {
-          level: 'warning',
-          tags: {area: 'backup', op: 'google_sign_out', from: 'wipe'},
-        }),
-      );
-      persistor.pause();
-      dispatch(logOutSuccess());
-      dispatch(resetWallet());
-      dispatch(resetCurrentTransferData());
-      dispatch(resetBatchTransactions());
-      try {
-        await wipeAllLocalData({persistor});
-      } catch (e) {
-        captureError(e, {tags: {area: 'storage', op: 'wipe'}});
-      }
-      // Full page load, not a client-side push: it drops every IndexedDB
-      // connection (a delete blocked by one only completes then) and boots
-      // the empty profile from scratch instead of the reset in-memory store.
-      window.location.replace('/auth/registration');
-    } else {
-      // Log out (W2): zeroise keys in memory and pause sealed persistence
-      // until the next login. Awaited: the keys must be gone before the
-      // login page renders.
-      await dispatch(lockSession());
-      hideModal(false);
-      router.push('/auth/login');
+      await dispatch(deleteAllData());
     }
   };
 

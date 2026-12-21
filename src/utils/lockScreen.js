@@ -47,6 +47,16 @@ export const isProtectedPath = pathname =>
   !publicRoutes.includes(pathname) &&
   !allPublicRoutes.includes(pathname);
 
-/** Where a locked page goes: the login page, returning here afterwards. */
-export const loginPathFor = pathname =>
-  `/auth/login?redirectRoute=${encodeURIComponent(pathname)}`;
+/**
+ * Where a locked page goes: the login page, which returns to it afterwards with
+ * the same query (resolvePostUnlockRoute).
+ */
+export const loginPathFor = (pathname, searchParams) => {
+  // The page's own redirectRoute would be read first after login.
+  const query = new URLSearchParams(searchParams ?? undefined);
+  query.delete('redirectRoute');
+  const search = query.toString();
+  return `/auth/login?${search ? `${search}&` : ''}redirectRoute=${encodeURIComponent(
+    pathname,
+  )}`;
+};

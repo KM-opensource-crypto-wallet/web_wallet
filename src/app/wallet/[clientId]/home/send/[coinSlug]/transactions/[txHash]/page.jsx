@@ -13,7 +13,6 @@ import {getRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/
 import {setRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {currencySymbol} from 'data/currency';
 import dayjs from 'dayjs';
-import Image from 'next/image';
 import PageTitle from 'components/PageTitle';
 import {showToast} from 'utils/toast';
 import s from './TransactionDetails.module.css';
@@ -95,7 +94,6 @@ const TransactionDetails = () => {
   );
 
   const [refreshing, setRefreshing] = useState(false);
-  const [nftImageError, setNftImageError] = useState(false);
   // What this page's own fetch returned; used only when the store has no
   // copy on the selected coin, so the status still updates from the fetch.
   const [fetchedTx, setFetchedTx] = useState(null);
@@ -204,9 +202,9 @@ const TransactionDetails = () => {
 
   // ── Transaction type detection ──────────────────────────────────────────────
 
-  const isNFT = !!transaction?.isNFT;
-  const isNFTHistorical =
-    !isNFT && transaction?.transactionType === 'nftTransfer';
+  // `isNFT`: saved by older versions, which could send NFTs themselves.
+  const isNFTTransfer =
+    !!transaction?.isNFT || transaction?.transactionType === 'nftTransfer';
   const isBatchTx = !!(
     transaction?.isBatchTransaction || transaction?.transactionType === 'batch'
   );
@@ -223,8 +221,7 @@ const TransactionDetails = () => {
   const isSmartContractTx = transaction?.transactionType === 'smartContract';
   const isDelegationTx = transaction?.transactionType === 'delegationChange';
   const isRegularTx =
-    !isNFT &&
-    !isNFTHistorical &&
+    !isNFTTransfer &&
     !isBatchTx &&
     !isStakingTx &&
     !isVoteTx &&
@@ -255,9 +252,7 @@ const TransactionDetails = () => {
   };
   const badgeBgColor = statusConfig.color + '22';
 
-  const pageTitle = isNFT
-    ? 'NFT Transfer'
-    : `${currentCoin?.name || ''} Transaction`;
+  const pageTitle = `${currentCoin?.name || ''} Transaction`;
 
   const onViewExplorer = () => {
     if (transaction?.url) {
@@ -310,90 +305,9 @@ const TransactionDetails = () => {
     </>
   );
 
-  // ── NFT ─────────────────────────────────────────────────────────────────────
+  // ── NFT Transfer ────────────────────────────────────────────────────────────
 
-  if (isNFT) {
-    const nftLabel = transaction.nftTokenId
-      ? `${transaction.nftName || '—'} (#${transaction.nftTokenId})`
-      : transaction.nftName || '—';
-
-    return (
-      <>
-        <PageTitle title={pageTitle} />
-        {refreshing && <div className={s.refreshingBar} />}
-        <div className={s.container}>
-          <div className={s.hero}>
-            {transaction.nftImage && !nftImageError ? (
-              <div className={s.nftHeroImage}>
-                <Image
-                  src={transaction.nftImage}
-                  alt='NFT'
-                  fill
-                  style={{objectFit: 'cover', borderRadius: 12}}
-                  onError={() => setNftImageError(true)}
-                />
-              </div>
-            ) : (
-              <div className={s.nftHeroImage}>
-                <div className={s.nftPlaceholder}>
-                  <span className={s.nftPlaceholderText}>NFT</span>
-                </div>
-              </div>
-            )}
-            <span className={s.txType}>NFT Transfer</span>
-            <span className={s.amount}>{nftLabel}</span>
-            <StatusBadge
-              statusConfig={statusConfig}
-              badgeBgColor={badgeBgColor}
-            />
-          </div>
-
-          <div className={s.card}>
-            <p className={s.cardTitle}>Transaction Details</p>
-            {!!currentCoin?.chain_display_name && (
-              <>
-                <div className={s.divider} />
-                <div className={s.row}>
-                  <span className={s.rowLabel}>Chain</span>
-                  <span className={s.rowValue}>
-                    {currentCoin.chain_display_name}
-                  </span>
-                </div>
-              </>
-            )}
-            {!!transaction.from && (
-              <>
-                <div className={s.divider} />
-                <div className={s.row}>
-                  <span className={s.rowLabel}>From</span>
-                  <CopyRow value={transaction.from} />
-                </div>
-              </>
-            )}
-            {!!transaction.to && (
-              <>
-                <div className={s.divider} />
-                <div className={s.row}>
-                  <span className={s.rowLabel}>To</span>
-                  <CopyRow value={transaction.to} />
-                </div>
-              </>
-            )}
-            {renderCommonRows()}
-          </div>
-
-          <ExplorerButton
-            url={transaction.url}
-            onViewExplorer={onViewExplorer}
-          />
-        </div>
-      </>
-    );
-  }
-
-  // ── NFT Historical (no metadata) ─────────────────────────────────────────────
-
-  if (isNFTHistorical) {
+  if (isNFTTransfer) {
     return (
       <>
         <PageTitle title={pageTitle} />
