@@ -1,3 +1,5 @@
+import {allPublicRoutes, publicRoutes} from 'utils/common';
+
 // One-shot "don't replay the redirectRoute on the next full page load".
 //
 // Every full load locks (the vault key lives only in memory), so AppRouting
@@ -30,4 +32,31 @@ export const clearSkipLockScreen = () => {
   if (hasSession()) {
     sessionStorage.removeItem(SKIP_LOCK_SCREEN_KEY);
   }
+};
+
+/**
+ * A page that shows wallet data: anything but the start page, the sign-in
+ * pages (/auth/...) and the public pages. Such a page is shown only while the
+ * vault is unlocked.
+ */
+export const isProtectedPath = pathname =>
+  typeof pathname === 'string' &&
+  pathname !== '/' &&
+  pathname !== '/auth' &&
+  !pathname.startsWith('/auth/') &&
+  !publicRoutes.includes(pathname) &&
+  !allPublicRoutes.includes(pathname);
+
+/**
+ * Where a locked page goes: the login page, which returns to it afterwards with
+ * the same query (resolvePostUnlockRoute).
+ */
+export const loginPathFor = (pathname, searchParams) => {
+  // The page's own redirectRoute would be read first after login.
+  const query = new URLSearchParams(searchParams ?? undefined);
+  query.delete('redirectRoute');
+  const search = query.toString();
+  return `/auth/login?${search ? `${search}&` : ''}redirectRoute=${encodeURIComponent(
+    pathname,
+  )}`;
 };

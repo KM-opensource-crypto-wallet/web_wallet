@@ -58,4 +58,20 @@ const config = {
   },
 };
 
-module.exports = createJestConfig(config);
+// next/jest leaves node_modules untransformed, except a short list of its
+// own packages. xrpl's @xrplf/isomorphic ships its own copy of @noble/hashes
+// as ES modules, which jest cannot load as they are, so @noble is added to
+// that list. A path is skipped when ANY "node_modules/<name>/" in it is not
+// on the list, so both the outer package and the nested one are named.
+const ESM_PACKAGES = ['@xrplf', '@noble', 'xrpl-secret-numbers', '@scure'];
+
+module.exports = async () => {
+  const resolved = await createJestConfig(config)();
+  return {
+    ...resolved,
+    transformIgnorePatterns: (resolved.transformIgnorePatterns || []).map(
+      pattern =>
+        pattern.replace('(geist|', `(geist|${ESM_PACKAGES.join('|')}|`),
+    ),
+  };
+};

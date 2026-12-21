@@ -3,7 +3,10 @@ import React, {useCallback, useMemo, useState} from 'react';
 import Image from 'next/image';
 import {getWalletConnect} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import {getSdkError} from '@walletconnect/utils';
-import {resetWalletConnect} from 'dok-wallet-blockchain-networks/redux/walletConnect/walletConnectSlice';
+import {
+  closeWalletConnectRequestForTopic,
+  setWalletConnectConnection,
+} from 'dok-wallet-blockchain-networks/redux/walletConnect/walletConnectSlice';
 import {
   removeAllWalletConnectSession,
   removeWalletConnectSession,
@@ -48,9 +51,12 @@ const WalletConnectItem = ({onClose}) => {
           reason: getSdkError('USER_DISCONNECTED'),
         });
 
+        // Only this session's own request is closed; prompts and requests
+        // of other dApps, and the app-wide flags, are left as they are.
+        dispatch(closeWalletConnectRequestForTopic(topic));
         if (allSessions.length === 1) {
           onClose && onClose();
-          dispatch(resetWalletConnect());
+          dispatch(setWalletConnectConnection(false));
           sessionId && dispatch(removeAllWalletConnectSession());
           clearWalletConnectStorageCache().then();
         } else {
@@ -61,8 +67,10 @@ const WalletConnectItem = ({onClose}) => {
         );
         // }
       } catch (e) {
-        dispatch(resetWalletConnect());
-        dispatch(removeAllWalletConnectSession());
+        // The dApp could not be told (offline, or the session is already
+        // gone): forget this session here, and leave the others connected.
+        dispatch(closeWalletConnectRequestForTopic(topic));
+        sessionId && dispatch(removeWalletConnectSession(sessionId));
         setDeletingSession(prevState =>
           prevState.filter(item => item !== sessionId),
         );
@@ -74,7 +82,7 @@ const WalletConnectItem = ({onClose}) => {
 
   return allSessions.map((item, index) => {
     const metadata = item?.peer?.metadata;
-    const icon = metadata?.icons[0] || '';
+    const icon = metadata?.icons?.[0] || '';
     const chainData = Array.isArray(item?.chainData) ? item?.chainData : [];
     const isDeleting = deletingSession.includes(item.pairingTopic);
     return (

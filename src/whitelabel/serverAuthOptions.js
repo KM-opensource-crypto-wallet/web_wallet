@@ -5,8 +5,13 @@ import {getBrandFromHost, getGoogleCredentials} from 'whitelabel/serverBrand';
  * Builds NextAuth options for the brand serving the given request host, so
  * each whitelabel domain signs in with its own Google OAuth client. Pass the
  * host from `x-forwarded-host` ?? `host` (same precedence as layout.js).
+ *
+ * `exposeAccessToken`: put the Google access token on the session. Only the
+ * server's own Drive routes (getServerSession) get it; the NextAuth route
+ * that answers the browser (/api/auth/session) passes false, so no script in
+ * the page can read the token.
  */
-export function buildAuthOptions(host) {
+export function buildAuthOptions(host, {exposeAccessToken = true} = {}) {
   const brand = getBrandFromHost(host);
   const {clientId, clientSecret} = getGoogleCredentials(brand);
 
@@ -82,8 +87,9 @@ export function buildAuthOptions(host) {
         return token;
       },
       async session({session, token}) {
-        // Send properties to the client, like an access_token and user id from a provider.
-        session.accessToken = token.accessToken;
+        if (exposeAccessToken) {
+          session.accessToken = token.accessToken;
+        }
         session.error = token.error;
 
         // Ensure user image is set from token if available

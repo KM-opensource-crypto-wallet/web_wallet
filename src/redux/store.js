@@ -10,6 +10,7 @@ import {
   createListenerMiddleware,
 } from '@reduxjs/toolkit';
 import {authSlice} from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
+import {createCloseLightningOnHide} from 'myWallet/lightningSessions';
 import {
   RELOCK_OPTIONS,
   walletsSlice,
@@ -98,6 +99,13 @@ const makePersistConfig = (slice, storage, {blacklist, transforms} = {}) => ({
   version: PERSIST_VERSION,
   migrate: createMigrate({}, {debug: false}),
   timeout: 0,
+  // redux-persist drops a failed write silently; report it. A wallet list
+  // that failed to save is recovered from the vault at the next sign-in
+  // (security/vaultOnlyWallets).
+  writeFailHandler: error =>
+    captureError(error, {
+      tags: {area: 'storage', op: 'persist_write_failed', slice: slice.name},
+    }),
   ...(blacklist ? {blacklist} : {}),
   ...(transforms ? {transforms} : {}),
   // Dev only: per-slice serialize timing (R9a evidence); read with
@@ -191,6 +199,9 @@ const guardFailedRehydrate = () => next => action => {
 // While vaultRecovery rebuilds wallets with the vault locked on purpose, the
 // expected `write_while_locked` reports are dropped; everything else is kept.
 export const vaultSync = createVaultSync({
+  // Several tabs can be open against one vault: a write never drops the
+  // keys of a wallet another tab added.
+  keepUnknownWallets: true,
   onError: (error, context) => {
     if (isRestoringFromVault() && context?.tags?.op === 'write_while_locked') {
       return;
@@ -213,6 +224,11 @@ persistFlush.startListening({
   },
 });
 
+// A hidden wallet's keys left memory: its Lightning connection closes too.
+const closeLightningOnHide = createCloseLightningOnHide(
+  walletsSlice.actions.clearWalletKeys,
+);
+
 const store = configureStore({
   reducer: rootReducer,
   middleware: getDefaultMiddleware =>
@@ -224,6 +240,7 @@ const store = configureStore({
         guardFailedRehydrate,
         vaultSync.middleware,
         persistFlush.middleware,
+        closeLightningOnHide.middleware,
       )
       .concat(rejectedActionBreadcrumb),
   // The decrypted store (keys included) must not be inspectable in production.

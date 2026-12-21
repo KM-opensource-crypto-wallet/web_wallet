@@ -36,7 +36,6 @@ import {
   getBalanceForNativeCoin,
   getCurrentWalletPhrase,
   getFailedTransaction,
-  selectCurrentWallet,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {useRouter} from 'next/navigation';
 import {getRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/extraSelectors';
@@ -83,6 +82,7 @@ const FeeSummaryBox = ({
   maxTotalDisplay,
   isEip1559,
   estimatedFee,
+  maxNetworkFee,
   children,
 }) => {
   const formatFee = value =>
@@ -99,7 +99,14 @@ const FeeSummaryBox = ({
           <InfoRow label={'Max Fee'} value={formatFee(fee)} />
         </>
       ) : (
-        <InfoRow label={'Network Fee'} value={formatFee(fee)} />
+        <>
+          <InfoRow label={'Network Fee'} value={formatFee(fee)} />
+          {/* The most the network may charge, when the chain reports a cap
+              above the estimate (Tron token sends). */}
+          {maxNetworkFee != null && (
+            <InfoRow label={'Max Fee'} value={formatFee(maxNetworkFee)} />
+          )}
+        </>
       )}
       {maxTotalDisplay != null && (
         <InfoRow label={'Max Total'} value={maxTotalDisplay} />
@@ -143,7 +150,6 @@ const CommonTransfer = () => {
 
   const [estimateStatus, setEstimateStatus] = useState('pending'); // 'pending' | 'success' | 'failed'
   const dispatch = useDispatch();
-  const currentWallet = useSelector(selectCurrentWallet);
   const routeData = useSelector(getRouteStateData);
   const routeStateData = routeData?.transfer;
   const fromScreen = routeStateData?.fromScreen;
@@ -162,7 +168,6 @@ const CommonTransfer = () => {
   const isSendFundScreen = fromScreen === 'SendFunds';
   const isSellCryptoScreen = fromScreen === 'SellCrypto';
   const isBatchTransaction = fromScreen === 'BatchTransaction';
-  const isSendNFT = fromScreen === 'SendNFT';
   const isStakingScreen = fromScreen === 'Staking';
   const isVoteStakingScreen = fromScreen === 'VoteStaking';
   const isDeactivateStaking = routeStateData?.isDeactivateStaking;
@@ -182,7 +187,6 @@ const CommonTransfer = () => {
       selectedFromAsset,
       selectedFromWallet,
       amountFrom,
-      currentWallet,
     };
   });
 
@@ -270,21 +274,19 @@ const CommonTransfer = () => {
       ? 'Swap Confirm'
       : isSellCryptoScreen
         ? 'Sell Crypto Confirm'
-        : isSendNFT
-          ? 'Transfer NFT'
-          : isCreateVote
-            ? 'Confirm Validators'
-            : isCreateStaking
-              ? 'Confirm Staking'
-              : isWithdrawStaking
-                ? 'Confirm Withdraw Staking'
-                : isDeactivateStaking
-                  ? 'Confirm Deactivate Staking'
-                  : isStakingRewards
-                    ? 'Confirm Staking Rewards'
-                    : isBatchTransaction
-                      ? 'Confirm Batch Transactions'
-                      : '';
+        : isCreateVote
+          ? 'Confirm Validators'
+          : isCreateStaking
+            ? 'Confirm Staking'
+            : isWithdrawStaking
+              ? 'Confirm Withdraw Staking'
+              : isDeactivateStaking
+                ? 'Confirm Deactivate Staking'
+                : isStakingRewards
+                  ? 'Confirm Staking Rewards'
+                  : isBatchTransaction
+                    ? 'Confirm Batch Transactions'
+                    : '';
 
   // Latch the render/poll state machine on the first successful estimate.
   // The screen can mount while the first estimate is still in flight, so this
@@ -336,7 +338,6 @@ const CommonTransfer = () => {
             selectedFromAsset: freshFromAsset,
             selectedFromWallet: freshFromWallet,
             amountFrom: freshAmountFrom,
-            currentWallet: freshCurrentWallet,
           } = transferContextRef.current;
           dispatch(
             calculateEstimateFee({
@@ -350,7 +351,7 @@ const CommonTransfer = () => {
                   ? freshTransferData?.currentCoin?.address
                   : isExchangeScreen
                     ? freshFromAsset?.address
-                    : freshTransferData?.selectedNFT?.coin?.address,
+                    : undefined,
               toAddress: freshTransferData?.toAddress,
               memo: freshTransferData?.memo,
               amount:
@@ -359,33 +360,11 @@ const CommonTransfer = () => {
                   : isExchangeScreen
                     ? freshAmountFrom
                     : null,
-              contractAddress: isSendNFT
-                ? freshTransferData?.selectedNFT?.token_address ||
-                  freshTransferData?.selectedNFT?.associatedTokenAddress
-                : freshTransferData?.currentCoin?.contractAddress,
+              contractAddress: freshTransferData?.currentCoin?.contractAddress,
               balance: freshTransferData?.currentCoin?.totalAmount,
-              selectedWallet: isExchangeScreen
-                ? freshFromWallet
-                : isSendNFT
-                  ? freshCurrentWallet
-                  : null,
-              selectedCoin: isExchangeScreen
-                ? freshFromAsset
-                : isSendNFT
-                  ? freshTransferData?.currentCoin
-                  : null,
-              contract_type: isSendNFT
-                ? freshTransferData?.selectedNFT?.contract_type
-                : null,
-              isNFT: isSendNFT,
+              selectedWallet: isExchangeScreen ? freshFromWallet : null,
+              selectedCoin: isExchangeScreen ? freshFromAsset : null,
               isExchange: isExchangeScreen,
-              mint: isSendNFT ? freshTransferData?.selectedNFT?.mint : null,
-              tokenId: isSendNFT
-                ? freshTransferData?.selectedNFT?.token_id
-                : null,
-              tokenAmount: isSendNFT
-                ? freshTransferData?.selectedNFT?.amount || 1
-                : null,
               validatorPubKey: isStakingScreen
                 ? freshTransferData?.validatorPubKey
                 : null,
@@ -461,31 +440,16 @@ const CommonTransfer = () => {
               ? amountFrom
               : '0',
         currentCoin: transferData?.currentCoin,
-        currentWallet: isExchangeScreen
-          ? selectedFromWallet
-          : isSendNFT
-            ? currentWallet
-            : null,
+        currentWallet: isExchangeScreen ? selectedFromWallet : null,
         balance: transferData?.currentCoin?.totalAmount,
         isExchange: isExchangeScreen,
-        contract_type: isSendNFT
-          ? transferData?.selectedNFT?.contract_type
-          : null,
-        tokenId: isSendNFT ? transferData?.selectedNFT?.token_id : null,
-        tokenAmount: isSendNFT ? transferData?.selectedNFT?.amount : null,
-        contractAddress: isSendNFT
-          ? transferData?.selectedNFT?.token_address ||
-            transferData?.selectedNFT?.associatedTokenAddress
-          : null,
-        mint: isSendNFT ? transferData?.selectedNFT?.mint : null,
-        isNFT: isSendNFT,
         isBatchTransaction,
         calls: isBatchTransaction ? transferData?.calls : null,
         transactionsData: isBatchTransaction
           ? transferData?.transactionsData
           : null,
         from:
-          isStakingScreen || isSendNFT || isVoteStakingScreen
+          isStakingScreen || isVoteStakingScreen
             ? transferData?.currentCoin?.address
             : null,
         stakingBalance: isStakingScreen ? transferData?.stakingBalance : null,
@@ -516,12 +480,6 @@ const CommonTransfer = () => {
     transferData.memo,
     transferData?.amount,
     transferData?.currentCoin,
-    transferData?.selectedNFT?.contract_type,
-    transferData?.selectedNFT?.token_id,
-    transferData?.selectedNFT?.amount,
-    transferData?.selectedNFT?.token_address,
-    transferData?.selectedNFT?.associatedTokenAddress,
-    transferData?.selectedNFT?.mint,
     transferData?.calls,
     transferData?.transactionsData,
     transferData?.stakingBalance,
@@ -536,8 +494,6 @@ const CommonTransfer = () => {
     isExchangeScreen,
     amountFrom,
     selectedFromWallet,
-    isSendNFT,
-    currentWallet,
     isBatchTransaction,
     isVoteStakingScreen,
     isCreateVote,
@@ -564,7 +520,7 @@ const CommonTransfer = () => {
             ? transferData?.currentCoin?.address
             : isExchangeScreen
               ? selectedFromAsset?.address
-              : transferData?.selectedNFT?.coin?.address;
+              : undefined;
         const currentTo = transferData.toAddress;
         const currentAmount =
           isSendFundScreen || isStakingScreen || isSellCryptoScreen
@@ -572,10 +528,8 @@ const CommonTransfer = () => {
             : isExchangeScreen
               ? amountFrom
               : '0';
-        const currentContractAddress = isSendNFT
-          ? transferData?.selectedNFT?.token_address ||
-            transferData?.selectedNFT?.associatedTokenAddress
-          : transferData?.currentCoin?.contractAddress;
+        const currentContractAddress =
+          transferData?.currentCoin?.contractAddress;
 
         const currentChainName = transferData?.currentCoin?.chain_name;
         const currentSymbol = transferData?.currentCoin?.symbol;
@@ -650,6 +604,7 @@ const CommonTransfer = () => {
     feeSymbol: transferData?.currentCoin?.chain_symbol,
     isEip1559,
     estimatedFee: transferData?.estimatedFee,
+    maxNetworkFee: transferData?.maxNetworkFee,
   };
 
   const currencyRate =

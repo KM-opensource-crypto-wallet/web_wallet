@@ -21,8 +21,16 @@ const CustomRpc = () => {
   // [anchorEl, item] for the open menu
   const [menuState, setMenuState] = useState({anchor: null, item: null});
 
+  // Entries of hidden wallets are left out: the list must not show that a
+  // hidden wallet exists. (Their entries stay saved and keep working.)
+  const visibleIds = useMemo(
+    () => new Set((allWallets || []).map(wallet => wallet.clientId)),
+    [allWallets],
+  );
   const groupedList = useMemo(() => {
-    const items = Object.values(allCustomRpcList);
+    const items = Object.values(allCustomRpcList).filter(item =>
+      visibleIds.has(item?.walletClientId),
+    );
     const map = {};
     items.forEach(item => {
       const key = `${item.chain_name}__${item.customRpcUrl}`;
@@ -38,7 +46,7 @@ const CustomRpc = () => {
       map[key].walletClientIds.push(item.walletClientId);
     });
     return Object.values(map);
-  }, [allCustomRpcList]);
+  }, [allCustomRpcList, visibleIds]);
 
   const openMenu = useCallback((e, item) => {
     e.stopPropagation();
@@ -52,12 +60,8 @@ const CustomRpc = () => {
   const onEdit = useCallback(() => {
     const item = menuState.item;
     closeMenu();
-    const params = new URLSearchParams({
-      chain_name: item.chain_name,
-      chain_display_name: item.chain_display_name,
-      customRpcUrl: item.customRpcUrl,
-      wallets: item.walletClientIds.join(','),
-    });
+    // The form reads the saved entry for this chain itself.
+    const params = new URLSearchParams({chain_name: item.chain_name});
     router.push(`/settings/add-custom-rpc?${params.toString()}`);
   }, [menuState.item, closeMenu, router]);
 

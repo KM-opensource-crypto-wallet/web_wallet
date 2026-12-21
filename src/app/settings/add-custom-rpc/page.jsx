@@ -15,6 +15,7 @@ import {validateRpcUrl} from 'dok-wallet-blockchain-networks/service/rpcService'
 import {showToast} from 'src/utils/toast';
 import GoBackButton from 'components/GoBackButton';
 import s from './AddCustomRpc.module.css';
+import {selectAllCustomRpc} from 'dok-wallet-blockchain-networks/redux/customRpc/customRpcSelectors';
 
 const AddCustomRpc = () => {
   const router = useRouter();
@@ -22,19 +23,33 @@ const AddCustomRpc = () => {
   const dispatch = useDispatch();
   const allWallets = useSelector(selectVisibleWallets);
 
-  const editChainName = searchParams.get('chain_name');
-  const isEdit = Boolean(editChainName);
+  // The link only says which saved entry to edit. Its address and wallets
+  // come from what is saved, never from the link, so a link cannot fill
+  // the form with someone else's node.
+  const allCustomRpc = useSelector(selectAllCustomRpc);
+  const requestedChain = searchParams.get('chain_name');
+  const savedEntries = useMemo(
+    () =>
+      requestedChain
+        ? Object.values(allCustomRpc || {}).filter(
+            entry => entry?.chain_name === requestedChain,
+          )
+        : [],
+    [allCustomRpc, requestedChain],
+  );
+  const isEdit = savedEntries.length > 0;
+  const editChainName = isEdit ? requestedChain : null;
 
   // The existing association may include hidden (locked) wallets. The picker
   // only lists visible wallets, so remember the original set to carry those
   // unpickable ids forward on save (otherwise updateCustomRpc drops them).
-  const previousWallets = useMemo(() => {
-    const walletsParam = searchParams.get('wallets');
-    return walletsParam ? walletsParam.split(',').filter(Boolean) : [];
-  }, [searchParams]);
+  const previousWallets = useMemo(
+    () => savedEntries.map(entry => entry.walletClientId).filter(Boolean),
+    [savedEntries],
+  );
 
   const [selectedChain, setSelectedChain] = useState(editChainName || '');
-  const [rpcUrl, setRpcUrl] = useState(searchParams.get('customRpcUrl') || '');
+  const [rpcUrl, setRpcUrl] = useState(savedEntries[0]?.customRpcUrl || '');
   const [selectedWallets, setSelectedWallets] = useState([]);
   const [error, setError] = useState('');
   const [validating, setValidating] = useState(false);
@@ -43,14 +58,13 @@ const AddCustomRpc = () => {
     // Anonymous function: the react-hooks compiler lint flags setState calls
     // made directly in an effect body; the same update here is accepted.
     (() => {
-      const walletsParam = searchParams.get('wallets');
-      if (walletsParam) {
-        setSelectedWallets(walletsParam.split(',').filter(Boolean));
+      if (previousWallets.length) {
+        setSelectedWallets(previousWallets);
       } else if (allWallets?.length) {
         setSelectedWallets(allWallets.map(w => w.clientId));
       }
     })();
-  }, [searchParams, allWallets]);
+  }, [previousWallets, allWallets]);
 
   const defaultRpcUrl = useMemo(() => {
     return selectedChain ? getRPCUrl(selectedChain) : '';

@@ -6,7 +6,6 @@ import React, {
   useContext,
   useLayoutEffect,
   useRef,
-  useCallback,
 } from 'react';
 // import {
 //   button,
@@ -33,7 +32,7 @@ import {wallet} from 'data/data';
 import {
   isWalletHiddenAndLocked,
   selectCurrentWalletClientId,
-  selectAllWalletName,
+  selectVisibleWalletNames,
   selectAllWallets,
   selectCurrentWallet,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
@@ -76,6 +75,7 @@ import {
   setPrivateKey,
 } from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {resetPaymentUrl} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
+import {sameOriginUrl} from 'utils/postUnlockRoute';
 
 const CreateOrUpdateWallet = () => {
   // const { theme } = useContext(ThemeContext);
@@ -83,8 +83,10 @@ const CreateOrUpdateWallet = () => {
   const formikRef = useRef(null);
   const dispatch = useDispatch();
   const searchParams = useSearchParams();
-  const walletName = searchParams.get('walletName');
   const walletClientId = searchParams.get('walletClientId');
+  // An edit link carries a name too, but only for old links: what is shown,
+  // renamed and deleted is the wallet its id names.
+  const isEditing = !!walletClientId || !!searchParams.get('walletName');
   const phrase = useSelector(getPhrase);
   const privateKey = useSelector(getPrivateKey);
   const chain_name = useSelector(getChainName);
@@ -92,26 +94,26 @@ const CreateOrUpdateWallet = () => {
 
   const currentWallet = useSelector(selectCurrentWallet);
   const currentWalletClientId = useSelector(selectCurrentWalletClientId);
-  const allWalletName = useSelector(selectAllWalletName, shallowEqual);
+  const allWalletName = useSelector(selectVisibleWalletNames, shallowEqual);
   const allWallets = useSelector(selectAllWallets);
+  // The wallet being edited, as opposed to `currentWallet` which is the
+  // globally active wallet.
+  const editingWallet =
+    allWallets.find(item => item?.clientId === walletClientId) || null;
+  const walletName = isEditing ? (editingWallet?.walletName ?? '') : null;
   // The other wallets' names, captured once at mount (the schema below is
   // rebuilt every render, so this must not be a ref read during render).
   const [finalAllWallets] = useState(() =>
     allWalletName.filter(subItem => subItem !== walletName),
   );
 
-  const defaultNewWalletName = currentWallet?.walletName; //`Wallet ${allWallets.length}`;
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // const floatingHeight = useFloatingHeight();
 
   const [wrong, setWrong] = useState(false);
-  const isCurrentWallet = walletName === defaultNewWalletName;
+  const isCurrentWallet = walletClientId === currentWalletClientId;
 
-  // The wallet being edited, as opposed to `currentWallet` which is the
-  // globally active wallet.
-  const editingWallet =
-    allWallets.find(item => item?.clientId === walletClientId) || null;
   // A hidden (locked) wallet cannot be edited, backed up or deleted from here:
   // its URL can come back through browser history or a bookmark.
   const isEditingHiddenWallet =
@@ -138,10 +140,12 @@ const CreateOrUpdateWallet = () => {
       : ScheduleOutlined;
 
   useEffect(() => {
-    if (!walletName) {
+    if (!isEditing) {
       let newWalletName = null;
       if (allWallets.length !== 0) {
-        let newWalletIndex = allWallets.length + 1;
+        // Visible wallets only: a default name never shows how many
+        // wallets are hidden.
+        let newWalletIndex = allWalletName.length + 1;
         do {
           newWalletName = `Wallet ${newWalletIndex}`;
           newWalletIndex += 1;
@@ -157,11 +161,14 @@ const CreateOrUpdateWallet = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // An edit link to a wallet that is not there has nothing to edit either.
+  const isEditingMissingWallet =
+    isEditing && !editingWallet && allWallets.length > 0;
   useEffect(() => {
-    if (isEditingHiddenWallet) {
+    if (isEditingHiddenWallet || isEditingMissingWallet) {
       router.replace('/home');
     }
-  }, [isEditingHiddenWallet, router]);
+  }, [isEditingHiddenWallet, isEditingMissingWallet, router]);
 
   // useLayoutEffect(() => {
   //   if (!isCurrentWallet && walletName) {
@@ -187,8 +194,14 @@ const CreateOrUpdateWallet = () => {
 
   const validateNewWalletName = value => {
     if (currentWallet?.walletName !== value) {
-      const wrong = allWallets.some(({walletName}, index) => {
-        if (walletName === value && index !== currentWallet.id) {
+      // Visible wallets only: the warning must not show that a hidden
+      // wallet has this name.
+      const wrong = allWallets.some((wallet, index) => {
+        if (
+          !isWalletHiddenAndLocked(wallet) &&
+          wallet?.walletName === value &&
+          index !== currentWallet.id
+        ) {
           return true;
         }
         return false;
@@ -197,7 +210,7 @@ const CreateOrUpdateWallet = () => {
     }
   };
 
-  const onPressYes = useCallback(() => {
+  const onPressYes = () => {
     setShowDeleteModal(false);
     router.push(walletRoutes.home(currentWalletClientId));
     setTimeout(() => {
@@ -205,15 +218,15 @@ const CreateOrUpdateWallet = () => {
         dispatch(deleteWallet(walletClientId));
       }
     }, 1000);
-  }, [dispatch, router, walletClientId, currentWalletClientId]);
+  };
 
-  const onPressNo = useCallback(() => {
+  const onPressNo = () => {
     setShowDeleteModal(false);
-  }, []);
+  };
 
   const handleSubmit = async values => {
     const toastId = toast.loading(
-      walletName ? 'Updating Wallet' : 'Creating Wallet',
+      isEditing ? 'Updating Wallet' : 'Creating Wallet',
       {
         autoClose: false,
       },
@@ -221,10 +234,10 @@ const CreateOrUpdateWallet = () => {
     setIsSubmitting(true);
     setTimeout(async () => {
       try {
-        if (walletName) {
+        if (isEditing) {
           dispatch(
             updateWalletName({
-              clientId: walletClientId ?? currentWalletClientId,
+              clientId: walletClientId,
               walletName: values.name,
             }),
           );
@@ -246,11 +259,16 @@ const CreateOrUpdateWallet = () => {
           // holds the previous id; land on the wallet that was just created.
           const newWalletClientId =
             created?.newStoreWallet?.clientId || currentWalletClientId;
-          const redirectRoute = searchParams?.get('redirectRoute');
+          // Only a page of this wallet (sameOriginUrl); anything else lands
+          // on the new wallet's home.
+          const redirectUrl = sameOriginUrl(searchParams?.get('redirectRoute'));
+          const redirectRoute = redirectUrl ? redirectUrl.pathname : null;
           let searchParamsString = '';
           for (const key of searchParams.keys()) {
             if (key !== 'redirectRoute') {
-              searchParamsString += `${key}=${searchParams.get(key)}&`;
+              searchParamsString += `${encodeURIComponent(
+                key,
+              )}=${encodeURIComponent(searchParams.get(key))}&`;
             }
           }
           if (redirectRoute) {
@@ -293,7 +311,7 @@ const CreateOrUpdateWallet = () => {
       .notOneOf(finalAllWallets, 'The name of wallet already existed'),
   });
 
-  if (isEditingHiddenWallet) {
+  if (isEditingHiddenWallet || isEditingMissingWallet) {
     return null;
   }
 

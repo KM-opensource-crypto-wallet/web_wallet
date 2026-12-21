@@ -24,6 +24,7 @@ import {
   consumeOrphanLegacyState,
   peekOrphanLegacyState,
 } from 'redux/storage/migrateLegacyRoot';
+import {__resumeDatabasesForTests} from 'redux/storage/idb';
 import {plainKv, stateDatabase} from 'redux/storage/stateDb';
 import {LEGACY_ROOT_KEY} from 'redux/storage/wipe';
 import {
@@ -48,6 +49,10 @@ jest.mock('services/logger', () => ({
 }));
 jest.mock('utils/localStorageData', () => ({
   clearWalletConnectStorageCache: jest.fn(async () => {}),
+}));
+jest.mock('myWallet/lightningSessions', () => ({
+  disconnectAllLightning: jest.fn(async () => {}),
+  removeLightningStorage: jest.fn(async () => {}),
 }));
 // SWC-compiled ES exports are not configurable, so jest.spyOn cannot patch the
 // vault namespace; a partial mock with a one-shot failure flag does the job.
@@ -110,6 +115,11 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => {
       },
       resetCoinsToDefaultAddressForPrivacyMode: () => {},
       reassignCurrentWalletIfHidden: () => {},
+      setWalletHideSettings: (state, {payload}) => {
+        const {clientId, ...settings} = payload;
+        const found = state.allWallets.find(w => w.clientId === clientId);
+        found.hideSettings = {...settings, isHidden: true};
+      },
       setWallets: (state, {payload}) => {
         state.allWallets = payload;
       },
@@ -362,6 +372,58 @@ describe('web unlock flow', () => {
     );
   });
 
+  it('signs in and hides again a wallet whose hiding the saved list lost', async () => {
+    vault.lock();
+    __resetSealedForTests();
+    const {store, vaultSync} = require('redux/store');
+    const {
+      unlockWithPassword,
+      __resetUnlockFlowForTests,
+    } = require('security/unlockFlow');
+    const {
+      setWallets,
+    } = require('dok-wallet-blockchain-networks/redux/wallets/walletsSlice');
+    const checkValues = {
+      secretCodeHash: 'h',
+      secretCodeSalt: 's',
+      secretCodeIterations: 1000,
+    };
+    // Another tab hid w3: the vault has its sealed copy and its code's check
+    // values. The list saved last is from a tab that still showed it.
+    const before = await vault.unlockWithPassword('pw');
+    await vault.saveSecrets({
+      ...before,
+      wallets: {...before.wallets, w3: {hideSettings: checkValues}},
+      sealed: {w3: {wrap: {}, blob: {}}},
+    });
+    const {writeSealed} = require('redux/storage/sealedStorage');
+    await writeSealed(
+      'persist:wallets',
+      buildPersistEnvelope({
+        allWallets: [
+          strippedWallet,
+          {clientId: 'w3', walletName: 'Savings', coins: []},
+        ],
+      }),
+      await vault.getStateKey(),
+    );
+    vault.lock();
+    __resetSealedForTests();
+    __resetUnlockFlowForTests();
+    store.dispatch(setWallets([]));
+    await store.dispatch(unlockWithPassword('pw'));
+
+    expect(store.getState().auth.isVaultUnlocked).toBe(true);
+    const [w1, w3] = store.getState().wallets.allWallets;
+    expect(w1.phrase).toBe(MNEMONIC);
+    expect(w3.hideSettings).toEqual({...checkValues, isHidden: true});
+    await vaultSync.flush();
+    const after = await vault.readSecrets();
+    expect(after.wallets.w3.hideSettings).toEqual(checkValues);
+    expect(Object.keys(after.sealed)).toEqual(['w3']);
+    await vault.saveSecrets(before);
+  });
+
   it('reports where keyless wallets went missing, as counts only', async () => {
     // DOKWALLET-WALLET-WEB-1F could not tell a wallet the vault never got
     // (lost write, two tabs) from one it has but hydrate failed to restore.
@@ -465,7 +527,11 @@ describe('web unlock flow', () => {
     await store.dispatch(unlockWithPassword('pw'));
     expect(store.getState().wallets.allWallets[0].phrase).toBe(MNEMONIC);
 
+    const {disconnectAllLightning} = require('myWallet/lightningSessions');
+    disconnectAllLightning.mockClear();
     await store.dispatch(lockSession());
+    // Lightning connections hold the phrases too.
+    expect(disconnectAllLightning).toHaveBeenCalledTimes(1);
     expect(vault.isUnlocked()).toBe(false);
     expect(isSealedReadable()).toBe(false);
     expect(isSealedWritable()).toBe(false);
@@ -480,6 +546,44 @@ describe('web unlock flow', () => {
     expect(restored.phrase).toBe(MNEMONIC);
     expect(restored.coins[0].privateKey).toBe(HEX(1));
     expect(isSealedWritable()).toBe(true);
+
+    // The same when another tab logged out; a locked tab is left alone.
+    const {lockWithOtherTab} = require('security/unlockFlow');
+    await store.dispatch(lockWithOtherTab());
+    expect(vault.isUnlocked()).toBe(false);
+    expect(store.getState().wallets.allWallets[0].phrase).toBeUndefined();
+    const before = store.getState();
+    await store.dispatch(lockWithOtherTab());
+    expect(store.getState()).toBe(before);
+    await store.dispatch(unlockWithPassword('pw'));
+  });
+
+  it('stopForWipe drops the keys and writes nothing any more', async () => {
+    const {store, persistor} = require('redux/store');
+    const {stopForWipe} = require('security/unlockFlow');
+    const {
+      setWallets,
+    } = require('dok-wallet-blockchain-networks/redux/wallets/walletsSlice');
+    expect(vault.isUnlocked()).toBe(true);
+    // A change that is not written yet must not be written later either.
+    store.dispatch(setWallets([{...wallet, walletName: 'Changed'}]));
+    const {disconnectAllLightning} = require('myWallet/lightningSessions');
+    disconnectAllLightning.mockClear();
+    await store.dispatch(stopForWipe());
+    expect(disconnectAllLightning).toHaveBeenCalledTimes(1);
+    expect(vault.isUnlocked()).toBe(false);
+    expect(isSealedReadable()).toBe(false);
+    expect(store.getState().auth.isVaultUnlocked).toBe(false);
+    expect(store.getState().wallets.allWallets[0].phrase).toBeUndefined();
+
+    // The databases can be deleted now, and nothing brings them back.
+    global.indexedDB = new IDBFactory();
+    await persistor.flush().catch(() => {});
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(await global.indexedDB.databases()).toEqual([]);
+    await expect(plainKv.set('a', 1)).rejects.toThrow(/being deleted/);
+    __resumeDatabasesForTests();
+    persistor.persist();
   });
 
   it('createAccount seals orphaned legacy wallets and only then marks the migration done', async () => {
@@ -672,5 +776,83 @@ describe('web unlock flow', () => {
       code: 'invalid_password',
     });
     await expect(vault.unlockWithPassword('new')).resolves.toBeDefined();
+  });
+
+  // "Wallet Reset on Failure" of earlier versions removed the vault but not the
+  // slices sealed with it.
+  it('createAccount drops sealed entries left behind by a vault that is gone', async () => {
+    const {store, vaultSync} = require('redux/store');
+    const {createAccount} = require('security/unlockFlow');
+    const {
+      logOutSuccess,
+    } = require('dok-wallet-blockchain-networks/redux/auth/authSlice');
+    const {sealStorage, writeSealed} = require('redux/storage/sealedStorage');
+    store.dispatch(logOutSuccess());
+    await vaultSync.flush();
+    await waitFor(() => !vault.isUnlocked());
+    await vault.createVault('old');
+    const oldKey = await vault.getStateKey();
+    for (const key of ['persist:customRpc', 'walletConnect:wc@2:core']) {
+      await writeSealed(key, buildPersistEnvelope({rpc: 'old'}), oldKey);
+    }
+    await vault.destroy();
+    sealStorage();
+
+    await store.dispatch(createAccount('new'));
+    const stateKey = await vault.getStateKey();
+    const keys = await listSealedKeys();
+    expect(keys).not.toContain('walletConnect:wc@2:core');
+    for (const key of keys) {
+      await expect(readSealed(key, stateKey)).resolves.toEqual(
+        expect.any(String),
+      );
+    }
+  });
+
+  // Legacy wallets waiting for a password say nothing about a vault that is
+  // already on the device: it may hold other wallets, so it is refused like
+  // any vault from earlier.
+  it('createAccount refuses a vault from earlier while legacy state is parked, too', async () => {
+    vault.lock();
+    __resetSealedForTests();
+    resetBootstrap();
+    consumeOrphanLegacyState();
+    await stateDatabase.close();
+    await secureStore.close();
+    global.indexedDB = new IDBFactory();
+    localStorage.setItem(
+      LEGACY_ROOT_KEY,
+      legacyRoot({
+        auth: {isLogin: false, password: ''},
+        wallets: {
+          allWallets: [wallet],
+          currentWalletIndex: 0,
+          masterClientId: 'master',
+        },
+        settings: {theme: 'dark'},
+      }),
+    );
+    await bootstrapStorage();
+    expect(peekOrphanLegacyState()).not.toBeNull();
+    // A vault of its own, holding another wallet's keys.
+    await vault.createVault('old');
+    await vault.saveSecrets({v: 1, wallets: {w9: {phrase: MNEMONIC}}});
+    vault.lock();
+
+    const {store} = require('redux/store');
+    const {
+      createAccount,
+      __resetUnlockFlowForTests,
+    } = require('security/unlockFlow');
+    __resetUnlockFlowForTests();
+    await expect(store.dispatch(createAccount('new'))).rejects.toMatchObject({
+      code: 'vault_exists',
+    });
+    // The vault and the parked wallets are both still there.
+    expect((await vault.unlockWithPassword('old')).wallets.w9.phrase).toBe(
+      MNEMONIC,
+    );
+    expect(peekOrphanLegacyState()).not.toBeNull();
+    vault.lock();
   });
 });

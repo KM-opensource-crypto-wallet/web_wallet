@@ -1,9 +1,16 @@
 'use client';
 import {getRouteNameFromPathname} from 'utils/routes';
-import React, {useCallback, useContext, useEffect, useState} from 'react';
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import s from './AppRouting.module.css';
 import {usePathname, useSearchParams} from 'next/navigation';
 import ReactGA from 'react-ga4';
+import {analyticsPathOf} from 'utils/analyticsPath';
 import Header from '../Header';
 import Sidebar from '../Sidebar';
 import {shallowEqual, useDispatch, useSelector} from 'react-redux';
@@ -12,7 +19,10 @@ import {
   getIsVaultUnlocked,
 } from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import {persistor, vaultSync} from 'redux/store';
-import {lockSession} from 'security/unlockFlow';
+import {lockSession, lockWithOtherTab, stopForWipe} from 'security/unlockFlow';
+import {TAB_MESSAGES, listenToOtherTabs} from 'security/tabSync';
+import {createResetFollower} from 'security/resetWallet';
+import {areDatabasesStopped} from 'redux/storage/idb';
 import {useRouter} from 'next/navigation';
 import {
   checkNewsAvailable,
@@ -37,7 +47,12 @@ import {setErrorReporting} from 'dok-wallet-blockchain-networks/redux/settings/s
 import {initWalletConnect} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import {setIsWalletConnectInitialized} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {hasLocaleCookie, resolveDefaultLocale} from 'utils/localeCookie';
-import {clearSkipLockScreen, shouldSkipLockScreen} from 'utils/lockScreen';
+import {
+  clearSkipLockScreen,
+  isProtectedPath,
+  loginPathFor,
+  shouldSkipLockScreen,
+} from 'utils/lockScreen';
 import {
   clearWalletConnectStorageCache,
   createAIDIfNotExists,
@@ -117,11 +132,38 @@ function AppRouting({children, wlData}) {
   const masterClientId = useSelector(getMasterClientId);
   const errorReporting = useSelector(getErrorReporting);
 
+  // Google Analytics follows the user's reporting choice and sees the route
+  // only (utils/analyticsPath): no wallet id, no query, no automatic page
+  // view with the real address.
+  const analyticsOn = Boolean(googleAnalyticsKey) && errorReporting === true;
   useEffect(() => {
-    if (googleAnalyticsKey) {
-      ReactGA.initialize(googleAnalyticsKey);
+    if (!googleAnalyticsKey || typeof window === 'undefined') {
+      return;
     }
-  }, [googleAnalyticsKey]);
+    // The standard Google Analytics opt-out flag, also for a script that is
+    // already loaded.
+    window[`ga-disable-${googleAnalyticsKey}`] = !analyticsOn;
+    if (analyticsOn && !ReactGA.isInitialized) {
+      ReactGA.initialize(googleAnalyticsKey, {
+        gtagOptions: {
+          send_page_view: false,
+          page_location: `${window.location.origin}${analyticsPathOf(
+            window.location.pathname,
+          )}`,
+        },
+      });
+    }
+  }, [googleAnalyticsKey, analyticsOn]);
+
+  useEffect(() => {
+    if (!analyticsOn || !ReactGA.isInitialized) {
+      return;
+    }
+    const page = analyticsPathOf(pathname);
+    const page_location = `${window.location.origin}${page}`;
+    ReactGA.set({page_location, page_path: page});
+    ReactGA.send({hitType: 'pageview', page, page_location});
+  }, [analyticsOn, pathname]);
 
   // Attribute every event/log to this browser profile. The id is created after
   // rehydrate (createIfNotExistsMasterClientId) and cleared on wallet reset.
@@ -195,23 +237,14 @@ function AppRouting({children, wlData}) {
     // Zeroise before showing the lock screen: keys leave memory, sealed
     // persistence pauses, and only re-login brings them back.
     dispatch(lockSession());
-    const currentSearchString = searchParams?.toString();
-    const searchString = currentSearchString
-      ? `${currentSearchString}&redirectRoute=${encodeURIComponent(pathname)}`
-      : `redirectRoute=${encodeURIComponent(pathname)}`;
-    routing.replace(`/auth/login?${searchString}`);
+    routing.replace(loginPathFor(pathname, searchParams));
   }, [dispatch, pathname, searchParams, routing]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !hasAccount || !(lockTime > 0)) {
       return;
     }
-    const isProtectedRoute =
-      !pathname?.includes('/auth') &&
-      pathname !== '/' &&
-      !publicRoutes.includes(pathname) &&
-      !allPublicRoutes.includes(pathname);
-    if (!isProtectedRoute) {
+    if (!isProtectedPath(pathname)) {
       return;
     }
     const AUTO_LOCK_CHECK_INTERVAL_MS = 5000;
@@ -228,8 +261,68 @@ function AppRouting({children, wlData}) {
     return () => clearInterval(intervalId);
   }, [hasAccount, lockTime, pathname, redirectToLoginOnTimeout]);
 
+  // Logged out, all data deleted, or the wallets reset in another tab
+  // (security/tabSync). The effect below then sends a wallet page to the
+  // login page.
+  useEffect(() => {
+    let timer;
+    const startOver = () => window.location.replace('/auth/registration');
+    // The wallets in this tab's memory are being removed elsewhere: nothing of
+    // them may be written back, and the login reads the list once it is saved.
+    const reset = createResetFollower({
+      stop: () =>
+        dispatch(stopForWipe()).catch(e =>
+          captureError(e, {tags: {area: 'storage', op: 'stop_for_reset'}}),
+        ),
+      goToLogin: () => window.location.replace('/auth/login'),
+    });
+    const unsubscribe = listenToOtherTabs(type => {
+      if (type === TAB_MESSAGES.LOCKED) {
+        dispatch(lockWithOtherTab());
+      } else if (type === TAB_MESSAGES.WIPING) {
+        dispatch(stopForWipe()).catch(e =>
+          captureError(e, {tags: {area: 'storage', op: 'stop_for_wipe'}}),
+        );
+        // In case that tab is closed before it can say it is done.
+        clearTimeout(timer);
+        timer = setTimeout(startOver, 20 * 1000);
+      } else if (type === TAB_MESSAGES.WIPED) {
+        startOver();
+      } else if (type === TAB_MESSAGES.RESET) {
+        reset.onReset();
+      } else if (type === TAB_MESSAGES.RESET_DONE) {
+        reset.onResetDone();
+      }
+    });
+    return () => {
+      clearTimeout(timer);
+      reset.dispose();
+      unsubscribe();
+    };
+  }, [dispatch]);
+
+  // A wallet page reached while the vault is locked (the Back button after
+  // the idle lock or a log out, a link, a typed address) goes to the login
+  // page instead of showing what is still in memory. The first load is
+  // handled below, once the store is loaded.
+  const isLockedPage =
+    rountingDone && hasAccount && !isVaultUnlocked && isProtectedPath(pathname);
+  // The page of the first load is sent to login by the load effect below
+  // (sometimes on purpose without coming back to it); it is not sent again.
+  const loadPathRef = useRef(null);
+  useEffect(() => {
+    if (pathname === loadPathRef.current) {
+      return;
+    }
+    loadPathRef.current = null;
+    if (isLockedPage) {
+      routing.replace(loginPathFor(pathname, searchParams));
+    }
+  }, [isLockedPage, pathname, searchParams, routing]);
+
   useEffect(() => {
     if (isReduxStoreLoad) {
+      loadPathRef.current = pathname;
       dispatch(resetIsAdding50MoreAddresses());
       let searchString = searchParams?.toString();
       if (
@@ -346,6 +439,9 @@ function AppRouting({children, wlData}) {
       return;
     }
     const flush = () => {
+      if (areDatabasesStopped()) {
+        return;
+      }
       persistor.flush().catch(() => {});
       vaultSync.flush().catch(() => {});
     };
@@ -409,7 +505,9 @@ function AppRouting({children, wlData}) {
                 <div className={s.side}>
                   <aside className={s.sidebarWrapper}>{<Sidebar />}</aside>
                 </div>
-                <div className={s.main}>{children}</div>
+                <div className={s.main}>
+                  {isLockedPage ? <Loading /> : children}
+                </div>
               </div>
             </div>
           ) : disableMessage ? (

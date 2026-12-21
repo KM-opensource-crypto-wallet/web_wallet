@@ -145,3 +145,40 @@ describe('popupCenter', () => {
     );
   });
 });
+
+describe('provider links', () => {
+  const {isHttpsLink, popupCenter} = require('src/utils/common');
+
+  it('accepts only absolute https links', () => {
+    expect(isHttpsLink('https://sell.example.com/?a=1')).toBe(true);
+    for (const url of [
+      'javascript:alert(document.domain)',
+      'data:text/html,<script>1</script>',
+      'http://sell.example.com',
+      'https://',
+      '//sell.example.com',
+      undefined,
+    ]) {
+      expect(isHttpsLink(url)).toBe(false);
+    }
+  });
+
+  it('never opens a popup for a link that is not https', async () => {
+    const open = jest.fn();
+    const savedOpen = global.window?.open;
+    if (global.window) {
+      global.window.open = open;
+    }
+    const callback = jest.fn();
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(
+      popupCenter({url: 'javascript:alert(1)', callback}),
+    ).resolves.toBeNull();
+    expect(open).not.toHaveBeenCalled();
+    expect(callback).toHaveBeenCalledWith(false);
+    console.warn.mockRestore();
+    if (global.window) {
+      global.window.open = savedOpen;
+    }
+  });
+});

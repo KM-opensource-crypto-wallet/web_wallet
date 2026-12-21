@@ -46,6 +46,7 @@ import AddressTypeBadge from 'components/AddressTypeBadge';
 import SendPopOver from 'components/SendPopOver';
 import {clearSelectedUTXOs} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import ModalUnclaimedDeposit from 'components/ModalUnclaimedDeposit';
+import {copySecret, SECRET_CLIPBOARD_SECONDS} from 'utils/copySecret';
 
 const SendScreen = () => {
   const router = useRouter();
@@ -171,11 +172,12 @@ const SendScreen = () => {
     [currentCoin?.chain_name, dispatch],
   );
 
-  const onSuccessOfPrivateKey = useCallback(() => {
+  const onSuccessOfPrivateKey = useCallback(async () => {
     setShowConfirmModal(false);
-    if (currentCoin?.privateKey) {
-      navigator.clipboard.writeText(currentCoin?.privateKey);
-      toast.success('Private key copied');
+    if (await copySecret(currentCoin?.privateKey)) {
+      toast.success(
+        `Private key copied. The clipboard is cleared after ${SECRET_CLIPBOARD_SECONDS} seconds.`,
+      );
     }
   }, [currentCoin?.privateKey]);
 

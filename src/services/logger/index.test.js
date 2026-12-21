@@ -1,3 +1,4 @@
+import {supportIdOf} from 'dok-wallet-blockchain-networks/helper/supportId';
 import * as Sentry from '@sentry/nextjs';
 import {
   addBreadcrumb,
@@ -102,9 +103,10 @@ describe('addBreadcrumb', () => {
 });
 
 describe('setUserContext', () => {
-  it('sets the masterClientId as the user id', () => {
+  it('sets the one-way Support ID, never the install id, as the user id', () => {
     setUserContext('client-1');
-    expect(Sentry.setUser).toHaveBeenCalledWith({id: 'client-1'});
+    expect(Sentry.setUser).toHaveBeenCalledWith({id: supportIdOf('client-1')});
+    expect(supportIdOf('client-1')).not.toBe('client-1');
   });
 
   it('clears the user when the id is gone', () => {

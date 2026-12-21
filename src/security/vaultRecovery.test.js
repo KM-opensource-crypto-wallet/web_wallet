@@ -175,6 +175,18 @@ const makeStore = ({failOn} = {}) => {
 };
 
 describe('buildRestorePlan', () => {
+  it('never rebuilds a sealed hidden wallet from a plain copy', () => {
+    const {plan, skipped} = buildRestorePlan({
+      wallets: {
+        shown: {phrase: 'alpha words'},
+        hid: {phrase: 'hidden words', hideSettings: {secretCodeHash: 'h'}},
+      },
+      sealed: {hid: {wrap: {}, blob: {}}},
+    });
+    expect(plan).toEqual([{phrase: 'alpha words'}]);
+    expect(skipped).toBe(0);
+  });
+
   it('maps phrase and private-key wallets, skipping entries without keys', () => {
     expect(buildRestorePlan(OLD)).toEqual({
       plan: [
@@ -258,6 +270,20 @@ describe('restoreFromVault', () => {
     expect(store.actions).not.toContain('wallets/createWallet');
     expect(vault.saveSecrets).not.toHaveBeenCalled();
     expect(store.actions).toContain('auth/signUpSuccess');
+  });
+
+  it('unlocks normally with a wallet hidden with a code: its keys are sealed', async () => {
+    vault.unlockWithPassword.mockResolvedValueOnce({
+      ...OLD,
+      sealed: {hidden: {v: 1}},
+    });
+    mockSealed.set(
+      'persist:wallets',
+      sealedEnvelope([{clientId: 'a'}, {clientId: 'hidden'}]),
+    );
+    const store = makeStore();
+    const result = await store.dispatch(restoreFromVault('old-pw'));
+    expect(result).toEqual({wallets: 2, skipped: 0, via: 'unlock'});
   });
 
   it('sets an unreadable sealed copy aside before rebuilding over it', async () => {

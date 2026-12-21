@@ -1,0 +1,84 @@
+/**
+ * The backup upload route updates the existing Drive file in place and
+ * removes older copies only after that succeeded.
+ *
+ *   npx jest src/app/api/drive/backup/route.test.js
+ */
+const mockDrive = {
+  files: {
+    list: jest.fn(),
+    update: jest.fn(async () => ({})),
+    create: jest.fn(async () => ({data: {id: 'created'}})),
+    delete: jest.fn(async () => ({})),
+  },
+};
+jest.mock('next-auth', () => ({
+  getServerSession: jest.fn(async () => ({accessToken: 'token'})),
+}));
+jest.mock('googleapis', () => ({
+  google: {
+    auth: {OAuth2: jest.fn(() => ({setCredentials: jest.fn()}))},
+    drive: jest.fn(() => mockDrive),
+  },
+}));
+jest.mock('next/headers', () => ({
+  headers: async () => new Map([['host', 'localhost']]),
+}));
+jest.mock('whitelabel/serverAuthOptions', () => ({
+  buildAuthOptions: jest.fn(() => ({})),
+}));
+
+import {POST} from './route';
+
+const post = () =>
+  POST(
+    new Request('http://localhost/api/drive/backup', {
+      method: 'POST',
+      body: JSON.stringify({fileContent: '{"data":"v2-gcm:x"}'}),
+    }),
+  );
+
+describe('POST /api/drive/backup', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => console.error.mockRestore());
+
+  it('creates the file when there is none', async () => {
+    mockDrive.files.list.mockResolvedValue({data: {files: []}});
+    const res = await post();
+    expect(res.status).toBe(200);
+    expect(mockDrive.files.create).toHaveBeenCalledTimes(1);
+    expect(mockDrive.files.delete).not.toHaveBeenCalled();
+  });
+
+  it('updates the newest file in place and only then deletes older copies', async () => {
+    mockDrive.files.list.mockResolvedValue({
+      data: {files: [{id: 'newest'}, {id: 'older'}]},
+    });
+    const res = await post();
+    expect(res.status).toBe(200);
+    expect(mockDrive.files.list).toHaveBeenCalledWith(
+      expect.objectContaining({orderBy: 'modifiedTime desc'}),
+    );
+    expect(mockDrive.files.update).toHaveBeenCalledWith(
+      expect.objectContaining({fileId: 'newest'}),
+    );
+    expect(mockDrive.files.create).not.toHaveBeenCalled();
+    expect(mockDrive.files.delete).toHaveBeenCalledWith({fileId: 'older'});
+    expect(mockDrive.files.update.mock.invocationCallOrder[0]).toBeLessThan(
+      mockDrive.files.delete.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('deletes nothing when the upload fails', async () => {
+    mockDrive.files.list.mockResolvedValue({
+      data: {files: [{id: 'newest'}, {id: 'older'}]},
+    });
+    mockDrive.files.update.mockRejectedValueOnce(new Error('offline'));
+    const res = await post();
+    expect(res.status).toBe(500);
+    expect(mockDrive.files.delete).not.toHaveBeenCalled();
+  });
+});

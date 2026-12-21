@@ -483,6 +483,49 @@ describe('web storage', () => {
       }
     }, 10000);
 
+    it("removes WalletConnect's own database", async () => {
+      const {WALLET_CONNECT_DB_NAME} = require('redux/storage/wipe');
+      await new Promise((resolve, reject) => {
+        const req = indexedDB.open(WALLET_CONNECT_DB_NAME);
+        req.onsuccess = () => {
+          req.result.close();
+          resolve();
+        };
+        req.onerror = () => reject(req.error);
+      });
+      await bootstrapStorage();
+      await wipeAllLocalData({persistor: {purge: jest.fn(async () => {})}});
+      const names = (await indexedDB.databases()).map(db => db.name);
+      expect(names).not.toContain(WALLET_CONNECT_DB_NAME);
+    });
+
+    it("closes Lightning and removes the Lightning SDK's databases, and nothing else of other apps", async () => {
+      const sessions = require('myWallet/lightningSessions');
+      const close = jest.fn(async () => {});
+      sessions.registerLightningSessions(close);
+      const open = name =>
+        new Promise((resolve, reject) => {
+          const req = indexedDB.open(name);
+          req.onsuccess = () => {
+            req.result.close();
+            resolve();
+          };
+          req.onerror = () => reject(req.error);
+        });
+      await open('./.data/mainnet/0a1b2c3d');
+      await open('./.data/mainnet/0a1b2c3d-tree');
+      await open('unrelated-db');
+      await bootstrapStorage();
+      try {
+        await wipeAllLocalData({persistor: {purge: jest.fn(async () => {})}});
+      } finally {
+        sessions.registerLightningSessions(null);
+      }
+      expect(close).toHaveBeenCalledTimes(1);
+      const names = (await indexedDB.databases()).map(db => db.name);
+      expect(names).toEqual(['unrelated-db']);
+    });
+
     it('removes vault, both databases, the legacy blob and the WalletConnect cache', async () => {
       await bootstrapStorage();
       await vault.createVault('pw');

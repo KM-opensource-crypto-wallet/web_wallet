@@ -306,3 +306,21 @@
 .secondaryBtn:hover {
   background: var(--backdrop);
 }
+
+.spenderBox {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.spenderLabel {
+  font-size: 12px;
+  color: var(--gray);
+}
+
+.spenderValue {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--font);
+  overflow-wrap: anywhere;
+}

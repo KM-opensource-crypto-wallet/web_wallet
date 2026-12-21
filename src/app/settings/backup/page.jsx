@@ -1,5 +1,5 @@
 'use client';
-import React, {useState, useEffect, useCallback, useMemo} from 'react';
+import React, {useState, useEffect, useCallback, useMemo, useRef} from 'react';
 import {useSelector} from 'react-redux';
 import {
   selectVisibleWallets,
@@ -19,6 +19,7 @@ import UserMenu from 'components/UserMenu';
 import ModalConfirm from 'components/ModalConfirm';
 import DriveGuideModal from 'components/DriveGuideModal';
 import ModalBackupPassword from 'components/ModalBackupPassword';
+import ModalConfirmTransaction from 'components/ModalConfirmTransaction';
 import ModalDeleteBackup from 'components/ModalDeleteBackup';
 import WalletSelectionCard from 'components/WalletSelectionCard';
 import {useSession, signIn, signOut} from 'next-auth/react';
@@ -41,6 +42,12 @@ const BackupPage = () => {
   const [passwordError, setPasswordError] = useState('');
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isBackingUp, setIsBackingUp] = useState(false);
+  const [showAppPasswordModal, setShowAppPasswordModal] = useState(false);
+  // Back from Google sign-in: after the app password, the backup password.
+  const [isResumingBackup, setIsResumingBackup] = useState(false);
+  const [showLegacyModal, setShowLegacyModal] = useState(false);
+  // The backup password while the user decides about an older backup.
+  const pendingPasswordRef = useRef(null);
   const [hasMounted, setHasMounted] = useState(false);
 
   // Mark as mounted to prevent hydration mismatch
@@ -88,8 +95,8 @@ const BackupPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasMounted, allWallets.length]);
 
-  // Resume after the OAuth redirect: the password is never persisted, so
-  // reopen the password modal instead of backing up directly
+  // Resume after the OAuth redirect: nothing of the earlier password checks
+  // is kept, so the app password is asked again, then the backup password.
   useEffect(() => {
     // see comment on the first wrapped effect above
     (() => {
@@ -102,9 +109,8 @@ const BackupPage = () => {
       ) {
         sessionStorage.removeItem('backup_pending');
         sessionStorage.removeItem('backup_selected_wallet_ids');
-        setPasswordMode('create');
-        setPasswordError('');
-        setShowPasswordModal(true);
+        setIsResumingBackup(true);
+        setShowAppPasswordModal(true);
       }
     })();
   }, [hasMounted, status, allWallets.length, selectedWalletIds.length]);
@@ -146,8 +152,22 @@ const BackupPage = () => {
     setShowWarningModal(true);
   };
 
+  // Every phrase and key is about to leave the browser: the app password
+  // comes first.
   const performBackup = () => {
     setShowWarningModal(false);
+    setShowAppPasswordModal(true);
+  };
+
+  const handleAppPasswordSuccess = () => {
+    setShowAppPasswordModal(false);
+    if (isResumingBackup) {
+      setIsResumingBackup(false);
+      setPasswordMode('create');
+      setPasswordError('');
+      setShowPasswordModal(true);
+      return;
+    }
     setShowDriveGuideModal(true);
   };
 
@@ -207,7 +227,25 @@ const BackupPage = () => {
     }
   }, []);
 
-  const handleBackupPasswordSuccess = async password => {
+  const handleBackupPasswordSuccess = password => runBackup(password);
+
+  // The user agreed that this backup replaces the older one without a
+  // password; its wallets are not carried over.
+  const handleReplaceLegacy = () => {
+    setShowLegacyModal(false);
+    const password = pendingPasswordRef.current;
+    pendingPasswordRef.current = null;
+    if (password) {
+      void runBackup(password, {replaceLegacy: true});
+    }
+  };
+
+  const handleKeepLegacy = () => {
+    setShowLegacyModal(false);
+    pendingPasswordRef.current = null;
+  };
+
+  const runBackup = async (password, options) => {
     setShowPasswordModal(false);
     setIsBackingUp(true);
 
@@ -231,7 +269,7 @@ const BackupPage = () => {
         masterClientId: masterClientId || '',
       };
 
-      await backupWalletsToDrive(backupData, password);
+      await backupWalletsToDrive(backupData, password, options);
 
       showToast({
         type: 'successToast',
@@ -245,6 +283,12 @@ const BackupPage = () => {
         setPasswordMode('enter');
         setPasswordError(err?.message || 'Incorrect backup password.');
         setShowPasswordModal(true);
+        return;
+      }
+
+      if (err?.code === BACKUP_ERROR_CODES.LEGACY_BACKUP_EXISTS) {
+        pendingPasswordRef.current = password;
+        setShowLegacyModal(true);
         return;
       }
 
@@ -357,6 +401,26 @@ const BackupPage = () => {
         noButtonTitle='Cancel'
         onPressYes={performBackup}
         onPressNo={() => setShowWarningModal(false)}
+      />
+
+      <ModalConfirmTransaction
+        visible={showAppPasswordModal}
+        hideModal={() => {
+          setShowAppPasswordModal(false);
+          setIsResumingBackup(false);
+        }}
+        onSuccess={handleAppPasswordSuccess}
+        title='Enter your app password to back up your recovery phrases'
+      />
+
+      <ModalConfirm
+        visible={showLegacyModal}
+        title='Replace the older backup?'
+        description='Your Google Drive has an older backup made without a backup password. It cannot be checked, so its wallets are not added to this backup. Replace it with this backup? Wallets that are only in the older backup will not be kept; restore them first if you still need them.'
+        yesButtonTitle='Replace'
+        noButtonTitle='Cancel'
+        onPressYes={handleReplaceLegacy}
+        onPressNo={handleKeepLegacy}
       />
 
       <DriveGuideModal

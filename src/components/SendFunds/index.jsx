@@ -1,4 +1,8 @@
 'use client';
+import {
+  parseXrpDestinationTag,
+  XRP_TAG_ERROR,
+} from 'dok-wallet-blockchain-networks/helper/xrpTag';
 
 import {useAppRoutes} from 'src/hooks/useAppRoutes';
 import React, {useState, useEffect, useRef, useMemo, useCallback} from 'react';
@@ -43,10 +47,9 @@ import {
   getCustomRPCWithData,
   selectAllCustomRpc,
 } from 'dok-wallet-blockchain-networks/redux/customRpc/customRpcSelectors';
-import {findLookalikeAddress} from 'dok-wallet-blockchain-networks/helper/addressPoisoning';
 import {getBolt11InvoiceAmount} from 'dok-wallet-blockchain-networks/helper/bolt11';
-import {getSentAddressHistory} from 'dok-wallet-blockchain-networks/redux/sentAddressHistory/sentAddressHistorySelectors';
 import ModalAddressPoisoningWarning from 'components/ModalAddressPoisoningWarning';
+import useAddressPoisoningCheck from 'src/hooks/useAddressPoisoningCheck';
 import {useHederaRecipientLookup} from 'src/hooks/useHederaAccount';
 
 const HEDERA_LOOKUP_DEBOUNCE_MS = 400;
@@ -94,8 +97,12 @@ const SendFunds = () => {
   const isHedera = currentCoin?.chain_name === 'hedera';
   const allCustomRPC = useSelector(selectAllCustomRpc);
   const currentWallet = useSelector(selectCurrentWallet);
-  const sentAddressHistory = useSelector(getSentAddressHistory);
-  const [poisonWarning, setPoisonWarning] = useState(null);
+  const {
+    poisonWarning,
+    checkPoisoningThenProceed,
+    cancelPoisonWarning,
+    confirmPoisonWarning,
+  } = useAddressPoisoningCheck(currentCoin?.chain_name);
   const getHederaChain = useCallback(
     () =>
       getChain(
@@ -210,27 +217,6 @@ const SendFunds = () => {
     ],
   );
 
-  const checkPoisoningThenProceed = useCallback(
-    (resolvedToAddress, proceed) => {
-      const lookalikeAddress = findLookalikeAddress({
-        inputAddress: resolvedToAddress,
-        chain_name: currentCoin?.chain_name,
-        sentHistory: sentAddressHistory,
-        addressBook: [],
-      });
-      if (lookalikeAddress) {
-        setPoisonWarning({
-          suspiciousAddress: resolvedToAddress,
-          matchedAddress: lookalikeAddress,
-          onConfirm: proceed,
-        });
-      } else {
-        proceed();
-      }
-    },
-    [currentCoin?.chain_name, sentAddressHistory],
-  );
-
   const handleSubmitForm = async values => {
     if (
       currentCoin?.chain_name === 'polkadot' ||
@@ -270,6 +256,19 @@ const SendFunds = () => {
         }
       }
     }
+    // XRP: the memo field is the destination tag. Anything that is not a tag
+    // is refused here (the send refuses it too) so it is never left out.
+    if (
+      currentCoin?.chain_name === 'ripple' &&
+      parseXrpDestinationTag(values?.memo) === undefined
+    ) {
+      showToast({
+        type: 'errorToast',
+        title: 'Invalid MEMO or TAG',
+        message: XRP_TAG_ERROR,
+      });
+      return;
+    }
     if (new BigNumber(values.amount).gt(availableAmount)) {
       setModal(true);
       return;
@@ -283,7 +282,7 @@ const SendFunds = () => {
       checkPoisoningThenProceed(resolvedToAddress, () => {
         dispatch(
           // Full reset+merge: drops whatever a previous flow (exchange quote,
-          // staking, NFT, batch) left behind in transferData. The UTXO fields
+          // staking, batch) left behind in transferData. The UTXO fields
           // are the one thing set before this dispatch (SelectUTXOs screen)
           // that the fee poll, the max clamp and the send itself still read
           // from the store, so they must be carried through the reset.
@@ -705,12 +704,8 @@ const SendFunds = () => {
           visible={!!poisonWarning}
           suspiciousAddress={poisonWarning?.suspiciousAddress}
           matchedAddress={poisonWarning?.matchedAddress}
-          onCancel={() => setPoisonWarning(null)}
-          onContinue={() => {
-            const pending = poisonWarning;
-            setPoisonWarning(null);
-            pending?.onConfirm?.();
-          }}
+          onCancel={cancelPoisonWarning}
+          onContinue={confirmPoisonWarning}
         />
       </div>
     </>
