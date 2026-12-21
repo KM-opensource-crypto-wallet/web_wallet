@@ -3,7 +3,6 @@ import {walletRoutes} from 'utils/routes';
 import {FormControl, InputLabel, OutlinedInput} from '@mui/material';
 import styles from './SellCrypto.module.css';
 import {
-  getSellCryptoError,
   getSellCryptoLoading,
   getSellCryptoProviders,
 } from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
@@ -35,7 +34,6 @@ import {
   initiateSellCryptoTransfer,
   setRequestDetails,
   setSellCryptoLoading,
-  setTransferDetails,
 } from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {currencySymbol} from 'src/data/currency';
 import {toast} from 'react-toastify';
@@ -71,8 +69,6 @@ const SellCrypto = () => {
   const allWallets = useSelector(selectVisibleWallets);
   const currentWalletClientId = useSelector(selectCurrentWalletClientId);
 
-  const sellCryptoError = useSelector(getSellCryptoError);
-
   const formikRef = useRef();
 
   const router = useRouter();
@@ -93,53 +89,29 @@ const SellCrypto = () => {
       handlePageLoadingClose();
       if (success) {
         handlePageLoading('Fetching payment details...');
-        if (data != null) {
-          dispatch(setCurrentTransferSuccess(false));
-          handlePageLoadingClose();
-          dispatch(
-            setTransferDetails({
-              depositAmount: data.baseCurrencyAmount,
-              depositAddress: data.depositWalletAddress,
-              memo: data?.depositWalletAddressTag,
-            }),
+        // `data` is a MoonPay return link; its details are checked against
+        // the backend's there. Other providers' come from the backend.
+        const resp = await dispatch(fetchSellCryptoPaymentDetails(data));
+        handlePageLoadingClose();
+        if (!resp?.payload?.ok) {
+          toast.error(
+            resp?.payload?.error || 'Some error occurred. Please retry',
           );
-          dispatch(initiateSellCryptoTransfer());
-          dispatch(
-            setRouteStateData({
-              transfer: {
-                fromScreen: 'SellCrypto',
-              },
-            }),
-          );
-          router.push(walletRoutes.sellCryptoConfirm(clientId));
-        } else {
-          await dispatch(fetchSellCryptoPaymentDetails());
-          handlePageLoadingClose();
-          if (sellCryptoError == null) {
-            dispatch(setCurrentTransferSuccess(false));
-            dispatch(initiateSellCryptoTransfer());
-            dispatch(
-              setRouteStateData({
-                transfer: {
-                  fromScreen: 'SellCrypto',
-                },
-              }),
-            );
-            router.push(walletRoutes.sellCryptoConfirm(clientId));
-          } else {
-            toast.error('Some error occurred. Please retry');
-          }
+          return;
         }
+        dispatch(setCurrentTransferSuccess(false));
+        dispatch(initiateSellCryptoTransfer());
+        dispatch(
+          setRouteStateData({
+            transfer: {
+              fromScreen: 'SellCrypto',
+            },
+          }),
+        );
+        router.push(walletRoutes.sellCryptoConfirm(clientId));
       }
     },
-    [
-      dispatch,
-      sellCryptoError,
-      router,
-      clientId,
-      handlePageLoadingClose,
-      handlePageLoading,
-    ],
+    [dispatch, router, clientId, handlePageLoadingClose, handlePageLoading],
   );
 
   const launchWebView = useCallback(
