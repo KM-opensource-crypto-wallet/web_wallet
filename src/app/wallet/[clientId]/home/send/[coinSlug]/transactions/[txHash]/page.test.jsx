@@ -1,0 +1,86 @@
+/**
+ * @jest-environment jsdom
+ *
+ * The details page asks the node for a transaction every 30 s only while it
+ * is not settled. A settled one from the list is not asked again, also when
+ * the node has no details for it (`{data: null}`, e.g. on a token page).
+ *
+ *   npx jest "src/app/wallet/\[clientId\]/home/send/\[coinSlug\]/transactions"
+ */
+import React from 'react';
+import {act, render} from '@testing-library/react';
+import {fetchTransactionByHash} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
+import TransactionDetails from './page';
+
+const TX = '0xabc';
+let mockState;
+
+jest.mock('react-redux', () => ({
+  useSelector: selector => selector(mockState),
+  useDispatch: () => action => action,
+}));
+jest.mock('next/navigation', () => ({useParams: () => ({txHash: '0xabc'})}));
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
+  () => ({
+    selectCurrentCoin: state => state.coin,
+    selectUserCoins: () => [],
+    selectCurrentCoinRecentTransaction: () => null,
+  }),
+);
+jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
+  // The node has nothing for it: the thunk resolves with no data.
+  fetchTransactionByHash: jest.fn(() => ({
+    unwrap: async () => ({recentTransaction: {data: null}}),
+  })),
+}));
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/settings/settingsSelectors',
+  () => ({getLocalCurrency: () => 'USD'}),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/extraData/extraSelectors',
+  () => ({getRouteStateData: () => null}),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice',
+  () => ({setRouteStateData: jest.fn(p => ({type: 'route', p}))}),
+);
+jest.mock('components/PageTitle', () => () => null);
+jest.mock('utils/toast', () => ({showToast: jest.fn()}));
+
+const open = async status => {
+  mockState = {
+    coin: {
+      chain_name: 'ethereum',
+      symbol: 'USDT',
+      type: 'token',
+      transactions: [{link: TX, status, amount: '1', date: Date.now()}],
+    },
+  };
+  await act(async () => {
+    render(<TransactionDetails />);
+  });
+};
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  fetchTransactionByHash.mockClear();
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+  jest.useRealTimers();
+  console.error.mockRestore();
+});
+
+it('does not ask again for a settled transaction from the list', async () => {
+  await open('SUCCESS');
+  await act(async () => jest.advanceTimersByTime(90000));
+  expect(fetchTransactionByHash).toHaveBeenCalledTimes(1);
+});
+
+it('keeps asking for a pending one', async () => {
+  await open('PENDING');
+  await act(async () => jest.advanceTimersByTime(60000));
+  expect(fetchTransactionByHash).toHaveBeenCalledTimes(3);
+});

@@ -13,6 +13,7 @@ import GoBackButton from 'components/GoBackButton';
 import QRCode from 'react-qr-code';
 import {copyToClipboard} from 'utils/copyToClipboard';
 import LightningDropDown from 'src/components/LightningDropDown';
+import InscriptionsNotice from 'src/components/InscriptionsNotice';
 import {useHederaAccountId} from 'src/hooks/useHederaAccount';
 import {getChain} from 'dok-wallet-blockchain-networks/cryptoChain';
 import {
@@ -153,6 +154,7 @@ const ReceiveFunds = () => {
         <Typography variant='h5' className={s.title}>
           Receive funds by providing your address or QR code
         </Typography>
+        <InscriptionsNotice chainName={chainName} isReceive />
 
         <LightningDropDown
           isLightning={isLightning}

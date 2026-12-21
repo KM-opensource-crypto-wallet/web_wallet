@@ -211,6 +211,26 @@ describe('attachDokApiLogging', () => {
     });
   });
 
+  it('replaces UUID and 24-hex ids in the logged path', async () => {
+    const axios = makeAxios();
+    attachDokApiLogging(axios);
+    for (const id of [
+      '3f2b8c1e-7a4d-4e9b-9c2f-1d5e6a7b8c9d',
+      '65a1f0c2b3d4e5f6a7b8c9d0',
+    ]) {
+      const error = {
+        config: {method: 'get', url: `/notification-subscriptions/${id}`},
+        response: {status: 500},
+      };
+      await expect(axios.handlers.onError(error)).rejects.toBe(error);
+    }
+    const paths = Sentry.logger.warn.mock.calls.map(([, attrs]) => attrs.path);
+    expect(paths).toEqual([
+      '/notification-subscriptions/:id',
+      '/notification-subscriptions/:id',
+    ]);
+  });
+
   it('passes successful responses through untouched', () => {
     const axios = makeAxios();
     attachDokApiLogging(axios);

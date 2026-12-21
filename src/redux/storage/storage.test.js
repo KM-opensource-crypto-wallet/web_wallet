@@ -52,6 +52,7 @@ jest.mock('services/logger', () => ({
   },
 }));
 jest.mock('utils/localStorageData', () => ({
+  clearAIDFromLocalStorage: jest.fn(),
   clearWalletConnectStorageCache: jest.fn(async () => {}),
 }));
 jest.mock('dok-wallet-blockchain-networks/security/vaultCore', () => {
@@ -482,6 +483,14 @@ describe('web storage', () => {
         holder.close();
       }
     }, 10000);
+
+    it('removes the referral id a link stored', async () => {
+      const {clearAIDFromLocalStorage} = require('utils/localStorageData');
+      clearAIDFromLocalStorage.mockClear();
+      await bootstrapStorage();
+      await wipeAllLocalData({persistor: {purge: jest.fn(async () => {})}});
+      expect(clearAIDFromLocalStorage).toHaveBeenCalledTimes(1);
+    });
 
     it("removes WalletConnect's own database", async () => {
       const {WALLET_CONNECT_DB_NAME} = require('redux/storage/wipe');

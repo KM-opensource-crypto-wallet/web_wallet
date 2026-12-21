@@ -97,7 +97,6 @@ const TransactionDetails = () => {
   // What this page's own fetch returned; used only when the store has no
   // copy on the selected coin, so the status still updates from the fetch.
   const [fetchedTx, setFetchedTx] = useState(null);
-  const statusRef = useRef(null);
   const routeStateData = useSelector(getRouteStateData);
   const [savedRouteTransaction] = useState(
     () => routeStateData?.TransactionDetails?.transaction ?? null,
@@ -113,6 +112,9 @@ const TransactionDetails = () => {
   const initialTransaction =
     currentCoin?.transactions?.find(t => t.link === txHash) ??
     (savedRouteTransaction?.link === txHash ? savedRouteTransaction : null);
+  // Starts from the list's status, as on mobile: a settled transaction is not
+  // polled, also when the node has no details for it.
+  const statusRef = useRef(initialTransaction?.status);
 
   const reduxTx =
     reduxRecentTransaction?.data?.link === txHash

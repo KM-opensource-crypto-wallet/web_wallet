@@ -6,7 +6,7 @@
  *   npx jest src/components/WalletConnectTransactionModal
  */
 import React from 'react';
-import {act, fireEvent, render, screen} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {useSelector} from 'react-redux';
 import {walletConnect} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {fetchEvmWalletConnectFeeEstimate} from 'dok-wallet-blockchain-networks/service/walletConnectFee';
@@ -108,6 +108,7 @@ const state = {
         clientId: 'c1',
         walletName: 'Main wallet',
         coins: [ethereum],
+        session: {session: {topic: 'topic'}},
         walletData: {session: [ethereum]},
       },
     ],
@@ -154,6 +155,92 @@ it('signs nothing when the warning comes while the password is asked', async () 
   expect(walletConnect).toHaveBeenCalledTimes(1);
 });
 
+it('signs nothing for another session on the same pairing', async () => {
+  cleanup();
+  const otherSession = {
+    ...state,
+    walletConnect: {
+      transactionRequestData: {
+        ...state.walletConnect.transactionRequestData,
+        topic: 'older-topic',
+      },
+    },
+  };
+  useSelector.mockImplementation(selector => selector(otherSession));
+  await act(async () => {
+    render(<WalletConnectTransactionModal visible={true} onClose={onClose} />);
+  });
+  await act(async () => answerFee({gasPrice: '20000000000'}));
+  fireEvent.click(tick());
+  await act(async () => mockConfirmPassword());
+  expect(walletConnect).not.toHaveBeenCalled();
+  expect(rejectSessionRequest).toHaveBeenCalledWith({
+    id: 7,
+    topic: 'older-topic',
+    error: {code: 5000, message: expect.stringMatching(/different address/)},
+  });
+});
+
+// Installs from before one session per pairing: an older wallet holds the
+// same pairing with its own session.
+describe('a pairing held by two wallets', () => {
+  const OTHER = '0x3333333333333333333333333333333333333333';
+  const withOlderHolder = topic => ({
+    ...state,
+    walletConnect: {
+      transactionRequestData: {
+        ...state.walletConnect.transactionRequestData,
+        topic,
+      },
+    },
+    wallets: {
+      ...state.wallets,
+      allWallets: [
+        {
+          clientId: 'c0',
+          walletName: 'Old wallet',
+          coins: [{...ethereum, address: OTHER, privateKey: 'key-9'}],
+          session: {session: {topic: 'older-topic'}},
+          walletData: {session: [{...ethereum, address: OTHER}]},
+        },
+        ...state.wallets.allWallets,
+      ],
+    },
+  });
+  const openAndApprove = async topic => {
+    cleanup();
+    const twoHolders = withOlderHolder(topic);
+    useSelector.mockImplementation(selector => selector(twoHolders));
+    await act(async () => {
+      render(
+        <WalletConnectTransactionModal visible={true} onClose={onClose} />,
+      );
+    });
+    const shown = document.body.textContent;
+    await act(async () => answerFee({gasPrice: '20000000000'}));
+    fireEvent.click(tick());
+    await act(async () => mockConfirmPassword());
+    return shown;
+  };
+
+  it('shows and signs with one wallet', async () => {
+    const shown = await openAndApprove('topic');
+    expect(shown).toMatch(/Main wallet \(/);
+    expect(shown).not.toMatch(/Old wallet/);
+    expect(walletConnect).toHaveBeenCalledWith(
+      expect.objectContaining({walletAddress: OWNER, privateKey: 'key-0'}),
+    );
+  });
+
+  it("refuses a request from the other holder's session", async () => {
+    await openAndApprove('older-topic');
+    expect(walletConnect).not.toHaveBeenCalled();
+    expect(rejectSessionRequest).toHaveBeenCalledWith(
+      expect.objectContaining({topic: 'older-topic'}),
+    );
+  });
+});
+
 it.each([
   [
     'a click beside it',
@@ -167,4 +254,49 @@ it.each([
   close();
   expect(onClose).toHaveBeenCalledTimes(1);
   expect(rejectSessionRequest).toHaveBeenCalledWith({id: 7, topic: 'topic'});
+});
+
+it('shows the text a Tezos message carries', async () => {
+  cleanup();
+  const tezos = {
+    key: 'tezos:NetXdQprcVkpaWU',
+    chain_name: 'tezos',
+    chain_symbol: 'XTZ',
+    symbol: 'XTZ',
+    type: 'coin',
+    decimal: 6,
+    address: 'tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb',
+  };
+  const TEXT = 'Tezos Signed Message: sign in';
+  const hex = Array.from(TEXT, char =>
+    char.charCodeAt(0).toString(16).padStart(2, '0'),
+  ).join('');
+  const micheline = '0501' + TEXT.length.toString(16).padStart(8, '0') + hex;
+  const tezosState = {
+    ...state,
+    walletConnect: {
+      transactionRequestData: {
+        ...state.walletConnect.transactionRequestData,
+        chainId: tezos.key,
+        method: 'tezos_sign',
+        params: {account: tezos.address, payload: micheline},
+      },
+    },
+    wallets: {
+      ...state.wallets,
+      allWallets: [
+        {
+          ...state.wallets.allWallets[0],
+          coins: [tezos],
+          walletData: {session: [tezos]},
+        },
+      ],
+    },
+  };
+  useSelector.mockImplementation(selector => selector(tezosState));
+  await act(async () => {
+    render(<WalletConnectTransactionModal visible={true} onClose={onClose} />);
+  });
+  expect(screen.getByText(TEXT)).toBeTruthy();
+  expect(screen.queryByText(micheline)).toBeNull();
 });

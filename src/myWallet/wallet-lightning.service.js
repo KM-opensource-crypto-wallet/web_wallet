@@ -199,11 +199,12 @@ async function prepareAndSendPayment(phrase, paymentRequest, amount) {
     });
     preparedPayments.remember(sdk, paymentRequest, amount, prepareResponse);
     if (prepareResponse.paymentMethod?.type === 'bitcoinAddress') {
-      const lightningFee =
-        prepareResponse.paymentMethod.feeQuote.speedFast.userFeeSat;
-
+      // Sent at Fast speed (see sendLightning), which costs the SDK's fee plus
+      // the Bitcoin network fee for the broadcast.
+      const fast = prepareResponse.paymentMethod.feeQuote.speedFast;
       return {
-        lightningFee: lightningFee,
+        lightningFee:
+          Number(fast.userFeeSat ?? 0) + Number(fast.l1BroadcastFeeSat ?? 0),
         sparkFee: '',
       };
     }
@@ -369,9 +370,14 @@ export const sendLightning = async (phrase, toAddress, amount) => {
     // Send the token payment. The key is the same for every attempt at this
     // payment, so a repeat after an attempt that got no answer is the same
     // payment to the SDK, not a second one.
+    // A send to a Bitcoin address goes at the speed it was priced at.
+    const options =
+      prepared.response?.paymentMethod?.type === 'bitcoinAddress'
+        ? {type: 'bitcoinAddress', confirmationSpeed: 'fast'}
+        : undefined;
     const sendResponse = await sdk.sendPayment({
       prepareResponse: prepared.response,
-      options: undefined,
+      options,
       idempotencyKey: prepared.idempotencyKey,
     });
     preparedPayments.forget(sdk, toAddress, amount);

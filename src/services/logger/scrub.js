@@ -46,6 +46,13 @@ const EVM_ADDRESS_RE =
 // lowercase, which keeps prose ("Error in fetch ...") from matching.
 const MNEMONIC_RE =
   /\b[a-zA-Z][a-z]{2,7}(?:(?:\s*,\s*|\s+)[a-z]{3,8}){11,23}\b/g;
+// Record ids: UUIDs (install, wallet and alert owner ids) and 24-hex database
+// ids. The 32-hex Support ID has no dashes and no word boundary at 24, so it
+// never matches.
+const ID_SOURCE =
+  '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{24}';
+const ID_RE = new RegExp(`\\b(?:${ID_SOURCE})\\b`, 'g');
+const ID_SEGMENT_RE = new RegExp(`^(?:${ID_SOURCE})$`);
 
 const SENSITIVE_KEY_RE =
   /phrase|mnemonic|seed|privatekey|private_key|privkey|xprv|wif|secret|password|passwd|salt|authorization|accesstoken|access_token|refreshtoken|^pin$|hash$/i;
@@ -64,6 +71,7 @@ export const scrubString = value => {
     .replace(STELLAR_SEED_RE, '[REDACTED_KEY]')
     .replace(WIF_RE, '[REDACTED_KEY]')
     .replace(HEX64_RE, '[REDACTED_HEX]')
+    .replace(ID_RE, '[REDACTED_ID]')
     .replace(EVM_ADDRESS_RE, '$1[REDACTED_ADDRESS]')
     .replace(MNEMONIC_RE, '[REDACTED_MNEMONIC]');
   if (out.length > MAX_STRING_LENGTH) {
@@ -111,4 +119,15 @@ export const stripQuery = url => {
     return url;
   }
   return url.split(/[?#]/)[0];
+};
+
+// `/notification-subscriptions/<id>` → `/notification-subscriptions/:id`.
+export const maskPathIds = path => {
+  if (typeof path !== 'string') {
+    return path;
+  }
+  return path
+    .split('/')
+    .map(segment => (ID_SEGMENT_RE.test(segment) ? ':id' : segment))
+    .join('/');
 };

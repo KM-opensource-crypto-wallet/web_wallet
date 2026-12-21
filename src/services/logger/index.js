@@ -23,7 +23,7 @@
 // server and global in the browser, which is exactly the lifetime we want.
 import {supportIdOf} from 'dok-wallet-blockchain-networks/helper/supportId';
 import * as Sentry from '@sentry/nextjs';
-import {scrubString, stripQuery} from './scrub';
+import {maskPathIds, scrubString, stripQuery} from './scrub';
 import {isDev} from './sentryOptions';
 
 export {isSentryEnabled} from './sentryOptions';
@@ -159,7 +159,7 @@ export const setWhiteLabelContext = ({name, id, host} = {}) => {
 };
 
 // One structured log per failed backend call: method, path, status. No body,
-// no headers, no query string.
+// no headers, no query string, and ids in the path become `:id`.
 export const attachDokApiLogging = axiosInstance => {
   return axiosInstance.interceptors.response.use(
     response => response,
@@ -168,7 +168,7 @@ export const attachDokApiLogging = axiosInstance => {
       const response = error?.response;
       logger.warn('dokapi.failed', {
         method: config.method ? String(config.method).toUpperCase() : undefined,
-        path: stripQuery(config.url),
+        path: maskPathIds(stripQuery(config.url)),
         status: response?.status,
         code: error?.code,
         backend_code: response?.data?.code,
