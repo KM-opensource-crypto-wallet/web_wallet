@@ -81,6 +81,33 @@ it('does not ask again for a settled transaction from the list', async () => {
 
 it('keeps asking for a pending one', async () => {
   await open('PENDING');
-  await act(async () => jest.advanceTimersByTime(60000));
+  // One tick at a time: each answer arrives before the next tick.
+  await act(async () => jest.advanceTimersByTime(30000));
+  await act(async () => jest.advanceTimersByTime(30000));
   expect(fetchTransactionByHash).toHaveBeenCalledTimes(3);
+});
+
+it('keeps asking when a slow first answer says pending', async () => {
+  let answer;
+  fetchTransactionByHash.mockImplementationOnce(() => ({
+    unwrap: () => new Promise(resolve => (answer = resolve)),
+  }));
+  await open('SUCCESS');
+  // The first answer is still on its way when the first 30 s tick comes.
+  await act(async () => jest.advanceTimersByTime(30000));
+  await act(async () =>
+    answer({
+      recentTransaction: {
+        data: {
+          link: TX,
+          status: 'PENDING',
+          amount: '1',
+          from: '0x1',
+          to: '0x2',
+        },
+      },
+    }),
+  );
+  await act(async () => jest.advanceTimersByTime(30000));
+  expect(fetchTransactionByHash).toHaveBeenCalledTimes(2);
 });

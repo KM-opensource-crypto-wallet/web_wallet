@@ -317,6 +317,9 @@ const SendFunds = () => {
             initialAmount:
               currentCoin?.type !== 'token' &&
               validateBigNumberStr(values?.amount),
+            // Max (the whole available amount) follows the balance on
+            // Transfer.
+            sendsAll: new BigNumber(values?.amount).gte(availableAmount),
             isSendFunds: true,
             validName: validAddress ? values?.send : null,
             memo: values?.memo?.trim(),

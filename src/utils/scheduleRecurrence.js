@@ -278,19 +278,29 @@ export const getRemindedOccurrence = (payment, now = Date.now()) => {
 // The occurrence a transfer opened for a payment pays. "Send now" passes the
 // one its card showed (`shownAt`), which stays the one paid even when its
 // time passes before Transfer opens; without it, the one the card shows now.
-// A reminder tap pays the occurrence it reminded of.
+// A reminder tap pays the occurrence its reminder names (`shownAt`), or null
+// when that one is paid or no longer in the schedule; a reminder that names
+// none pays the latest one due (getRemindedOccurrence).
 export const getOccurrenceToOpen = (
   payment,
   {sendNow, shownAt} = {},
   now = Date.now(),
 ) => {
-  if (!sendNow) {
+  const shown = Number(shownAt);
+  const named = Number.isFinite(shown) && shown > 0;
+  if (sendNow) {
+    return named ? shown : getOccurrenceToPay(payment, now);
+  }
+  if (!named) {
     return getRemindedOccurrence(payment, now);
   }
-  const shown = Number(shownAt);
-  return Number.isFinite(shown) && shown > 0
-    ? shown
-    : getOccurrenceToPay(payment, now);
+  const isUnpaidOccurrence =
+    shown > getPaidThrough(payment) &&
+    computeOccurrences({
+      scheduledAt: payment?.scheduledAt,
+      recurrence: payment?.recurrence,
+    }).includes(shown);
+  return isUnpaidOccurrence ? shown : null;
 };
 
 // How a payment changes once a send for `occurrenceAt` has a transaction

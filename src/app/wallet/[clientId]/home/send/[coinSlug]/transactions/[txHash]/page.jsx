@@ -155,8 +155,10 @@ const TransactionDetails = () => {
   }, [recentTx?.status]);
 
   const currentCoinRef = useRef(currentCoin);
+  const fetchingRef = useRef(false);
 
   const fetchTransaction = useCallback(async () => {
+    fetchingRef.current = true;
     setRefreshing(true);
     try {
       const result = await dispatch(
@@ -164,11 +166,15 @@ const TransactionDetails = () => {
       ).unwrap();
       const data = result?.recentTransaction?.data;
       if (data?.link === txHash) {
+        if (data.status) {
+          statusRef.current = data.status;
+        }
         setFetchedTx(data);
       }
     } catch (e) {
       console.error('Error refreshing transaction', e);
     } finally {
+      fetchingRef.current = false;
       setRefreshing(false);
     }
   }, [dispatch, txHash]);
@@ -180,6 +186,10 @@ const TransactionDetails = () => {
       fetchTransaction();
     })();
     const interval = setInterval(() => {
+      // An answer still on its way decides first: it may say pending.
+      if (fetchingRef.current) {
+        return;
+      }
       const upperStatus = statusRef.current?.toUpperCase();
       if (upperStatus === 'SUCCESS' || upperStatus === 'FAILED') {
         clearInterval(interval);
