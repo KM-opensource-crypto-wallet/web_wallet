@@ -135,3 +135,29 @@ it('does not for a link that asks for the whole balance', async () => {
   await open({address: '0xto', amount: '1.5'});
   expect(await next()).toEqual({amount: '1.5', sendsAll: false});
 });
+
+// The form starts over when its first values change, and a fixed-amount
+// Lightning link has its fiat value among them.
+it('keeps a typed recipient when the price refreshes after an invoice link', async () => {
+  const coin = {...mockCoin};
+  Object.assign(mockCoin, {
+    chain_name: 'bitcoin_lightning',
+    symbol: 'BTC',
+    currencyRate: '60000',
+  });
+  // 2500u = 0.0025 BTC
+  mockParams = {address: 'lnbc2500u1pvjluez'};
+  const {rerender} = render(<SendFunds />);
+  await settle();
+  const recipient = () => screen.getByPlaceholderText(/wallet adress/);
+  expect(amountInput().value).toBe('0.0025');
+  await settle(() =>
+    fireEvent.change(recipient(), {target: {value: 'lnbc1500u1pvjluez'}}),
+  );
+  mockCoin.currencyRate = '90000';
+  rerender(<SendFunds />);
+  await settle();
+  const shown = [recipient().value, amountInput().value];
+  Object.assign(mockCoin, coin);
+  expect(shown).toEqual(['lnbc1500u1pvjluez', '0.0015']);
+});

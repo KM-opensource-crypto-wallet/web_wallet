@@ -149,6 +149,10 @@ const SendFunds = () => {
       }),
     [qrAmount, linkMemo, currentCoin?.decimal, currentCoin?.chain_name],
   );
+  // The form starts over when its first values change. The link's fiat value
+  // is one of them, so it keeps the rate the page opened with: a price refresh
+  // must not put the link's recipient back over a typed one.
+  const [linkRate] = useState(currentCoin?.currencyRate);
   const [sendInput, setSendInput] = useState(qrAddress || '');
   const [isDelegationModalVisible, setIsDelegationModalVisible] =
     useState(false);
@@ -421,11 +425,7 @@ const SendFunds = () => {
             send: qrAddress || sendInput,
             amount: linkInvoiceAmount || linkPrefill.amount,
             currencyAmount: linkInvoiceAmount
-              ? multiplyBNWithFixed(
-                  linkInvoiceAmount,
-                  currentCoin?.currencyRate,
-                  2,
-                )
+              ? multiplyBNWithFixed(linkInvoiceAmount, linkRate, 2)
               : '',
             memo: linkPrefill.memo,
             isMax: false,

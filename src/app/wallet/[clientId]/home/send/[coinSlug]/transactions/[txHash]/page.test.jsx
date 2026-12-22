@@ -112,6 +112,24 @@ it('keeps asking when a slow first answer says pending', async () => {
   expect(fetchTransactionByHash).toHaveBeenCalledTimes(2);
 });
 
+it('keeps asking when the first answer takes over a minute and says pending', async () => {
+  let answer;
+  fetchTransactionByHash.mockImplementationOnce(() => ({
+    unwrap: () => new Promise(resolve => (answer = resolve)),
+  }));
+  await open('SUCCESS');
+  await act(async () => jest.advanceTimersByTime(30000));
+  await act(async () => jest.advanceTimersByTime(35000));
+  await act(async () =>
+    answer({
+      recentTransaction: {data: {link: TX, status: 'PENDING', amount: '1'}},
+    }),
+  );
+  expect(fetchTransactionByHash).toHaveBeenCalledTimes(1);
+  await act(async () => jest.advanceTimersByTime(30000));
+  expect(fetchTransactionByHash).toHaveBeenCalledTimes(2);
+});
+
 it('asks again when an answer never comes, and ignores it if it still does', async () => {
   let late;
   fetchTransactionByHash.mockImplementationOnce(() => ({

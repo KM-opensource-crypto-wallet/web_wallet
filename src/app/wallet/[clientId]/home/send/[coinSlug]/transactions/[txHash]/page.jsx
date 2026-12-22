@@ -201,9 +201,10 @@ const TransactionDetails = () => {
       if (request && Date.now() - request.startedAt < REQUEST_WAIT_MS) {
         return;
       }
+      // Settled: not asked again. The timer goes on, because an answer that
+      // took even longer may say pending.
       const upperStatus = statusRef.current?.toUpperCase();
       if (upperStatus === 'SUCCESS' || upperStatus === 'FAILED') {
-        clearInterval(interval);
         return;
       }
       fetchTransaction();

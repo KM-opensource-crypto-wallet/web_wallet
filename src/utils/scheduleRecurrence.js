@@ -47,6 +47,9 @@ const REPEAT_UNIT_BY_TYPE = {
   [REPEAT_TYPE.YEARLY]: 'year',
 };
 
+const isOneTime = payment =>
+  !payment?.recurrence || payment.recurrence.type === REPEAT_TYPE.NONE;
+
 const getRepeatUnit = recurrence => {
   if (recurrence?.type === REPEAT_TYPE.CUSTOM) {
     return recurrence?.unit || CUSTOM_UNIT.DAY;
@@ -201,12 +204,29 @@ export const getPaidThrough = payment => {
   return Number.isFinite(paidThrough) && paidThrough > 0 ? paidThrough : 0;
 };
 
+// An occurrence keeps its local time, so after a move to a time zone with
+// other summer-time dates it can be an hour or so away from the time it had
+// when it was paid, or when its reminder was armed. Occurrences are at least a
+// day apart.
+const CLOCK_CHANGE_MARGIN_MS = 2 * 60 * 60 * 1000;
+
+// Whether the occurrence at `timestamp` is paid (getPaidThrough). The start of
+// a series never moves, so one that starts after the paid occurrence was
+// edited since, and nothing in it is paid yet.
+export const isPaidOccurrence = (payment, timestamp) => {
+  const paidThrough = getPaidThrough(payment);
+  return (
+    paidThrough >= Number(payment?.scheduledAt) &&
+    timestamp <= paidThrough + CLOCK_CHANGE_MARGIN_MS
+  );
+};
+
 // The next occurrence of a payment at or after `now`, as
 // {timestamp, index, total} — index/total let the UI say "3 of 24". A
 // payment stores only its original start; the series is recomputed from
 // `recurrence` (same as the reminder scheduler) so a repeating payment
 // whose first occurrences have fired still resolves to its next one.
-// Occurrences already paid (getPaidThrough) are skipped.
+// Occurrences already paid (isPaidOccurrence) are skipped.
 // Returns null when nothing is left: a one-time payment whose time has
 // passed, or a repeating series that has run through MAX_OCCURRENCES.
 export const getNextOccurrence = (payment, now = Date.now()) => {
@@ -217,9 +237,8 @@ export const getNextOccurrence = (payment, now = Date.now()) => {
     scheduledAt: payment.scheduledAt,
     recurrence: payment.recurrence,
   });
-  const paidThrough = getPaidThrough(payment);
   const index = occurrences.findIndex(
-    timestamp => timestamp >= now && timestamp > paidThrough,
+    timestamp => timestamp >= now && !isPaidOccurrence(payment, timestamp),
   );
   if (index === -1) {
     return null;
@@ -255,7 +274,7 @@ export const getOccurrenceToPay = (payment, now = Date.now()) => {
     return next.timestamp;
   }
   const last = getLastOccurrence(payment);
-  return last && last > getPaidThrough(payment) ? last : null;
+  return last && !isPaidOccurrence(payment, last) ? last : null;
 };
 
 // The occurrence a reminder tap pays: the latest one that has fired and is
@@ -265,20 +284,16 @@ export const getRemindedOccurrence = (payment, now = Date.now()) => {
   if (!payment) {
     return null;
   }
-  const paidThrough = getPaidThrough(payment);
   const fired = computeOccurrences({
     scheduledAt: payment.scheduledAt,
     recurrence: payment.recurrence,
-  }).filter(timestamp => timestamp > paidThrough && timestamp <= now);
+  }).filter(
+    timestamp => timestamp <= now && !isPaidOccurrence(payment, timestamp),
+  );
   return fired.length
     ? fired[fired.length - 1]
     : getOccurrenceToPay(payment, now);
 };
-
-// An occurrence keeps its local time, so after a move to a time zone with
-// other summer-time dates it can be an hour or so away from the time a
-// reminder armed before the move names. Occurrences are at least a day apart.
-const CLOCK_CHANGE_MARGIN_MS = 2 * 60 * 60 * 1000;
 
 // The occurrence a transfer opened for a payment pays. "Send now" passes the
 // one its card showed (`shownAt`), which stays the one paid even when its
@@ -308,25 +323,22 @@ export const getOccurrenceToOpen = (
           timestamp <= now && String(dayjs(timestamp).day()) === weekday,
       )
       .pop();
-    return latest > getPaidThrough(payment) ? latest : null;
+    return latest && !isPaidOccurrence(payment, latest) ? latest : null;
   }
   if (!named) {
     return getRemindedOccurrence(payment, now);
-  }
-  const paidThrough = getPaidThrough(payment);
-  if (shown <= paidThrough) {
-    return null;
   }
   const occurrences = computeOccurrences({
     scheduledAt: payment?.scheduledAt,
     recurrence: payment?.recurrence,
   });
-  const match = occurrences.includes(shown)
-    ? shown
-    : occurrences.find(
-        timestamp => Math.abs(timestamp - shown) <= CLOCK_CHANGE_MARGIN_MS,
-      );
-  return match > paidThrough ? match : null;
+  // A one-time payment never moves with the time zone: only its exact time
+  // counts.
+  const margin = isOneTime(payment) ? 0 : CLOCK_CHANGE_MARGIN_MS;
+  const match = occurrences.find(
+    timestamp => Math.abs(timestamp - shown) <= margin,
+  );
+  return match && !isPaidOccurrence(payment, match) ? match : null;
 };
 
 // How a payment changes once a send for `occurrenceAt` has a transaction
@@ -337,7 +349,7 @@ export const getPaidScheduleChange = (payment, occurrenceAt) => {
   if (!payment) {
     return null;
   }
-  if (!payment.recurrence || payment.recurrence.type === REPEAT_TYPE.NONE) {
+  if (isOneTime(payment)) {
     return {remove: true};
   }
   const paidAt = Number(occurrenceAt);
@@ -348,7 +360,7 @@ export const getPaidScheduleChange = (payment, occurrenceAt) => {
   const left = computeOccurrences({
     scheduledAt: payment.scheduledAt,
     recurrence: payment.recurrence,
-  }).some(timestamp => timestamp > paidThrough);
+  }).some(timestamp => !isPaidOccurrence({...payment, paidThrough}, timestamp));
   return left ? {paidThrough} : {remove: true};
 };
 
