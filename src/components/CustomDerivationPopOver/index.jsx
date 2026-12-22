@@ -27,7 +27,8 @@ const CustomDerivationPopOver = ({selectedItem}) => {
       if (currentCoin?.address === selectedItem?.address) {
         showToast({
           type: 'errorToast',
-          title: "Can't delete selected derive address",
+          title: "Can't delete derive address",
+          message: "You can't delete the selected derive address",
         });
         return;
       }
@@ -38,7 +39,8 @@ const CustomDerivationPopOver = ({selectedItem}) => {
       // Keys are stripped from memory while locked; never copy "undefined".
       showToast({
         type: 'errorToast',
-        title: 'Private key unavailable. Please log in again.',
+        title: 'Private key unavailable',
+        message: 'Please log in again.',
       });
     } else {
       copySecret(selectedItem?.privateKey).then(copied => {
