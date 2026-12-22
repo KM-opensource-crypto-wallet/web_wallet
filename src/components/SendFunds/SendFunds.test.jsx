@@ -209,6 +209,14 @@ describe('the memo of a link', () => {
     expect(memoInput().value).toBe('12345');
   });
 
+  it('stays deleted when the user deleted it, also back at its address', async () => {
+    await open({address: 'rExchange', memo: '12345'});
+    await settle(() => fireEvent.change(memoInput(), {target: {value: ''}}));
+    await typeRecipient('rFriend');
+    await typeRecipient('rExchange');
+    expect(memoInput().value).toBe('');
+  });
+
   it('stays when the user typed another one', async () => {
     await open({address: 'rExchange', memo: '12345'});
     await settle(() => fireEvent.change(memoInput(), {target: {value: '999'}}));

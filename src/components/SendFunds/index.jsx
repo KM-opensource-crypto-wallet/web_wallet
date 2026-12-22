@@ -160,6 +160,9 @@ const SendFunds = () => {
   const [isDelegationLoading, setIsDelegationLoading] = useState(false);
   const dispatch = useDispatch();
   const formikRef = useRef(null);
+  // Whether the link's memo was taken out of the form because the recipient
+  // changed. One the user deleted or changed does not come back.
+  const isLinkMemoTakenRef = useRef(false);
 
   const uuid = useMemo(() => {
     return v4();
@@ -494,16 +497,23 @@ const SendFunds = () => {
                           const text = event.target.value;
                           await setFieldValue('send', text);
                           // The link's memo or tag belongs to its address: it
-                          // goes with it, and comes back with it.
+                          // goes with it, and comes back with it (unless the
+                          // user deleted or changed it before).
                           const linkAddress = qrAddress?.trim();
                           const wasLink = values.send?.trim() === linkAddress;
                           const isLink = text.trim() === linkAddress;
                           if (linkPrefill.memo && wasLink !== isLink) {
-                            const [from, to] = isLink
-                              ? ['', linkPrefill.memo]
-                              : [linkPrefill.memo, ''];
-                            if (values.memo === from) {
-                              await setFieldValue('memo', to);
+                            if (!isLink) {
+                              isLinkMemoTakenRef.current =
+                                values.memo === linkPrefill.memo;
+                              if (isLinkMemoTakenRef.current) {
+                                await setFieldValue('memo', '');
+                              }
+                            } else if (
+                              isLinkMemoTakenRef.current &&
+                              !values.memo
+                            ) {
+                              await setFieldValue('memo', linkPrefill.memo);
                             }
                           }
                           if (!isLightning) {
