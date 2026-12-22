@@ -136,28 +136,83 @@ it('does not for a link that asks for the whole balance', async () => {
   expect(await next()).toEqual({amount: '1.5', sendsAll: false});
 });
 
-// The form starts over when its first values change, and a fixed-amount
-// Lightning link has its fiat value among them.
-it('keeps a typed recipient when the price refreshes after an invoice link', async () => {
+const recipientInput = () => screen.getByPlaceholderText(/wallet adress/);
+const typeRecipient = value =>
+  settle(() => fireEvent.change(recipientInput(), {target: {value}}));
+const fiatInput = () => screen.getAllByPlaceholderText(CRYPTO)[1];
+
+describe('when the price refreshes', () => {
   const coin = {...mockCoin};
-  Object.assign(mockCoin, {
+  afterEach(() => Object.assign(mockCoin, coin));
+  const openAt = async (params, fields) => {
+    Object.assign(mockCoin, fields);
+    mockParams = params;
+    const {rerender} = render(<SendFunds />);
+    await settle();
+    return async currencyRate => {
+      mockCoin.currencyRate = currencyRate;
+      rerender(<SendFunds />);
+      await settle();
+    };
+  };
+  const LIGHTNING = {
     chain_name: 'bitcoin_lightning',
     symbol: 'BTC',
     currencyRate: '60000',
+  };
+
+  // The form starts over when its first values change.
+  it('keeps a recipient typed after an invoice link', async () => {
+    // 2500u = 0.0025 BTC
+    const setRate = await openAt({address: 'lnbc2500u1pvjluez'}, LIGHTNING);
+    expect(amountInput().value).toBe('0.0025');
+    await typeRecipient('lnbc1500u1pvjluez');
+    await setRate('90000');
+    expect(recipientInput().value).toBe('lnbc1500u1pvjluez');
+    expect(amountInput().value).toBe('0.0015');
+    expect(fiatInput().value).toBe('135.00');
   });
-  // 2500u = 0.0025 BTC
-  mockParams = {address: 'lnbc2500u1pvjluez'};
-  const {rerender} = render(<SendFunds />);
-  await settle();
-  const recipient = () => screen.getByPlaceholderText(/wallet adress/);
-  expect(amountInput().value).toBe('0.0025');
-  await settle(() =>
-    fireEvent.change(recipient(), {target: {value: 'lnbc1500u1pvjluez'}}),
-  );
-  mockCoin.currencyRate = '90000';
-  rerender(<SendFunds />);
-  await settle();
-  const shown = [recipient().value, amountInput().value];
-  Object.assign(mockCoin, coin);
-  expect(shown).toEqual(['lnbc1500u1pvjluez', '0.0015']);
+
+  it('shows the new value of an invoice link', async () => {
+    const setRate = await openAt({address: 'lnbc2500u1pvjluez'}, LIGHTNING);
+    expect(fiatInput().value).toBe('150.00');
+    await setRate('90000');
+    expect(amountInput().value).toBe('0.0025');
+    expect(fiatInput().value).toBe('225.00');
+  });
+
+  it('shows the new value of Max, and leaves what the user typed', async () => {
+    const setRate = await openAt({address: '0xto'}, {});
+    await pressMax(0);
+    expect(fiatInput().value).toBe('3.00');
+    await setRate('3');
+    expect(fiatInput().value).toBe('4.50');
+    await type('1');
+    await setRate('4');
+    expect(fiatInput().value).toBe('3.00');
+  });
+});
+
+// A memo or tag from a link is for the link's address only.
+describe('the memo of a link', () => {
+  const coin = {...mockCoin};
+  beforeEach(() => Object.assign(mockCoin, {chain_name: 'ripple', decimal: 6}));
+  afterEach(() => Object.assign(mockCoin, coin));
+  const memoInput = () => screen.getByPlaceholderText('Enter memo');
+
+  it('goes when the address changes, and comes back with it', async () => {
+    await open({address: 'rExchange', memo: '12345'});
+    expect(memoInput().value).toBe('12345');
+    await typeRecipient('rFriend');
+    expect(memoInput().value).toBe('');
+    await typeRecipient('rExchange');
+    expect(memoInput().value).toBe('12345');
+  });
+
+  it('stays when the user typed another one', async () => {
+    await open({address: 'rExchange', memo: '12345'});
+    await settle(() => fireEvent.change(memoInput(), {target: {value: '999'}}));
+    await typeRecipient('rFriend');
+    expect(memoInput().value).toBe('999');
+  });
 });

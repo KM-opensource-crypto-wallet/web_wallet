@@ -152,6 +152,7 @@ const SendFunds = () => {
   // The form starts over when its first values change. The link's fiat value
   // is one of them, so it keeps the rate the page opened with: a price refresh
   // must not put the link's recipient back over a typed one.
+  // The effect on the rate below shows the new value.
   const [linkRate] = useState(currentCoin?.currencyRate);
   const [sendInput, setSendInput] = useState(qrAddress || '');
   const [isDelegationModalVisible, setIsDelegationModalVisible] =
@@ -217,6 +218,20 @@ const SendFunds = () => {
       }
     })();
   }, [availableAmount]);
+
+  // Max and a fixed-amount invoice show their value at the current rate. An
+  // amount the user typed keeps the value they saw or typed next to it.
+  useEffect(() => {
+    const form = formikRef.current;
+    const {send, amount, currencyAmount, isMax} = form?.values || {};
+    if (!amount || !(isMax || (isLightning && getBolt11InvoiceAmount(send)))) {
+      return;
+    }
+    const value = multiplyBNWithFixed(amount, currentCoin?.currencyRate, 2);
+    if (value !== currencyAmount) {
+      form.setFieldValue('currencyAmount', value);
+    }
+  }, [currentCoin?.currencyRate, isLightning]);
 
   const validateRecipientAddress = useCallback(
     async sendValue => {
@@ -478,6 +493,19 @@ const SendFunds = () => {
                         onChange={async event => {
                           const text = event.target.value;
                           await setFieldValue('send', text);
+                          // The link's memo or tag belongs to its address: it
+                          // goes with it, and comes back with it.
+                          const linkAddress = qrAddress?.trim();
+                          const wasLink = values.send?.trim() === linkAddress;
+                          const isLink = text.trim() === linkAddress;
+                          if (linkPrefill.memo && wasLink !== isLink) {
+                            const [from, to] = isLink
+                              ? ['', linkPrefill.memo]
+                              : [linkPrefill.memo, ''];
+                            if (values.memo === from) {
+                              await setFieldValue('memo', to);
+                            }
+                          }
                           if (!isLightning) {
                             return;
                           }
