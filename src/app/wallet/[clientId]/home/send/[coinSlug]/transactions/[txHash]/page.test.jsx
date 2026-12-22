@@ -49,13 +49,15 @@ jest.mock(
 jest.mock('components/PageTitle', () => () => null);
 jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 
-const open = async status => {
+const open = async (status, transactions) => {
   mockState = {
     coin: {
       chain_name: 'ethereum',
       symbol: 'USDT',
       type: 'token',
-      transactions: [{link: TX, status, amount: '1', date: Date.now()}],
+      transactions: transactions ?? [
+        {link: TX, status, amount: '1', date: Date.now()},
+      ],
     },
   };
   await act(async () => {
@@ -146,4 +148,47 @@ it('asks again when an answer never comes, and ignores it if it still does', asy
   );
   await act(async () => jest.advanceTimersByTime(30000));
   expect(fetchTransactionByHash).toHaveBeenCalledTimes(3);
+});
+
+describe('a call that is not a transfer of the token', () => {
+  beforeEach(() => {
+    fetchTransactionByHash.mockImplementation(() => ({
+      unwrap: async () => ({
+        recentTransaction: {
+          data: {
+            isStatusOnly: true,
+            link: TX,
+            status: 'FAILED',
+            blockNumber: 100,
+            blockTimestamp: '0x6553f100',
+            confirmations: 3,
+          },
+        },
+      }),
+    }));
+  });
+
+  it('shows how a stake ended, and keeps its own amount', async () => {
+    await open('PENDING', [
+      {
+        link: TX,
+        status: 'PENDING',
+        amount: '25.5',
+        date: Date.now(),
+        isCreateStaking: true,
+      },
+    ]);
+    const page = document.body.textContent;
+    expect(page).toContain('Failed');
+    expect(page).not.toContain('Pending');
+    expect(page).toContain('25.5');
+    // Settled: not asked again.
+    await act(async () => jest.advanceTimersByTime(90000));
+    expect(fetchTransactionByHash).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no payment when the page has none of its own', async () => {
+    await open('PENDING', []);
+    expect(document.body.textContent).toContain('No transaction data found.');
+  });
 });

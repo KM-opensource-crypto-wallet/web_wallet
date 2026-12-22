@@ -36,6 +36,7 @@ import {
   getCustomizePublicAddress,
 } from 'dok-wallet-blockchain-networks/helper';
 import {decodeEvmCalldata} from 'dok-wallet-blockchain-networks/helper/evmCalldata';
+import {withOnChainStatus} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
 
 // How long one request may keep the page from asking again: some lookups (the
 // Lightning SDK) have no time limit of their own.
@@ -126,7 +127,7 @@ const TransactionDetails = () => {
       : null;
   const recentTx = reduxTx || fetchedTx;
 
-  const transaction = recentTx
+  const refreshedTransaction = recentTx
     ? {
         ...initialTransaction,
         from: recentTx.from,
@@ -151,6 +152,9 @@ const TransactionDetails = () => {
           }),
       }
     : initialTransaction;
+  const transaction = recentTx?.isStatusOnly
+    ? withOnChainStatus(initialTransaction, recentTx)
+    : refreshedTransaction;
 
   useEffect(() => {
     if (recentTx?.status) {
