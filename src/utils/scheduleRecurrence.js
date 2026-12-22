@@ -275,15 +275,22 @@ export const getRemindedOccurrence = (payment, now = Date.now()) => {
     : getOccurrenceToPay(payment, now);
 };
 
+// An occurrence keeps its local time, so after a move to a time zone with
+// other summer-time dates it can be an hour or so away from the time a
+// reminder armed before the move names. Occurrences are at least a day apart.
+const CLOCK_CHANGE_MARGIN_MS = 2 * 60 * 60 * 1000;
+
 // The occurrence a transfer opened for a payment pays. "Send now" passes the
 // one its card showed (`shownAt`), which stays the one paid even when its
 // time passes before Transfer opens; without it, the one the card shows now.
 // A reminder tap pays the occurrence its reminder names (`shownAt`), or null
-// when that one is paid or no longer in the schedule; a reminder that names
-// none pays the latest one due (getRemindedOccurrence).
+// when that one is paid or no longer in the schedule. A weekly reminder names
+// its `weekday` ('0'-'6'): the latest occurrence on that day, or null when it
+// is paid. A reminder that names nothing pays the latest one due
+// (getRemindedOccurrence).
 export const getOccurrenceToOpen = (
   payment,
-  {sendNow, shownAt} = {},
+  {sendNow, shownAt, weekday} = {},
   now = Date.now(),
 ) => {
   const shown = Number(shownAt);
@@ -291,16 +298,35 @@ export const getOccurrenceToOpen = (
   if (sendNow) {
     return named ? shown : getOccurrenceToPay(payment, now);
   }
+  if (!named && weekday) {
+    const latest = computeOccurrences({
+      scheduledAt: payment?.scheduledAt,
+      recurrence: payment?.recurrence,
+    })
+      .filter(
+        timestamp =>
+          timestamp <= now && String(dayjs(timestamp).day()) === weekday,
+      )
+      .pop();
+    return latest > getPaidThrough(payment) ? latest : null;
+  }
   if (!named) {
     return getRemindedOccurrence(payment, now);
   }
-  const isUnpaidOccurrence =
-    shown > getPaidThrough(payment) &&
-    computeOccurrences({
-      scheduledAt: payment?.scheduledAt,
-      recurrence: payment?.recurrence,
-    }).includes(shown);
-  return isUnpaidOccurrence ? shown : null;
+  const paidThrough = getPaidThrough(payment);
+  if (shown <= paidThrough) {
+    return null;
+  }
+  const occurrences = computeOccurrences({
+    scheduledAt: payment?.scheduledAt,
+    recurrence: payment?.recurrence,
+  });
+  const match = occurrences.includes(shown)
+    ? shown
+    : occurrences.find(
+        timestamp => Math.abs(timestamp - shown) <= CLOCK_CHANGE_MARGIN_MS,
+      );
+  return match > paidThrough ? match : null;
 };
 
 // How a payment changes once a send for `occurrenceAt` has a transaction

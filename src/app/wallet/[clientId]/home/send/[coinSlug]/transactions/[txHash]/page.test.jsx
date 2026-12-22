@@ -111,3 +111,21 @@ it('keeps asking when a slow first answer says pending', async () => {
   await act(async () => jest.advanceTimersByTime(30000));
   expect(fetchTransactionByHash).toHaveBeenCalledTimes(2);
 });
+
+it('asks again when an answer never comes, and ignores it if it still does', async () => {
+  let late;
+  fetchTransactionByHash.mockImplementationOnce(() => ({
+    unwrap: () => new Promise(resolve => (late = resolve)),
+  }));
+  await open('PENDING');
+  await act(async () => jest.advanceTimersByTime(30000));
+  expect(fetchTransactionByHash).toHaveBeenCalledTimes(1);
+  await act(async () => jest.advanceTimersByTime(30000));
+  expect(fetchTransactionByHash).toHaveBeenCalledTimes(2);
+  // The old answer says settled; the page goes by the newer one and asks on.
+  await act(async () =>
+    late({recentTransaction: {data: {link: TX, status: 'SUCCESS'}}}),
+  );
+  await act(async () => jest.advanceTimersByTime(30000));
+  expect(fetchTransactionByHash).toHaveBeenCalledTimes(3);
+});

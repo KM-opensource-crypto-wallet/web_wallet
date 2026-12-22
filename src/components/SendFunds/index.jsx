@@ -317,9 +317,13 @@ const SendFunds = () => {
             initialAmount:
               currentCoin?.type !== 'token' &&
               validateBigNumberStr(values?.amount),
-            // Max (the whole available amount) follows the balance on
-            // Transfer.
-            sendsAll: new BigNumber(values?.amount).gte(availableAmount),
+            // Max follows the balance on Transfer; a typed or link amount
+            // never goes above itself, also when it is the whole balance.
+            // Coins picked after Max can leave the amount below what is
+            // available: then it is a plain amount again.
+            sendsAll:
+              !!values?.isMax &&
+              new BigNumber(values?.amount).gte(availableAmount),
             isSendFunds: true,
             validName: validAddress ? values?.send : null,
             memo: values?.memo?.trim(),
@@ -424,6 +428,7 @@ const SendFunds = () => {
                 )
               : '',
             memo: linkPrefill.memo,
+            isMax: false,
           }}
           validationSchema={validationSchemaSendFunds(
             availableAmount,
@@ -479,6 +484,7 @@ const SendFunds = () => {
                           const invoiceAmount = getBolt11InvoiceAmount(text);
                           if (invoiceAmount) {
                             await setFieldValue('amount', invoiceAmount);
+                            await setFieldValue('isMax', false, false);
                             await setFieldValue(
                               'currencyAmount',
                               multiplyBNWithFixed(
@@ -491,6 +497,7 @@ const SendFunds = () => {
                             // The previous recipient was a fixed-amount invoice;
                             // its amount no longer applies to this recipient.
                             await setFieldValue('amount', '');
+                            await setFieldValue('isMax', false, false);
                             await setFieldValue('currencyAmount', '');
                           }
                         }}
@@ -544,6 +551,7 @@ const SendFunds = () => {
                               );
                               await setFieldValue('amount', tempValues);
                               await setFieldValue('currencyAmount', tempAmount);
+                              await setFieldValue('isMax', false, false);
                             }}
                             onBlur={handleBlur('amount')}
                             value={values.amount}
@@ -559,6 +567,7 @@ const SendFunds = () => {
                                   availableAmountCurrency,
                                 );
                                 await setFieldValue('amount', maxAmount + '');
+                                await setFieldValue('isMax', true, false);
                               }}>
                               <p className={s.btnText}>Max</p>
                             </button>
@@ -597,6 +606,7 @@ const SendFunds = () => {
                                 .toFixed(Number(currentCoin?.decimal));
                               await setFieldValue('currencyAmount', tempValues);
                               await setFieldValue('amount', tempAmount);
+                              await setFieldValue('isMax', false, false);
                             }}
                             onBlur={handleBlur('currencyAmount')}
                             value={values.currencyAmount}
@@ -612,6 +622,7 @@ const SendFunds = () => {
                                   availableAmountCurrency,
                                 );
                                 await setFieldValue('amount', maxAmount + '');
+                                await setFieldValue('isMax', true, false);
                               }}>
                               <p className={s.btnText}>Max</p>
                             </button>

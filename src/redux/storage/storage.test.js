@@ -488,8 +488,13 @@ describe('web storage', () => {
       const {clearAIDFromLocalStorage} = require('utils/localStorageData');
       clearAIDFromLocalStorage.mockClear();
       await bootstrapStorage();
-      await wipeAllLocalData({persistor: {purge: jest.fn(async () => {})}});
+      const purge = jest.fn(async () => {});
+      await wipeAllLocalData({persistor: {purge}});
       expect(clearAIDFromLocalStorage).toHaveBeenCalledTimes(1);
+      // First, so that a tab closed half way does not leave it behind.
+      expect(clearAIDFromLocalStorage.mock.invocationCallOrder[0]).toBeLessThan(
+        purge.mock.invocationCallOrder[0],
+      );
     });
 
     it("removes WalletConnect's own database", async () => {

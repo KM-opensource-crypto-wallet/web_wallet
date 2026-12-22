@@ -37,6 +37,10 @@ import {
 } from 'dok-wallet-blockchain-networks/helper';
 import {decodeEvmCalldata} from 'dok-wallet-blockchain-networks/helper/evmCalldata';
 
+// How long one request may keep the page from asking again: some lookups (the
+// Lightning SDK) have no time limit of their own.
+const REQUEST_WAIT_MS = 55 * 1000;
+
 const STATUS_CONFIG = {
   SUCCESS: {label: 'Success', color: '#71C441'},
   PENDING: {label: 'Pending', color: '#ffcc00'},
@@ -155,17 +159,20 @@ const TransactionDetails = () => {
   }, [recentTx?.status]);
 
   const currentCoinRef = useRef(currentCoin);
-  const fetchingRef = useRef(false);
+  // The request on its way ({startedAt}), or null. An answer to an older one
+  // is ignored.
+  const requestRef = useRef(null);
 
   const fetchTransaction = useCallback(async () => {
-    fetchingRef.current = true;
+    const request = {startedAt: Date.now()};
+    requestRef.current = request;
     setRefreshing(true);
     try {
       const result = await dispatch(
         fetchTransactionByHash({txHash, currentCoin: currentCoinRef.current}),
       ).unwrap();
       const data = result?.recentTransaction?.data;
-      if (data?.link === txHash) {
+      if (requestRef.current === request && data?.link === txHash) {
         if (data.status) {
           statusRef.current = data.status;
         }
@@ -174,8 +181,10 @@ const TransactionDetails = () => {
     } catch (e) {
       console.error('Error refreshing transaction', e);
     } finally {
-      fetchingRef.current = false;
-      setRefreshing(false);
+      if (requestRef.current === request) {
+        requestRef.current = null;
+        setRefreshing(false);
+      }
     }
   }, [dispatch, txHash]);
 
@@ -186,8 +195,10 @@ const TransactionDetails = () => {
       fetchTransaction();
     })();
     const interval = setInterval(() => {
-      // An answer still on its way decides first: it may say pending.
-      if (fetchingRef.current) {
+      // An answer still on its way decides first: it may say pending. One
+      // that never comes does not stop the page from asking again.
+      const request = requestRef.current;
+      if (request && Date.now() - request.startedAt < REQUEST_WAIT_MS) {
         return;
       }
       const upperStatus = statusRef.current?.toUpperCase();
