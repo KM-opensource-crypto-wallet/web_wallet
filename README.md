@@ -2,56 +2,13 @@ This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next
 
 ## Setup
 
-You need to perform, following steps for different white label app to run on locally. If you not setup and by default open localhost. it will consider as "Dok Wallet" app. 
+The backend chooses the brand by the address the site is opened with. To run it on your computer as KIML Wallet, open it under an address that the backend knows as KIML Wallet:
 
-Run following command on terminal for mac of setup another hosts
-```
-sudo vi /etc/hosts
-```
-It will open hosts file in vi editor in the terminal of the mac. 
-You need to add another host ``dokwallet_local`` after the localhost.
-</br>
-</br>
-After you edit above hosts. the file "hosts" should look like below.
-```
-##
-# Host Database
-#
-# localhost is used to configure the loopback interface
-# when the system is booting.  Do not change this entry.
-##
-127.0.0.1       localhost dokwallet_local
-255.255.255.255 broadcasthost
-::1             localhost
+1. Open the hosts file: `sudo vi /etc/hosts`
+2. Add that address to the line of `127.0.0.1`, after `localhost`.
+3. Start the site and open that address with port 3000.
 
-
-```
-
-
-## How to add new white label app
-
-You need to update ``hostInfo`` variable in "helper.js" file.
-</br>Currently We have following host
-```angular2html
-const dokWalletInfo = {
-  iconFolderName: 'dokwallet',
-  appName: 'DOK WALLET',
-};
-
-const pegasi51Info = {
-  iconFolderName: '51pegasi',
-  appName: '51PEGASI',
-};
-
-const hostInfo = {
-  dokwallet_local: dokWalletInfo,
-  ['www.dokwallet.app']: dokWalletInfo,
-  ['www.51pegasi.ltd']: pegasi51Info,
-  '51pegasi_local': pegasi51Info,
-};
-
-```
-We have 2 apps dokwallet and 51pegasi. when we add new app add appName and add icon Folder in the assets folder similar to other one. 
+A new brand is added in the backend. Only Google Drive backup needs its addresses here, in `src/whitelabel/serverBrand.js`.
 
 ## Crypto Provider for buy coins
 
@@ -67,10 +24,7 @@ following server-side environment variables in `.env`:
 # Each brand's client MUST belong to the SAME Google Cloud project as that
 # brand's mobile app client, otherwise web cannot see backups created on
 # mobile (appDataFolder is per-project). The brand is resolved per-request
-# from the Host header (src/whitelabel/serverBrand.js); localhost and
-# unknown hosts fall back to DOK.
-DOK_WALLET_GOOGLE_WEB_CLIENT_ID=
-DOK_WALLET_GOOGLE_WEB_CLIENT_SECRET=
+# from the Host header (src/whitelabel/serverBrand.js).
 KIML_WALLET_GOOGLE_WEB_CLIENT_ID=
 KIML_WALLET_GOOGLE_WEB_CLIENT_SECRET=
 
@@ -167,13 +121,13 @@ Open a new issue from the [Issues](https://github.com/KM-opensource-crypto-walle
 - **Feature request**: an improvement you would like to see in the web app.
 - **General issue**: anything else, such as a question about the code or the documentation.
 
-Fill in every field the template asks for. For a bug, that includes the app (DOK Wallet or KIML Wallet), the page address, your browser and device, the steps that lead to the problem, and what you expected.
+Fill in every field the template asks for. For a bug, that includes the page address, your browser and device, the steps that lead to the problem, and what you expected.
 
 Never put your recovery phrase, private keys, wallet password or backup file in an issue, a screenshot or a log.
 
 Security problems do not belong in an issue: report them privately as described in [SECURITY.md](./SECURITY.md#reporting-a-vulnerability).
 
-For help with your own wallet, funds or account, contact [DOK Wallet](https://t.me/dokwallet) or [KIML Wallet](https://t.me/kimlwallet) support instead.
+For help with your own wallet, funds or account, contact [KIML Wallet](https://t.me/kimlwallet) support instead.
 
 ## Security
 
@@ -181,14 +135,14 @@ How the web app protects keys and funds, and how to report a vulnerability priva
 
 ## Bug bounty
 
-DOK Wallet (Moreover4u2 Ltd) and KIML Wallet (KIML View Ltd) pay for valid security reports by severity: see [Rewards](#rewards). Report every security issue privately as described in [SECURITY.md](./SECURITY.md#reporting-a-vulnerability), never in a public issue.
+KIML Wallet (KIML View Ltd) pays for valid security reports by severity: see [Rewards](#rewards). Report every security issue privately as described in [SECURITY.md](./SECURITY.md#reporting-a-vulnerability), never in a public issue.
 
 ### Scope
 
-Everything that DOK Wallet and KIML Wallet run is in scope:
+Everything that KIML Wallet runs is in scope:
 
 - The iOS and Android apps ([mobile_app](https://github.com/KM-opensource-crypto-wallet/mobile_app)).
-- The web wallets at app.dokwallet.com and app.kimlwallet.com ([web_wallet](https://github.com/KM-opensource-crypto-wallet/web_wallet)).
+- The web wallet at app.kimlwallet.com ([web_wallet](https://github.com/KM-opensource-crypto-wallet/web_wallet)).
 - The shared chain code ([blockchains](https://github.com/KM-opensource-crypto-wallet/blockchains)).
 - Our backend APIs and the RPC proxy the apps call.
 - Our smart contracts, including the EIP-7702 batch contract (`BatchExecutor`).
@@ -246,13 +200,13 @@ Please keep the details private until 30 days after we have released a fix, so u
 
 ### Safe harbor
 
-If you make a good-faith effort to follow this policy, Moreover4u2 Ltd and KIML View Ltd:
+If you make a good-faith effort to follow this policy, KIML View Ltd:
 
-- consider your research authorised;
+- considers your research authorised;
 - will not take legal action against you or ask anyone to, including under computer misuse laws or our terms of service;
 - will make it known that you acted under this policy if anyone else takes action against you.
 
-If you are unsure whether something is allowed, ask us at support@dokwallet.com before you test it.
+If you are unsure whether something is allowed, ask us at support@kimlwallet.com before you test it.
 
 ## Learn More
 
