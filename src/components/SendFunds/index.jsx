@@ -53,6 +53,10 @@ import {getBolt11InvoiceAmount} from 'dok-wallet-blockchain-networks/helper/bolt
 import ModalAddressPoisoningWarning from 'components/ModalAddressPoisoningWarning';
 import useAddressPoisoningCheck from 'src/hooks/useAddressPoisoningCheck';
 import {useHederaRecipientLookup} from 'src/hooks/useHederaAccount';
+import {
+  hasConflictingPaymentFields,
+  PAYMENT_LINK_CONFLICT_TOAST,
+} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 import {getSendLinkPrefill} from './linkPrefill';
 
 const HEDERA_LOOKUP_DEBOUNCE_MS = 400;
@@ -91,9 +95,16 @@ const SendFunds = () => {
   const currentCoin = useSelector(selectCurrentCoin);
   const routes = useAppRoutes();
   const searchParams = useSearchParams();
-  const qrAddress = searchParams.get('address');
-  const qrAmount = searchParams.get('amount');
-  const linkMemo = searchParams.get('memo');
+  // A link that names a field twice does not say clearly what to pay: nothing
+  // of it is filled in.
+  const isLinkRefused = useMemo(
+    () => hasConflictingPaymentFields(searchParams.toString()),
+    [searchParams],
+  );
+  const getLinkField = name => (isLinkRefused ? null : searchParams.get(name));
+  const qrAddress = getLinkField('address');
+  const qrAmount = getLinkField('amount');
+  const linkMemo = getLinkField('memo');
   const localCurrency = useSelector(getLocalCurrency);
   const transferData = useSelector(getTransferData);
   const isBitcoin = isBitcoinChain(currentCoin?.chain_name);
@@ -167,6 +178,12 @@ const SendFunds = () => {
   const uuid = useMemo(() => {
     return v4();
   }, []);
+
+  useEffect(() => {
+    if (isLinkRefused) {
+      showToast(PAYMENT_LINK_CONFLICT_TOAST);
+    }
+  }, [isLinkRefused]);
 
   const availableAmount = useMemo(() => {
     const amount =

@@ -20,6 +20,7 @@ import ModalConfirmTransaction from '../ModalConfirmTransaction';
 import {handleUnclaimedData} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import styles from './BtcLightningUnclaimedData.module.css';
 import {getCustomizePublicAddress} from 'dok-wallet-blockchain-networks/helper';
+import {isClaimableDeposit} from 'dok-wallet-blockchain-networks/helper/lightningDeposits';
 
 export const BtcLightningUnclaimedData = ({hideModal}) => {
   const [activeRejectIndex, setActiveRejectIndex] = useState(null);
@@ -155,6 +156,7 @@ export const BtcLightningUnclaimedData = ({hideModal}) => {
         {unClaimedData?.length > 0 ? (
           unClaimedData.map((item, index) => {
             const showInput = activeRejectIndex === index;
+            const isClaimable = isClaimableDeposit(item);
             return (
               <div key={`${item.txid}-${index}`} className={styles.card}>
                 {loadingIndex === index ? (
@@ -234,6 +236,13 @@ export const BtcLightningUnclaimedData = ({hideModal}) => {
                     {/* Divider */}
                     <div className={styles.divider} />
 
+                    {!isClaimable && (
+                      <p className={styles.tooSmallText}>
+                        Too small to claim now: the fee is as high as the
+                        deposit or higher. The fee can fall later.
+                      </p>
+                    )}
+
                     {/* Address Input Section */}
                     {showInput ? (
                       <div className={styles.refundSection}>
@@ -312,6 +321,7 @@ export const BtcLightningUnclaimedData = ({hideModal}) => {
 
                         <button
                           className={styles.buttonPrimary}
+                          disabled={!isClaimable}
                           onClick={() => setConfirmationIndex(index)}>
                           <CheckCircle
                             sx={{fontSize: 20}}

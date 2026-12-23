@@ -33,6 +33,7 @@ import {
   isStakingChain,
   getStakignKey,
 } from 'dok-wallet-blockchain-networks/helper';
+import {isClaimableDeposit} from 'dok-wallet-blockchain-networks/helper/lightningDeposits';
 import {getVisibleDeriveAddresses} from 'dok-wallet-blockchain-networks/service/bitcoinHdAddress';
 import ModalConfirmTransaction from 'components/ModalConfirmTransaction';
 import {toast} from 'react-toastify';
@@ -109,6 +110,9 @@ const SendScreen = () => {
   const listOfUnClaimedDeposits = useMemo(() => {
     return currentCoin?.listOfUnClaimedDeposits || [];
   }, [currentCoin]);
+  // Deposits smaller than their fee do not open the window by themselves.
+  const claimableDepositCount =
+    listOfUnClaimedDeposits.filter(isClaimableDeposit).length;
 
   useEffect(() => {
     if (currentCoin?.address) {
@@ -132,11 +136,11 @@ const SendScreen = () => {
     // Anonymous function: the react-hooks compiler lint flags setState calls
     // made directly in an effect body; the same update here is accepted.
     (() => {
-      if (listOfUnClaimedDeposits?.length && !isLoading) {
+      if (claimableDepositCount && !isLoading) {
         setModalUnclaimDepositVisible(true);
       }
     })();
-  }, [isLoading, listOfUnClaimedDeposits?.length]);
+  }, [isLoading, claimableDepositCount]);
 
   const onPressAddAddresses = useCallback(() => {
     dispatch(addEVMAndTronDeriveAddresses());

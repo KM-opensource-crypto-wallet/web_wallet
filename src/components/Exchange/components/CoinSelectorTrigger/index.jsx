@@ -11,6 +11,8 @@ const CoinSelectorTrigger = ({option, onPress}) => {
   const symbol = option?.options?.symbol?.toUpperCase();
   const icon = option?.options?.icon;
   const chainName = option?.options?.chain_display_name;
+  // Set only when another coin has the same symbol and network.
+  const contractLabel = option?.options?.contract_label;
 
   return (
     <button
@@ -33,6 +35,7 @@ const CoinSelectorTrigger = ({option, onPress}) => {
       <div className={s.labelBox}>
         <p className={s.symbol}>{symbol || 'Select coin'}</p>
         {!!chainName && <p className={s.chain}>{chainName}</p>}
+        {!!contractLabel && <p className={s.chain}>{contractLabel}</p>}
       </div>
       <KeyboardArrowDownIcon sx={{fontSize: 18, color: 'var(--gray)'}} />
     </button>

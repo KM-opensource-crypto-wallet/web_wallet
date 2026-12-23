@@ -51,7 +51,10 @@ import {
   selectSelectedExchangeChain,
 } from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSelectors';
 import PageTitle from 'components/PageTitle';
-import {calculateEstimateFee} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import {
+  calculateEstimateFee,
+  fetchTokenTransferFee,
+} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import icons from 'assets/images/icons';
 import ValidatorItem from 'components/ValidatorItem';
 import {getSellCryptoRequestDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
@@ -90,6 +93,8 @@ const FeeSummaryBox = ({
   isEip1559,
   estimatedFee,
   maxNetworkFee,
+  tokenTransferFee,
+  tokenSymbol,
   children,
 }) => {
   const formatFee = value =>
@@ -113,6 +118,20 @@ const FeeSummaryBox = ({
           {maxNetworkFee != null && (
             <InfoRow label={'Max Fee'} value={formatFee(maxNetworkFee)} />
           )}
+        </>
+      )}
+      {/* What the token itself takes, in the token; the fees above are paid in
+          the network's coin. Only for a token that takes a fee. */}
+      {!!tokenTransferFee && (
+        <>
+          <InfoRow
+            label={'Token Fee'}
+            value={`${tokenTransferFee.tokenFee} ${tokenSymbol}`}
+          />
+          <InfoRow
+            label={'Receiver Gets'}
+            value={`${tokenTransferFee.receiverGets} ${tokenSymbol}`}
+          />
         </>
       )}
       {maxTotalDisplay != null && (
@@ -479,7 +498,6 @@ const CommonTransfer = () => {
         numberOfStakeAccount: isStakingScreen
           ? transferData?.currentCoin?.staking?.length || 0
           : null,
-        phrase,
         router,
       }),
     );
@@ -511,8 +529,25 @@ const CommonTransfer = () => {
     isStakingRewards,
     isCreateStaking,
     isDeactivateStaking,
-    phrase,
     router,
+  ]);
+
+  // Once per payment, beside the network fee and never holding it up: what
+  // the token itself takes from the amount.
+  const tokenFeeCoinId = transferData?.currentCoin?._id;
+  const tokenFeeTo = transferData?.toAddress;
+  const tokenFeeAmount = transferData?.amount;
+  useEffect(() => {
+    if (isSendFundScreen || isSellCryptoScreen) {
+      dispatch(fetchTokenTransferFee());
+    }
+  }, [
+    dispatch,
+    isSendFundScreen,
+    isSellCryptoScreen,
+    tokenFeeCoinId,
+    tokenFeeTo,
+    tokenFeeAmount,
   ]);
 
   useEffect(() => {
@@ -644,6 +679,11 @@ const CommonTransfer = () => {
     isEip1559,
     estimatedFee: transferData?.estimatedFee,
     maxNetworkFee: transferData?.maxNetworkFee,
+    tokenTransferFee:
+      isSendFundScreen || isSellCryptoScreen
+        ? transferData?.tokenTransferFee
+        : null,
+    tokenSymbol: transferData?.currentCoin?.symbol,
   };
 
   const currencyRate =

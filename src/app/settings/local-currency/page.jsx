@@ -32,6 +32,11 @@ const LocalCurrency = () => {
             className={s.list}
             key={index}
             onClick={() => {
+              // Setting it drops every known rate until the refresh below,
+              // which only follows a change.
+              if (item.id === localCurrency) {
+                return;
+              }
               isButtonClick.current = true;
               dispatch(setLocalCurrency(item.id));
             }}>

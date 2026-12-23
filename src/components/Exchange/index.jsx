@@ -57,7 +57,6 @@ import {
   setExchangeFields,
 } from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
 import {
-  getCustomizePublicAddress,
   isEVMChain,
   isMemoSupportChain,
   isSwapApprovalChain,
@@ -70,6 +69,7 @@ import {
   buildExchangePairKey,
   createDebounced,
   getSmartDefaultAmount,
+  getSwapCoinDetails,
 } from 'dok-wallet-blockchain-networks/helper/exchangeHelpers';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {currencySymbol} from 'data/currency';
@@ -166,45 +166,8 @@ const Exchange = () => {
     [dispatch, debouncedFetchQuotes, selectedFromAsset?.decimal],
   );
 
-  // Finds, per wallet, the matching coin for a picked option; mirrors the
-  // wallet the current selection belongs to.
   const getCoinDetails = useCallback(
-    coinDetails => {
-      let selectedCoinDetails = {};
-      let selectedWalletDetails = {};
-      let possibleCoinDetails = [];
-      for (let i = 0; i < allWallets.length; i++) {
-        const tempWallet = allWallets[i];
-        const tempCoinDetails = tempWallet?.coins.find(
-          item =>
-            item?.symbol?.toUpperCase() ===
-              coinDetails?.options?.symbol?.toUpperCase() &&
-            item?.chain_name === coinDetails?.options?.chain_name,
-        );
-        if (tempWallet?.clientId === currentWalletClientId && tempCoinDetails) {
-          selectedCoinDetails = tempCoinDetails;
-          selectedWalletDetails = tempWallet;
-        }
-        if (tempCoinDetails) {
-          const tempAddress = tempCoinDetails?.address;
-          possibleCoinDetails.push({
-            label: `${tempWallet?.walletName}: ${getCustomizePublicAddress(
-              tempAddress,
-            )}`,
-            value: tempAddress,
-            options: {
-              coinDetails: tempCoinDetails,
-              walletDetails: tempWallet,
-            },
-          });
-        }
-      }
-      if (!selectedCoinDetails?.symbol && possibleCoinDetails.length) {
-        selectedCoinDetails = possibleCoinDetails[0].options.coinDetails;
-        selectedWalletDetails = possibleCoinDetails[0].options.walletDetails;
-      }
-      return {selectedCoinDetails, possibleCoinDetails, selectedWalletDetails};
-    },
+    option => getSwapCoinDetails({option, allWallets, currentWalletClientId}),
     [allWallets, currentWalletClientId],
   );
 

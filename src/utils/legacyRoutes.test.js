@@ -277,3 +277,28 @@ describe('resolveLegacyRoute: unknown paths', () => {
     expect(resolve('')).toBeNull();
   });
 });
+
+describe('resolveLegacyRoute: a payment link that names a field twice', () => {
+  it.each([
+    ['currency', 'currency=ethereum:ETH&currency=ethereum:USDT&address=0x1'],
+    ['address', 'currency=ethereum:ETH&address=0x1&address=0x2'],
+  ])('opens the wallet Home and says why (%s)', (_field, search) => {
+    expect(resolve('/home/send/send-funds', search)).toEqual({
+      path: '/wallet/w1/home',
+      toast: expect.stringContaining('twice'),
+      toastTitle: 'Payment link not used',
+    });
+  });
+
+  it('still opens a link that repeats the same value', () => {
+    expect(
+      resolve(
+        '/home/send/send-funds',
+        'currency=ethereum:USDT&currency=ethereum:USDT&address=0x1',
+      ),
+    ).toEqual({
+      path: '/wallet/w1/home/send/ethereum-usdt/send-funds',
+      query: 'address=0x1',
+    });
+  });
+});
