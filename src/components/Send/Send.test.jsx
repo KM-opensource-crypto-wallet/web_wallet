@@ -3,7 +3,7 @@
  *
  * Lightning deposits that wait to be claimed. The window opens by itself only
  * for one that is worth claiming; the button opens it for any, because the
- * window is the only place that shows a small deposit and can refund it.
+ * window is the only place that shows a small deposit.
  *
  *   npx jest src/components/Send/Send.test.jsx
  */

@@ -341,7 +341,7 @@ const SendScreen = () => {
             )}
             <div className={s.actionBtnList}>
               {/* The window does not open by itself for small deposits, and
-                  only there they can be seen and refunded. */}
+                  only there they can be seen. */}
               {listOfUnClaimedDeposits.length > 0 && (
                 <button
                   className={s.button}
