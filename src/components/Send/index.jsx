@@ -340,6 +340,15 @@ const SendScreen = () => {
               </>
             )}
             <div className={s.actionBtnList}>
+              {/* The window does not open by itself for small deposits, and
+                  only there they can be seen and refunded. */}
+              {listOfUnClaimedDeposits.length > 0 && (
+                <button
+                  className={s.button}
+                  onClick={() => setModalUnclaimDepositVisible(true)}>
+                  {`DEPOSITS WAITING (${listOfUnClaimedDeposits.length})`}
+                </button>
+              )}
               <button
                 className={s.button}
                 onClick={() => router.push(routes.coin.transactions())}>

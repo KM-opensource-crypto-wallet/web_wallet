@@ -467,7 +467,10 @@ const Exchange = () => {
   // a rateId/provider that belongs to the previous amount.
   const isQuoteStaleForAmount = amountFrom !== lastQuotedAmount;
 
+  // The amounts and provider of a quote outlive a coin that was switched off.
   const isButtonDisabled =
+    !selectedFromAsset?.symbol ||
+    !selectedToAsset?.symbol ||
     !validateNumber(amountFrom) ||
     !validateNumber(amountTo) ||
     !selectedExchangeChain ||
