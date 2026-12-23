@@ -85,6 +85,24 @@ export const listSealedKeys = () => sealedKv.keys();
 
 const isBrowser = () => typeof window !== 'undefined';
 
+// key -> its last save or removal that has not finished. How long a value
+// takes to encrypt differs, so two saves started together could land in the
+// wrong order and the older one would stay: each waits for the one before it.
+const lastWrites = new Map();
+const inOrder = (key, write) => {
+  const previous = lastWrites.get(key) ?? Promise.resolve();
+  // A failed write is reported to its own caller and holds up nothing.
+  const current = previous.catch(() => {}).then(write);
+  const forget = () => {
+    if (lastWrites.get(key) === current) {
+      lastWrites.delete(key);
+    }
+  };
+  lastWrites.set(key, current);
+  current.then(forget, forget);
+  return current;
+};
+
 // The key is captured before the await: a sealStorage() that lands while the
 // bootstrap promise settles must not turn an in-flight call into a read or
 // write with a null key. The captured key is still the right one for whatever
@@ -108,16 +126,20 @@ export const sealedStorage = {
       addBreadcrumb('storage', 'sealed.write_dropped', {key}, 'debug');
       return;
     }
-    await bootstrapStorage();
-    await writeSealed(key, value, stateKey);
+    await inOrder(key, async () => {
+      await bootstrapStorage();
+      await writeSealed(key, value, stateKey);
+    });
   },
   removeItem: async key => {
     if (!isBrowser()) {
       return;
     }
     // Purge/reset is an explicit user action and may run while locked.
-    await bootstrapStorage();
-    await sealedKv.remove(key);
+    await inOrder(key, async () => {
+      await bootstrapStorage();
+      await sealedKv.remove(key);
+    });
   },
 };
 
@@ -126,4 +148,5 @@ export const __resetSealedForTests = () => {
   readKey = null;
   writable = false;
   droppedWrites = 0;
+  lastWrites.clear();
 };

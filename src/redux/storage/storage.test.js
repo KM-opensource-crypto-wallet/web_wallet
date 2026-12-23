@@ -401,6 +401,73 @@ describe('web storage', () => {
       unsealStorage(key);
       expect(await sealedStorage.getItem('persist:wallets')).toBe(slice);
     });
+
+    describe('saves of one key in quick succession', () => {
+      const vaultCore = jest.requireMock(
+        'dok-wallet-blockchain-networks/security/vaultCore',
+      );
+      let releaseFirst;
+      beforeEach(async () => {
+        unsealStorage(await deriveStateKey(generateDek()));
+        enableSealedWrites();
+        // The first value takes longer to encrypt than the ones after it.
+        const encrypt = vaultCore.encryptString;
+        const gate = new Promise(resolve => {
+          releaseFirst = resolve;
+        });
+        jest
+          .spyOn(vaultCore, 'encryptString')
+          .mockImplementationOnce(async (...args) => {
+            await gate;
+            return encrypt(...args);
+          });
+      });
+      afterEach(() => {
+        vaultCore.encryptString.mockRestore();
+      });
+
+      it('the newest value stays, however long an older one takes', async () => {
+        const older = sealedStorage.setItem('persist:wallets', 'older');
+        const newer = sealedStorage.setItem('persist:wallets', 'newer');
+        setTimeout(releaseFirst, 20);
+        // persistor.flush() waits for the last write only.
+        await newer;
+        expect(await sealedStorage.getItem('persist:wallets')).toBe('newer');
+        await older;
+        expect(await sealedStorage.getItem('persist:wallets')).toBe('newer');
+      });
+
+      it('a removed entry does not come back with a late save', async () => {
+        const save = sealedStorage.setItem('persist:wallets', slice);
+        const removal = sealedStorage.removeItem('persist:wallets');
+        setTimeout(releaseFirst, 20);
+        await Promise.all([save, removal]);
+        expect(await listSealedKeys()).toEqual([]);
+      });
+
+      it('another key does not wait', async () => {
+        const slow = sealedStorage.setItem('persist:wallets', slice);
+        await sealedStorage.setItem('persist:sellCrypto', 'other');
+        expect(await listSealedKeys()).toEqual(['persist:sellCrypto']);
+        releaseFirst();
+        await slow;
+      });
+    });
+
+    it('a save that fails is reported and does not stop the next one', async () => {
+      unsealStorage(await deriveStateKey(generateDek()));
+      enableSealedWrites();
+      await bootstrapStorage();
+      const set = jest
+        .spyOn(sealedKv, 'set')
+        .mockRejectedValueOnce(new Error('idb write failed'));
+      const failing = sealedStorage.setItem('persist:wallets', 'older');
+      const next = sealedStorage.setItem('persist:wallets', 'newer');
+      await expect(failing).rejects.toThrow('idb write failed');
+      await next;
+      set.mockRestore();
+      expect(await sealedStorage.getItem('persist:wallets')).toBe('newer');
+    });
   });
 
   describe('secureStore (IndexedDB adapter)', () => {
