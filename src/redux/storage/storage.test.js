@@ -551,6 +551,34 @@ describe('web storage', () => {
       }
     }, 10000);
 
+    it('leaves nothing of saves that were still waiting', async () => {
+      const vaultCore = jest.requireMock(
+        'dok-wallet-blockchain-networks/security/vaultCore',
+      );
+      const encrypt = vaultCore.encryptString;
+      const slow = jest
+        .spyOn(vaultCore, 'encryptString')
+        .mockImplementation(async (...args) => {
+          await new Promise(resolve => setTimeout(resolve, 60));
+          return encrypt(...args);
+        });
+      try {
+        await bootstrapStorage();
+        unsealStorage(await deriveStateKey(generateDek()));
+        enableSealedWrites();
+        const saves = [
+          sealedStorage.setItem('persist:wallets', 'older'),
+          sealedStorage.setItem('persist:wallets', 'newer'),
+        ];
+        await wipeAllLocalData({persistor: {purge: jest.fn(async () => {})}});
+        await Promise.allSettled(saves);
+        const names = (await indexedDB.databases()).map(db => db.name);
+        expect(names).not.toContain('dok-state');
+      } finally {
+        slow.mockRestore();
+      }
+    });
+
     it('removes the referral id a link stored', async () => {
       const {clearAIDFromLocalStorage} = require('utils/localStorageData');
       clearAIDFromLocalStorage.mockClear();

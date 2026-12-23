@@ -235,6 +235,17 @@ it('fills in nothing from a link that names a field twice', async () => {
   );
 });
 
+it('drops the recipient of an earlier link when the next one is refused', async () => {
+  mockParams = 'address=0xearlier&amount=1';
+  const {rerender} = render(<SendFunds />);
+  await settle();
+  expect(document.body.innerHTML).toMatch(/0xearlier/);
+  mockParams = 'address=0xfirst&amount=1&address=0xsecond';
+  rerender(<SendFunds />);
+  await settle();
+  expect(document.body.innerHTML).not.toMatch(/0xearlier|0xfirst|0xsecond/);
+});
+
 it('uses a link that repeats the same value', async () => {
   showToast.mockClear();
   await open('address=0xfirst&amount=1&amount=1');

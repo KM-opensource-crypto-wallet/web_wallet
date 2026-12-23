@@ -457,7 +457,7 @@ const SendFunds = () => {
           innerRef={formikRef}
           enableReinitialize={true}
           initialValues={{
-            send: qrAddress || sendInput,
+            send: isLinkRefused ? '' : qrAddress || sendInput,
             amount: linkInvoiceAmount || linkPrefill.amount,
             currencyAmount: linkInvoiceAmount
               ? multiplyBNWithFixed(linkInvoiceAmount, linkRate, 2)

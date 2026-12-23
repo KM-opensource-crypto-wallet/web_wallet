@@ -20,13 +20,18 @@ import ModalConfirmTransaction from '../ModalConfirmTransaction';
 import {handleUnclaimedData} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import styles from './BtcLightningUnclaimedData.module.css';
 import {getCustomizePublicAddress} from 'dok-wallet-blockchain-networks/helper';
-import {isClaimableDeposit} from 'dok-wallet-blockchain-networks/helper/lightningDeposits';
+import {
+  getDepositKey,
+  isClaimableDeposit,
+} from 'dok-wallet-blockchain-networks/helper/lightningDeposits';
 
 export const BtcLightningUnclaimedData = ({hideModal}) => {
   const [activeRejectIndex, setActiveRejectIndex] = useState(null);
   const [destinationAddress, setDestinationAddress] = useState('');
   const [addressValidationError, setAddressValidationError] = useState(false);
-  const [confirmationIndex, setConfirmationIndex] = useState(null);
+  // The deposit whose password window is open. Not its place in the list,
+  // which can change while the password is asked.
+  const [confirmingKey, setConfirmingKey] = useState(null);
   const [loadingIndex, setLoadingIndex] = useState(null);
   const currentCoin = useSelector(selectCurrentCoin);
   const unClaimedData = useMemo(() => {
@@ -38,7 +43,7 @@ export const BtcLightningUnclaimedData = ({hideModal}) => {
   const handleApprove = useCallback(
     async (item, index) => {
       try {
-        setConfirmationIndex(null);
+        setConfirmingKey(null);
         setLoadingIndex(index);
         await dispatch(
           handleUnclaimedData({
@@ -322,7 +327,7 @@ export const BtcLightningUnclaimedData = ({hideModal}) => {
                         <button
                           className={styles.buttonPrimary}
                           disabled={!isClaimable}
-                          onClick={() => setConfirmationIndex(index)}>
+                          onClick={() => setConfirmingKey(getDepositKey(item))}>
                           <CheckCircle
                             sx={{fontSize: 20}}
                             htmlColor='var(--title)'
@@ -337,9 +342,9 @@ export const BtcLightningUnclaimedData = ({hideModal}) => {
                 )}
                 <ModalConfirmTransaction
                   hideModal={() => {
-                    setConfirmationIndex(null);
+                    setConfirmingKey(null);
                   }}
-                  visible={confirmationIndex === index}
+                  visible={isClaimable && confirmingKey === getDepositKey(item)}
                   onSuccess={() => handleApprove(item, index)}
                 />
               </div>

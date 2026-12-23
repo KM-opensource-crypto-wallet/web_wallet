@@ -22,7 +22,7 @@ import {
 } from 'myWallet/lightningSessions';
 import {deleteDatabase} from './idb';
 import {resetBootstrap} from './bootstrap';
-import {sealStorage} from './sealedStorage';
+import {sealStorage, settleSealedWrites} from './sealedStorage';
 import {STATE_DB_NAME, stateDatabase} from './stateDb';
 import {SECURE_DB_NAME} from 'security/secureStore';
 
@@ -58,6 +58,9 @@ export const wipeAllLocalData = async ({persistor} = {}) => {
   });
   await attempt('vault', () => vault.destroy());
   sealStorage();
+  // A save that is still waiting would create the database again after its
+  // deletion.
+  await settleSealedWrites();
   resetBootstrap();
   await attempt('close', async () => {
     await secureStore.close();

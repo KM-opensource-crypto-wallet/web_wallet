@@ -103,6 +103,14 @@ const inOrder = (key, write) => {
   return current;
 };
 
+/**
+ * Waits for the saves and removals that were under way. After sealStorage()
+ * no new save starts, so nothing is written any more once this resolves.
+ */
+export const settleSealedWrites = async () => {
+  await Promise.allSettled([...lastWrites.values()]);
+};
+
 // The key is captured before the await: a sealStorage() that lands while the
 // bootstrap promise settles must not turn an in-flight call into a read or
 // write with a null key. The captured key is still the right one for whatever
