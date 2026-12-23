@@ -11,7 +11,9 @@ import {shouldDropEvent} from './eventFilters';
 import {captureCallerStack, isForeignLog} from './logFilters';
 
 // Support wants `tx_hash` searchable; it is public chain data.
-export const EVENT_ALLOW_KEYS = ['tx_hash'];
+// `white_label_id` is the brand's public id (a 24-hex id the id scrubber would
+// otherwise remove), used to filter events and logs by white label.
+export const EVENT_ALLOW_KEYS = ['tx_hash', 'white_label_id'];
 // Console breadcrumbs are context for an error, not the log stream; the full
 // stream is in Logs. Dropping `log`/`debug` keeps the 50-entry ring useful.
 const CONSOLE_BREADCRUMB_LEVELS = new Set([

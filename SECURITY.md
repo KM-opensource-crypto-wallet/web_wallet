@@ -1,13 +1,13 @@
 # Security
 
-How the DOK Wallet and KIML Wallet web apps protect your keys and funds, and how to report a security problem.
+How the KIML Wallet web app protects your keys and funds, and how to report a security problem.
 
 ## Reporting a vulnerability
 
 Do not open a public issue, discussion or pull request for a security problem. Report it privately in either of these ways:
 
 - Open a [private vulnerability report](https://github.com/KM-opensource-crypto-wallet/web_wallet/security/advisories/new) (the **Security** tab of this repository, then **Report a vulnerability**). Only you and our maintainers can see it.
-- Email support@dokwallet.com with the subject **Security report**.
+- Email support@kimlwallet.com with the subject **Security report**.
 
 Describe what you found, which app, version or service it affects, the steps to reproduce it or a proof of concept, and what an attacker could do with it. We reply within 3 business days, keep you updated while we work on a fix, and tell you when it is released.
 
@@ -15,7 +15,7 @@ Valid reports are rewarded by our bug bounty. Its scope, rules, rewards and safe
 
 ## Security architecture
 
-The DOK Wallet and KIML Wallet web apps are non-custodial: only the user holds the keys, and nobody else, including us, can move their funds.
+The KIML Wallet web app is non-custodial: only the user holds the keys, and nobody else, including us, can move their funds.
 
 ### Keys stay in the browser
 
@@ -51,6 +51,6 @@ The DOK Wallet and KIML Wallet web apps are non-custodial: only the user holds t
 
 ### Limits
 
-- Malicious browser extensions, malware on the computer, or a phishing copy of the site can defeat these protections. Use only app.dokwallet.com and app.kimlwallet.com.
+- Malicious browser extensions, malware on the computer, or a phishing copy of the site can defeat these protections. Use only app.kimlwallet.com.
 - Balances, history, fees, nonces and unspent outputs (UTXOs) come from blockchain RPC providers and our RPC proxy, or from a custom RPC URL you add. The wallet does not run a light client, so it trusts what those providers return. A dishonest provider cannot sign anything, but it can show wrong balances, and the fees, nonces and UTXOs it returns go into the transactions you sign: it could raise a fee or make a transaction fail or get stuck. The send screen shows the fee before you confirm. The Solana priority fee is capped; EVM gas prices are not.
 - Recovery phrases written down or stored outside the wallet are outside its protection.

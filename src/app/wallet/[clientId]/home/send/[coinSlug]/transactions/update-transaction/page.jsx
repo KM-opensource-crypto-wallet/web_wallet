@@ -48,7 +48,13 @@ const UpdateTransaction = () => {
   // The tick belongs to one fetched transaction: fetching again clears it.
   const [checkedFor, setCheckedFor] = useState(null);
   const checked = !!fetchedTransaction && checkedFor === fetchedTransaction;
-  const isSpeedUpDisabled = !!check && (check.blocked || !checked);
+  // No Speed up fee means the payment cannot be sent again as it is. Each
+  // button waits for its quote: its gas limit and fee caps are what is signed.
+  const isSpeedUpDisabled =
+    transactionData?.speedUpFee == null ||
+    !transactionData?.speedUpQuoted ||
+    (!!check && (check.blocked || !checked));
+  const isCancelDisabled = !transactionData?.cancelQuoted;
 
   useEffect(() => {
     return () => {
@@ -68,7 +74,7 @@ const UpdateTransaction = () => {
     if (!pendingAction) {
       return;
     }
-    const {tx, isCancel} = pendingAction;
+    const {tx, isCancel, quoted} = pendingAction;
     dispatch(
       sendPendingTransactions({
         from: tx?.extraPendingTransactionData?.from,
@@ -78,6 +84,9 @@ const UpdateTransaction = () => {
         nonce: tx?.extraPendingTransactionData?.nonce,
         pendingTxHash: tx?.extraPendingTransactionData?.txHash,
         isCancelTransaction: isCancel,
+        // The caps of the fee shown: a replacement that now needs more is
+        // not signed.
+        quoted,
         router: router,
         isFromUpdateScreen: true,
       }),
@@ -86,7 +95,10 @@ const UpdateTransaction = () => {
 
   const askPassword = isCancel => {
     const tx = transactionData?.transactionData;
-    setPendingAction(current => current ?? {isCancel, tx});
+    const quoted = isCancel
+      ? transactionData?.cancelQuoted
+      : transactionData?.speedUpQuoted;
+    setPendingAction(current => current ?? {isCancel, tx, quoted});
   };
 
   const renderBox = () => {
@@ -135,9 +147,17 @@ const UpdateTransaction = () => {
         </div>
         <div className={styles.box}>
           <div className={styles.itemView}>
-            <p className={styles.title}>{'Network Fee'}</p>
+            <p className={styles.title}>{'Speed up fee (max)'}</p>
             <p className={styles.boxBalance}>
-              {`${transactionData.transactionFee} ${currentCoin?.chain_symbol}`}
+              {transactionData?.speedUpFee == null
+                ? 'Not available'
+                : `${transactionData.speedUpFee} ${currentCoin?.chain_symbol}`}
+            </p>
+          </div>
+          <div className={styles.itemView}>
+            <p className={styles.title}>{'Cancel fee (max)'}</p>
+            <p className={styles.boxBalance}>
+              {`${transactionData?.cancelFee} ${currentCoin?.chain_symbol}`}
             </p>
           </div>
         </div>
@@ -293,8 +313,12 @@ const UpdateTransaction = () => {
             <button
               className={styles.button}
               onClick={() => askPassword(true)}
-              disabled={isSubmitting}
-              style={isSubmitting ? {backgroundColor: 'var(--gray)'} : {}}>
+              disabled={isSubmitting || isCancelDisabled}
+              style={
+                isSubmitting || isCancelDisabled
+                  ? {backgroundColor: 'var(--gray)'}
+                  : {}
+              }>
               Cancel transaction
             </button>
           </>

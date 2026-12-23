@@ -67,7 +67,11 @@ const LegacyRouteRedirect = ({fallbackToHome = false}) => {
       return;
     }
     if (resolved.toast) {
-      showToast({type: 'errorToast', title: resolved.toast});
+      showToast({
+        type: 'errorToast',
+        title: 'Currency not found',
+        message: resolved.toast,
+      });
     }
     router.replace(
       resolved.query ? `${resolved.path}?${resolved.query}` : resolved.path,

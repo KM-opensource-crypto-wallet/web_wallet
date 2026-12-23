@@ -36,6 +36,11 @@ import {
   getCustomizePublicAddress,
 } from 'dok-wallet-blockchain-networks/helper';
 import {decodeEvmCalldata} from 'dok-wallet-blockchain-networks/helper/evmCalldata';
+import {withOnChainStatus} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
+
+// How long one request may keep the page from asking again: some lookups (the
+// Lightning SDK) have no time limit of their own.
+const REQUEST_WAIT_MS = 55 * 1000;
 
 const STATUS_CONFIG = {
   SUCCESS: {label: 'Success', color: '#71C441'},
@@ -97,7 +102,6 @@ const TransactionDetails = () => {
   // What this page's own fetch returned; used only when the store has no
   // copy on the selected coin, so the status still updates from the fetch.
   const [fetchedTx, setFetchedTx] = useState(null);
-  const statusRef = useRef(null);
   const routeStateData = useSelector(getRouteStateData);
   const [savedRouteTransaction] = useState(
     () => routeStateData?.TransactionDetails?.transaction ?? null,
@@ -113,6 +117,9 @@ const TransactionDetails = () => {
   const initialTransaction =
     currentCoin?.transactions?.find(t => t.link === txHash) ??
     (savedRouteTransaction?.link === txHash ? savedRouteTransaction : null);
+  // Starts from the list's status, as on mobile: a settled transaction is not
+  // polled, also when the node has no details for it.
+  const statusRef = useRef(initialTransaction?.status);
 
   const reduxTx =
     reduxRecentTransaction?.data?.link === txHash
@@ -120,7 +127,7 @@ const TransactionDetails = () => {
       : null;
   const recentTx = reduxTx || fetchedTx;
 
-  const transaction = recentTx
+  const refreshedTransaction = recentTx
     ? {
         ...initialTransaction,
         from: recentTx.from,
@@ -145,6 +152,9 @@ const TransactionDetails = () => {
           }),
       }
     : initialTransaction;
+  const transaction = recentTx?.isStatusOnly
+    ? withOnChainStatus(initialTransaction, recentTx)
+    : refreshedTransaction;
 
   useEffect(() => {
     if (recentTx?.status) {
@@ -153,21 +163,32 @@ const TransactionDetails = () => {
   }, [recentTx?.status]);
 
   const currentCoinRef = useRef(currentCoin);
+  // The request on its way ({startedAt}), or null. An answer to an older one
+  // is ignored.
+  const requestRef = useRef(null);
 
   const fetchTransaction = useCallback(async () => {
+    const request = {startedAt: Date.now()};
+    requestRef.current = request;
     setRefreshing(true);
     try {
       const result = await dispatch(
         fetchTransactionByHash({txHash, currentCoin: currentCoinRef.current}),
       ).unwrap();
       const data = result?.recentTransaction?.data;
-      if (data?.link === txHash) {
+      if (requestRef.current === request && data?.link === txHash) {
+        if (data.status) {
+          statusRef.current = data.status;
+        }
         setFetchedTx(data);
       }
     } catch (e) {
       console.error('Error refreshing transaction', e);
     } finally {
-      setRefreshing(false);
+      if (requestRef.current === request) {
+        requestRef.current = null;
+        setRefreshing(false);
+      }
     }
   }, [dispatch, txHash]);
 
@@ -178,9 +199,16 @@ const TransactionDetails = () => {
       fetchTransaction();
     })();
     const interval = setInterval(() => {
+      // An answer still on its way decides first: it may say pending. One
+      // that never comes does not stop the page from asking again.
+      const request = requestRef.current;
+      if (request && Date.now() - request.startedAt < REQUEST_WAIT_MS) {
+        return;
+      }
+      // Settled: not asked again. The timer goes on, because an answer that
+      // took even longer may say pending.
       const upperStatus = statusRef.current?.toUpperCase();
       if (upperStatus === 'SUCCESS' || upperStatus === 'FAILED') {
-        clearInterval(interval);
         return;
       }
       fetchTransaction();

@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in the DOK Wallet or KIML Wallet web app is not working as expected.
+description: Something in the KIML Wallet web app is not working as expected.
 title: '[Bug]: '
 labels: ['bug']
 body:
@@ -11,21 +11,12 @@ body:
         **Never share your recovery phrase, private keys, wallet password or backup file**, here or anywhere else. We will never ask for them.
 
         Found a security issue? Do not open an issue. [Report it privately](https://github.com/KM-opensource-crypto-wallet/web_wallet/blob/main/SECURITY.md#reporting-a-vulnerability) instead.
-  - type: dropdown
-    id: app
-    attributes:
-      label: App
-      options:
-        - DOK Wallet
-        - KIML Wallet
-    validations:
-      required: true
   - type: input
     id: url
     attributes:
       label: Page address
       description: Remove anything after a question mark.
-      placeholder: https://app.dokwallet.com/home
+      placeholder: https://app.kimlwallet.com/home
     validations:
       required: true
   - type: input

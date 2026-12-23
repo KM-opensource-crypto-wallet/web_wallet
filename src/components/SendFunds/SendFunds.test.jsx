@@ -1,0 +1,226 @@
+/**
+ * @jest-environment jsdom
+ *
+ * `sendsAll` tells the transfer to follow the balance. Only the Max button
+ * sets it: a typed or link amount equal to the whole balance never goes above
+ * itself.
+ *
+ *   npx jest src/components/SendFunds
+ */
+import React from 'react';
+import {act, fireEvent, render, screen} from '@testing-library/react';
+import {updateCurrentTransferData} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import SendFunds from '.';
+
+const mockCoin = {
+  chain_name: 'ethereum',
+  symbol: 'ETH',
+  type: 'coin',
+  address: '0xown',
+  totalAmount: '1.5',
+  currencyRate: '2',
+  decimal: 18,
+};
+let mockParams = {};
+
+jest.mock('react-redux', () => ({
+  useSelector: selector => selector(),
+  useDispatch: () => action => action,
+}));
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({push: jest.fn()}),
+  useSearchParams: () => ({get: key => mockParams[key] ?? null}),
+}));
+jest.mock('src/hooks/useAppRoutes', () => ({
+  useAppRoutes: () => ({coin: {transfer: () => '/transfer'}}),
+}));
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/settings/settingsSelectors',
+  () => ({getLocalCurrency: () => 'USD'}),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice',
+  () => ({
+    calculateEstimateFee: jest.fn(),
+    updateCurrentTransferData: jest.fn(),
+  }),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSelector',
+  () => ({getTransferData: () => ({})}),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
+  () => ({
+    selectCurrentCoin: () => mockCoin,
+    selectCurrentWallet: () => ({clientId: 'w1'}),
+  }),
+);
+jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
+  revokeDelegation: jest.fn(),
+}));
+jest.mock('dok-wallet-blockchain-networks/cryptoChain', () => ({
+  getChain: () => ({isValidAddress: async () => true}),
+}));
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice',
+  () => ({setExchangeSuccess: jest.fn()}),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice',
+  () => ({setRouteStateData: jest.fn()}),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/batchTransaction/batchTransactionSlice',
+  () => ({addBatchTransaction: jest.fn()}),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/customRpc/customRpcSelectors',
+  () => ({getCustomRPCWithData: () => null, selectAllCustomRpc: () => ({})}),
+);
+jest.mock('src/hooks/useAddressPoisoningCheck', () => () => ({
+  poisonWarning: null,
+  checkPoisoningThenProceed: (_, proceed) => proceed(),
+}));
+jest.mock('src/hooks/useHederaAccount', () => ({
+  useHederaRecipientLookup: () => ({status: 'idle'}),
+}));
+jest.mock('src/utils/toast', () => ({showToast: jest.fn()}));
+jest.mock('components/PageTitle', () => () => null);
+jest.mock('components/InscriptionsNotice', () => () => null);
+jest.mock('components/ModalSend', () => () => null);
+jest.mock('components/ModalDelegation', () => () => null);
+jest.mock('components/ModalAddressPoisoningWarning', () => () => null);
+
+const CRYPTO = /amount of Crypto to send/;
+const amountInput = () => screen.getAllByPlaceholderText(CRYPTO)[0];
+const settle = action =>
+  act(async () => {
+    action?.();
+    await new Promise(resolve => setTimeout(resolve, 20));
+  });
+const open = async params => {
+  mockParams = params;
+  render(<SendFunds />);
+  await settle();
+};
+const next = async () => {
+  await settle(() => fireEvent.click(screen.getByText('Next')));
+  expect(updateCurrentTransferData).toHaveBeenCalledTimes(1);
+  const {amount, sendsAll} = updateCurrentTransferData.mock.calls[0][0];
+  return {amount, sendsAll};
+};
+const pressMax = index =>
+  settle(() => fireEvent.click(screen.getAllByText('Max')[index]));
+const type = value =>
+  settle(() => fireEvent.change(amountInput(), {target: {value}}));
+
+beforeEach(() => updateCurrentTransferData.mockClear());
+
+it.each([0, 1])('follows the balance after Max (button %i)', async index => {
+  await open({address: '0xto'});
+  await pressMax(index);
+  expect(await next()).toEqual({amount: '1.5', sendsAll: true});
+});
+
+it('does not after typing the whole balance, also when Max came first', async () => {
+  await open({address: '0xto'});
+  await pressMax(0);
+  await type('1');
+  await type('1.5');
+  expect(await next()).toEqual({amount: '1.5', sendsAll: false});
+});
+
+it('does not for a link that asks for the whole balance', async () => {
+  await open({address: '0xto', amount: '1.5'});
+  expect(await next()).toEqual({amount: '1.5', sendsAll: false});
+});
+
+const recipientInput = () => screen.getByPlaceholderText(/wallet adress/);
+const typeRecipient = value =>
+  settle(() => fireEvent.change(recipientInput(), {target: {value}}));
+const fiatInput = () => screen.getAllByPlaceholderText(CRYPTO)[1];
+
+describe('when the price refreshes', () => {
+  const coin = {...mockCoin};
+  afterEach(() => Object.assign(mockCoin, coin));
+  const openAt = async (params, fields) => {
+    Object.assign(mockCoin, fields);
+    mockParams = params;
+    const {rerender} = render(<SendFunds />);
+    await settle();
+    return async currencyRate => {
+      mockCoin.currencyRate = currencyRate;
+      rerender(<SendFunds />);
+      await settle();
+    };
+  };
+  const LIGHTNING = {
+    chain_name: 'bitcoin_lightning',
+    symbol: 'BTC',
+    currencyRate: '60000',
+  };
+
+  // The form starts over when its first values change.
+  it('keeps a recipient typed after an invoice link', async () => {
+    // 2500u = 0.0025 BTC
+    const setRate = await openAt({address: 'lnbc2500u1pvjluez'}, LIGHTNING);
+    expect(amountInput().value).toBe('0.0025');
+    await typeRecipient('lnbc1500u1pvjluez');
+    await setRate('90000');
+    expect(recipientInput().value).toBe('lnbc1500u1pvjluez');
+    expect(amountInput().value).toBe('0.0015');
+    expect(fiatInput().value).toBe('135.00');
+  });
+
+  it('shows the new value of an invoice link', async () => {
+    const setRate = await openAt({address: 'lnbc2500u1pvjluez'}, LIGHTNING);
+    expect(fiatInput().value).toBe('150.00');
+    await setRate('90000');
+    expect(amountInput().value).toBe('0.0025');
+    expect(fiatInput().value).toBe('225.00');
+  });
+
+  it('shows the new value of Max, and leaves what the user typed', async () => {
+    const setRate = await openAt({address: '0xto'}, {});
+    await pressMax(0);
+    expect(fiatInput().value).toBe('3.00');
+    await setRate('3');
+    expect(fiatInput().value).toBe('4.50');
+    await type('1');
+    await setRate('4');
+    expect(fiatInput().value).toBe('3.00');
+  });
+});
+
+// A memo or tag from a link is for the link's address only.
+describe('the memo of a link', () => {
+  const coin = {...mockCoin};
+  beforeEach(() => Object.assign(mockCoin, {chain_name: 'ripple', decimal: 6}));
+  afterEach(() => Object.assign(mockCoin, coin));
+  const memoInput = () => screen.getByPlaceholderText('Enter memo');
+
+  it('goes when the address changes, and comes back with it', async () => {
+    await open({address: 'rExchange', memo: '12345'});
+    expect(memoInput().value).toBe('12345');
+    await typeRecipient('rFriend');
+    expect(memoInput().value).toBe('');
+    await typeRecipient('rExchange');
+    expect(memoInput().value).toBe('12345');
+  });
+
+  it('stays deleted when the user deleted it, also back at its address', async () => {
+    await open({address: 'rExchange', memo: '12345'});
+    await settle(() => fireEvent.change(memoInput(), {target: {value: ''}}));
+    await typeRecipient('rFriend');
+    await typeRecipient('rExchange');
+    expect(memoInput().value).toBe('');
+  });
+
+  it('stays when the user typed another one', async () => {
+    await open({address: 'rExchange', memo: '12345'});
+    await settle(() => fireEvent.change(memoInput(), {target: {value: '999'}}));
+    await typeRecipient('rFriend');
+    expect(memoInput().value).toBe('999');
+  });
+});

@@ -8,7 +8,7 @@ import React, {
   useEffect,
   useMemo,
 } from 'react';
-import {useSelector, useDispatch} from 'react-redux';
+import {useSelector, useDispatch, useStore} from 'react-redux';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {sendFunds} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
@@ -62,6 +62,13 @@ import AdvancedFeesSheet from 'components/AdvancedFeesSheet';
 import useAdvancedFees from 'src/hooks/useAdvancedFees';
 import {useHederaRecipientLookup} from 'src/hooks/useHederaAccount';
 import {getChain} from 'dok-wallet-blockchain-networks/cryptoChain';
+import {showToast} from 'utils/toast';
+import {
+  getShownTransfer,
+  hasTransferChanged,
+  TRANSFER_CHANGED_MESSAGE,
+  TRANSFER_CHANGED_TITLE,
+} from 'dok-wallet-blockchain-networks/helper/transferConfirm';
 
 // One label/value line of a details or fee box.
 const InfoRow = ({label, value}) => (
@@ -147,9 +154,12 @@ const CommonTransfer = () => {
   const sellCryptoRequestDetails = useSelector(getSellCryptoRequestDetails);
   const isFetchingRef = useRef(false);
   const isPauseCalculateFees = useRef(false);
+  // The amount and fee on screen when the user clicked Confirm.
+  const confirmedTransferRef = useRef(null);
 
   const [estimateStatus, setEstimateStatus] = useState('pending'); // 'pending' | 'success' | 'failed'
   const dispatch = useDispatch();
+  const store = useStore();
   const routeData = useSelector(getRouteStateData);
   const routeStateData = routeData?.transfer;
   const fromScreen = routeStateData?.fromScreen;
@@ -551,6 +561,22 @@ const CommonTransfer = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const readShownTransfer = useCallback(
+    () =>
+      getShownTransfer(store.getState(), {
+        sendsTransferAmount:
+          isSendFundScreen || isSellCryptoScreen || isStakingScreen,
+        isExchange: isExchangeScreen,
+      }),
+    [
+      store,
+      isSendFundScreen,
+      isSellCryptoScreen,
+      isStakingScreen,
+      isExchangeScreen,
+    ],
+  );
+
   const onSuccess = useCallback(async () => {
     setShowConfirmModal(false);
     await delay(300);
@@ -562,13 +588,25 @@ const CommonTransfer = () => {
         setIsQuoteExpired(true);
         return;
       }
+      // A fee estimate already on its way can change the amount or the fee
+      // while the password is asked: send only what was confirmed.
+      if (
+        hasTransferChanged(confirmedTransferRef.current, readShownTransfer())
+      ) {
+        showToast({
+          type: 'errorToast',
+          title: TRANSFER_CHANGED_TITLE,
+          message: TRANSFER_CHANGED_MESSAGE,
+        });
+        return;
+      }
       await submitTransferData();
     } finally {
       // Resume fee polling after a failed/expired send; a successful send
       // navigates away anyway.
       isPauseCalculateFees.current = false;
     }
-  }, [submitTransferData, quoteExpiresAt]);
+  }, [submitTransferData, quoteExpiresAt, readShownTransfer]);
 
   const handleSubmitForm = () => {
     // The panel can be collapsed with an invalid tip, so re-check here.
@@ -580,6 +618,7 @@ const CommonTransfer = () => {
       setIsQuoteExpired(true);
       return;
     }
+    confirmedTransferRef.current = readShownTransfer();
     setShowConfirmModal(true);
     isPauseCalculateFees.current = true;
   };

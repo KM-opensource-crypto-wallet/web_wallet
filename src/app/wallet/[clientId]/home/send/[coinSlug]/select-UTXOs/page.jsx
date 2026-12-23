@@ -2,7 +2,10 @@
 import {useAppRoutes} from 'src/hooks/useAppRoutes';
 import AddressTypeBadge from 'components/AddressTypeBadge';
 import GoBackButton from 'components/GoBackButton';
-import {getCustomizePublicAddress} from 'dok-wallet-blockchain-networks/helper';
+import {
+  getCustomizePublicAddress,
+  sumUtxoValues,
+} from 'dok-wallet-blockchain-networks/helper';
 import {
   clearSelectedUTXOs,
   setCurrentTransferData,
@@ -128,10 +131,7 @@ const SelectUTXOs = () => {
     const selectedUTXOs = allUTXOs.flatMap(item =>
       item.data.filter(tx => tx.isSelected),
     );
-    const selectedUTXOsValue = selectedUTXOs.reduce(
-      (acc, item) => (acc += item.value),
-      0,
-    );
+    const selectedUTXOsValue = sumUtxoValues(selectedUTXOs);
     dispatch(setCurrentTransferData({selectedUTXOsValue, selectedUTXOs}));
     router.push(routes.coin.sendFunds());
   };

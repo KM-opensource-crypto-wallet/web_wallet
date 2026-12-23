@@ -1,4 +1,4 @@
-import {scrubObject, scrubString, stripQuery} from './scrub';
+import {maskPathIds, scrubObject, scrubString, stripQuery} from './scrub';
 
 const MNEMONIC =
   'abandon ability able about above absent absorb abstract absurd abuse access accident';
@@ -301,5 +301,60 @@ describe('stripQuery', () => {
   it('handles relative paths and garbage', () => {
     expect(stripQuery('/v1/coins?x=1')).toBe('/v1/coins');
     expect(stripQuery(undefined)).toBe(undefined);
+  });
+});
+
+describe('record ids', () => {
+  const UUID = '3f2b8c1e-7a4d-4e9b-9c2f-1d5e6a7b8c9d';
+  const OBJECT_ID = '65a1f0c2b3d4e5f6a7b8c9d0';
+
+  it('redacts UUIDs and 24-hex ids in text', () => {
+    expect(scrubString(`GET /notification-subscriptions/${UUID} failed`)).toBe(
+      'GET /notification-subscriptions/[REDACTED_ID] failed',
+    );
+    expect(scrubString(`{"userId":"${UUID}","_id":"${OBJECT_ID}"}`)).toBe(
+      '{"userId":"[REDACTED_ID]","_id":"[REDACTED_ID]"}',
+    );
+    expect(scrubString(UUID.toUpperCase())).toBe('[REDACTED_ID]');
+  });
+
+  it('leaves the 32-hex Support ID and other hex lengths alone', () => {
+    const supportId = '0123456789abcdef0123456789abcdef';
+    expect(scrubString(`support ${supportId}`)).toBe(`support ${supportId}`);
+    expect(scrubObject({'user.id': supportId})).toEqual({
+      'user.id': supportId,
+    });
+    expect(scrubString('selector 0xa9059cbb')).toBe('selector 0xa9059cbb');
+    expect(scrubString('a'.repeat(23))).toBe('a'.repeat(23));
+    expect(scrubString('a'.repeat(25))).toBe('a'.repeat(25));
+  });
+
+  it('keeps an allow-listed tx_hash', () => {
+    expect(scrubObject({tx_hash: HEX64}, {allowKeys: ['tx_hash']})).toEqual({
+      tx_hash: HEX64,
+    });
+  });
+});
+
+describe('maskPathIds', () => {
+  it('replaces id path segments with :id', () => {
+    expect(
+      maskPathIds(
+        '/notification-subscriptions/3f2b8c1e-7a4d-4e9b-9c2f-1d5e6a7b8c9d',
+      ),
+    ).toBe('/notification-subscriptions/:id');
+    expect(
+      maskPathIds(
+        'https://api.example.com/exchange-transactions/65a1f0c2b3d4e5f6a7b8c9d0',
+      ),
+    ).toBe('https://api.example.com/exchange-transactions/:id');
+  });
+
+  it('keeps other segments, the Support ID shape and non-strings', () => {
+    expect(maskPathIds('/v1/coins/ethereum')).toBe('/v1/coins/ethereum');
+    expect(maskPathIds('/x/0123456789abcdef0123456789abcdef')).toBe(
+      '/x/0123456789abcdef0123456789abcdef',
+    );
+    expect(maskPathIds(undefined)).toBe(undefined);
   });
 });

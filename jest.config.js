@@ -27,13 +27,14 @@ const config = {
     '<rootDir>/dok-wallet-blockchain-networks/redux/wallets',
     '<rootDir>/dok-wallet-blockchain-networks/redux/auth',
   ],
-  // walletSlice.test.js exercises thunks against RN-only mocks; it stays a
-  // mobile-repo suite.
+  // These thunk suites run against RN-only mocks (redux-mock-store); they
+  // stay mobile-repo suites.
   testPathIgnorePatterns: [
     '/node_modules/',
     '/.next/',
     '<rootDir>/dok-wallet-blockchain-networks/redux/wallets/walletSlice.test.js',
     '<rootDir>/dok-wallet-blockchain-networks/redux/wallets/walletsSlice.walletConnect.test.js',
+    '<rootDir>/dok-wallet-blockchain-networks/redux/wallets/walletsSlice.sendFunds.test.js',
   ],
   // services/logger imports @sentry/nextjs, which needs a browser/Node runtime
   // the tests do not have; jest.setup.js stubs the SDK surface.

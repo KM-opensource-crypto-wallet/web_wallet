@@ -34,8 +34,10 @@ import {
   isBitcoinChain,
   isEip7702SupportedChain,
   isBatchSupportedChain,
+  truncateToCoinDecimals,
 } from 'dok-wallet-blockchain-networks/helper';
 import PageTitle from 'components/PageTitle';
+import InscriptionsNotice from 'components/InscriptionsNotice';
 import s from './SendFunds.module.css';
 import {showToast} from 'src/utils/toast';
 import {setExchangeSuccess} from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
@@ -51,6 +53,7 @@ import {getBolt11InvoiceAmount} from 'dok-wallet-blockchain-networks/helper/bolt
 import ModalAddressPoisoningWarning from 'components/ModalAddressPoisoningWarning';
 import useAddressPoisoningCheck from 'src/hooks/useAddressPoisoningCheck';
 import {useHederaRecipientLookup} from 'src/hooks/useHederaAccount';
+import {getSendLinkPrefill} from './linkPrefill';
 
 const HEDERA_LOOKUP_DEBOUNCE_MS = 400;
 
@@ -90,6 +93,7 @@ const SendFunds = () => {
   const searchParams = useSearchParams();
   const qrAddress = searchParams.get('address');
   const qrAmount = searchParams.get('amount');
+  const linkMemo = searchParams.get('memo');
   const localCurrency = useSelector(getLocalCurrency);
   const transferData = useSelector(getTransferData);
   const isBitcoin = isBitcoinChain(currentCoin?.chain_name);
@@ -131,12 +135,34 @@ const SendFunds = () => {
   const linkInvoiceAmount = useMemo(() => {
     return isLightning ? getBolt11InvoiceAmount(qrAddress) : null;
   }, [isLightning, qrAddress]);
+  // The link's amount cut to the coin's decimals, and its memo or tag on
+  // chains that send one (an exchange deposit is not credited without it).
+  const linkPrefill = useMemo(
+    () =>
+      getSendLinkPrefill({
+        amount: qrAmount,
+        memo: linkMemo,
+        coin: {
+          decimal: currentCoin?.decimal,
+          chain_name: currentCoin?.chain_name,
+        },
+      }),
+    [qrAmount, linkMemo, currentCoin?.decimal, currentCoin?.chain_name],
+  );
+  // The form starts over when its first values change. The link's fiat value
+  // is one of them, so it keeps the rate the page opened with: a price refresh
+  // must not put the link's recipient back over a typed one.
+  // The effect on the rate below shows the new value.
+  const [linkRate] = useState(currentCoin?.currencyRate);
   const [sendInput, setSendInput] = useState(qrAddress || '');
   const [isDelegationModalVisible, setIsDelegationModalVisible] =
     useState(false);
   const [isDelegationLoading, setIsDelegationLoading] = useState(false);
   const dispatch = useDispatch();
   const formikRef = useRef(null);
+  // Whether the link's memo was taken out of the form because the recipient
+  // changed. One the user deleted or changed does not come back.
+  const isLinkMemoTakenRef = useRef(false);
 
   const uuid = useMemo(() => {
     return v4();
@@ -150,11 +176,17 @@ const SendFunds = () => {
 
     const minBalance = currentCoin?.minimumBalance || '0';
     // toFixed, never toString: a balance under 1e-7 would render as "1.3e-7".
-    return new BigNumber(amount).minus(new BigNumber(minBalance)).toFixed();
+    // Cut (never rounded up) to the coin's decimals, so Max fills in an
+    // amount the form accepts.
+    return truncateToCoinDecimals(
+      new BigNumber(amount).minus(new BigNumber(minBalance)).toFixed(),
+      currentCoin?.decimal,
+    );
   }, [
     isBitcoin,
     currentCoin?.minimumBalance,
     currentCoin?.totalAmount,
+    currentCoin?.decimal,
     transferData?.selectedUTXOsValue,
   ]);
 
@@ -189,6 +221,20 @@ const SendFunds = () => {
       }
     })();
   }, [availableAmount]);
+
+  // Max and a fixed-amount invoice show their value at the current rate. An
+  // amount the user typed keeps the value they saw or typed next to it.
+  useEffect(() => {
+    const form = formikRef.current;
+    const {send, amount, currencyAmount, isMax} = form?.values || {};
+    if (!amount || !(isMax || (isLightning && getBolt11InvoiceAmount(send)))) {
+      return;
+    }
+    const value = multiplyBNWithFixed(amount, currentCoin?.currencyRate, 2);
+    if (value !== currencyAmount) {
+      form.setFieldValue('currencyAmount', value);
+    }
+  }, [currentCoin?.currencyRate, isLightning]);
 
   const validateRecipientAddress = useCallback(
     async sendValue => {
@@ -293,6 +339,13 @@ const SendFunds = () => {
             initialAmount:
               currentCoin?.type !== 'token' &&
               validateBigNumberStr(values?.amount),
+            // Max follows the balance on Transfer; a typed or link amount
+            // never goes above itself, also when it is the whole balance.
+            // Coins picked after Max can leave the amount below what is
+            // available: then it is a plain amount again.
+            sendsAll:
+              !!values?.isMax &&
+              new BigNumber(values?.amount).gte(availableAmount),
             isSendFunds: true,
             validName: validAddress ? values?.send : null,
             memo: values?.memo?.trim(),
@@ -379,25 +432,26 @@ const SendFunds = () => {
   return (
     <>
       <PageTitle title='Send Funds' />
+      <div style={{padding: '0 20px'}}>
+        <InscriptionsNotice chainName={currentCoin?.chain_name} />
+      </div>
       <div className={s.contentContainerStyle}>
         <Formik
           innerRef={formikRef}
           enableReinitialize={true}
           initialValues={{
             send: qrAddress || sendInput,
-            amount: linkInvoiceAmount || qrAmount || '',
+            amount: linkInvoiceAmount || linkPrefill.amount,
             currencyAmount: linkInvoiceAmount
-              ? multiplyBNWithFixed(
-                  linkInvoiceAmount,
-                  currentCoin?.currencyRate,
-                  2,
-                )
+              ? multiplyBNWithFixed(linkInvoiceAmount, linkRate, 2)
               : '',
-            memo: '',
+            memo: linkPrefill.memo,
+            isMax: false,
           }}
           validationSchema={validationSchemaSendFunds(
             availableAmount,
             availableAmountCurrency,
+            currentCoin?.decimal,
           )}
           onSubmit={handleSubmitForm}>
           {({
@@ -442,12 +496,33 @@ const SendFunds = () => {
                         onChange={async event => {
                           const text = event.target.value;
                           await setFieldValue('send', text);
+                          // The link's memo or tag belongs to its address: it
+                          // goes with it, and comes back with it (unless the
+                          // user deleted or changed it before).
+                          const linkAddress = qrAddress?.trim();
+                          const wasLink = values.send?.trim() === linkAddress;
+                          const isLink = text.trim() === linkAddress;
+                          if (linkPrefill.memo && wasLink !== isLink) {
+                            if (!isLink) {
+                              isLinkMemoTakenRef.current =
+                                values.memo === linkPrefill.memo;
+                              if (isLinkMemoTakenRef.current) {
+                                await setFieldValue('memo', '');
+                              }
+                            } else if (
+                              isLinkMemoTakenRef.current &&
+                              !values.memo
+                            ) {
+                              await setFieldValue('memo', linkPrefill.memo);
+                            }
+                          }
                           if (!isLightning) {
                             return;
                           }
                           const invoiceAmount = getBolt11InvoiceAmount(text);
                           if (invoiceAmount) {
                             await setFieldValue('amount', invoiceAmount);
+                            await setFieldValue('isMax', false, false);
                             await setFieldValue(
                               'currencyAmount',
                               multiplyBNWithFixed(
@@ -460,6 +535,7 @@ const SendFunds = () => {
                             // The previous recipient was a fixed-amount invoice;
                             // its amount no longer applies to this recipient.
                             await setFieldValue('amount', '');
+                            await setFieldValue('isMax', false, false);
                             await setFieldValue('currencyAmount', '');
                           }
                         }}
@@ -513,6 +589,7 @@ const SendFunds = () => {
                               );
                               await setFieldValue('amount', tempValues);
                               await setFieldValue('currencyAmount', tempAmount);
+                              await setFieldValue('isMax', false, false);
                             }}
                             onBlur={handleBlur('amount')}
                             value={values.amount}
@@ -528,6 +605,7 @@ const SendFunds = () => {
                                   availableAmountCurrency,
                                 );
                                 await setFieldValue('amount', maxAmount + '');
+                                await setFieldValue('isMax', true, false);
                               }}>
                               <p className={s.btnText}>Max</p>
                             </button>
@@ -566,6 +644,7 @@ const SendFunds = () => {
                                 .toFixed(Number(currentCoin?.decimal));
                               await setFieldValue('currencyAmount', tempValues);
                               await setFieldValue('amount', tempAmount);
+                              await setFieldValue('isMax', false, false);
                             }}
                             onBlur={handleBlur('currencyAmount')}
                             value={values.currencyAmount}
@@ -581,6 +660,7 @@ const SendFunds = () => {
                                   availableAmountCurrency,
                                 );
                                 await setFieldValue('amount', maxAmount + '');
+                                await setFieldValue('isMax', true, false);
                               }}>
                               <p className={s.btnText}>Max</p>
                             </button>

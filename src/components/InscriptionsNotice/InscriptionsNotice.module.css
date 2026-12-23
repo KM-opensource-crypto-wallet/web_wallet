@@ -1,0 +1,13 @@
+.container {
+  background-color: #fff3cd;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 12px 0;
+}
+
+.text {
+  font-size: 13px;
+  color: #856404;
+  text-align: center;
+  margin: 0;
+}

@@ -130,6 +130,17 @@ describe('beforeSend', () => {
   it('drops a user without an id', () => {
     expect(beforeSend({user: {ip_address: '1.2.3.4'}}).user).toBeUndefined();
   });
+
+  it('keeps the white label id tag and log attribute filterable', () => {
+    const WL_ID = '64b7f0c2a1e4d5f6a7b8c9d0';
+    const tags = {white_label_id: WL_ID, whitelabel: 'dok wallet'};
+    expect(beforeSend({tags: {...tags}}).tags).toEqual(tags);
+    expect(beforeSendLog({attributes: {...tags}}).attributes).toEqual(tags);
+    // Any other id is still removed.
+    expect(beforeSend({tags: {order: WL_ID}}).tags).toEqual({
+      order: '[REDACTED_ID]',
+    });
+  });
 });
 
 describe('beforeBreadcrumb', () => {

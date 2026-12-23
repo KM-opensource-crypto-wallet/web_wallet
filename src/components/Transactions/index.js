@@ -122,8 +122,11 @@ const Transactions = ({renderList, currentCoin, localCurrency}) => {
     [currentCoin?.chain_name, currentCoin?.type],
   );
 
+  // The fee is worked out for the action chosen, from the same replacement
+  // transaction that is signed if the user goes on.
   const calculatePendingTransaction = useCallback(
-    tx => {
+    (tx, isCancel) => {
+      setIsCancelTransaction(isCancel);
       setShowCancelModal(true);
       dispatch(
         calculateEstimateFeeForPendingTransaction({
@@ -132,7 +135,8 @@ const Transactions = ({renderList, currentCoin, localCurrency}) => {
           value: tx?.extraPendingTransactionData?.value,
           data: tx?.extraPendingTransactionData?.data,
           nonce: tx?.extraPendingTransactionData?.nonce,
-          isCancelTransaction: true,
+          pendingTxHash: tx?.extraPendingTransactionData?.txHash,
+          isCancelTransaction: isCancel,
         }),
       );
       selectedTransactionRef.current = tx;
@@ -142,17 +146,11 @@ const Transactions = ({renderList, currentCoin, localCurrency}) => {
   );
 
   const onPressSpeedUp = useCallback(
-    tx => {
-      calculatePendingTransaction(tx);
-      setIsCancelTransaction(false);
-    },
+    tx => calculatePendingTransaction(tx, false),
     [calculatePendingTransaction],
   );
   const onPressCancel = useCallback(
-    tx => {
-      calculatePendingTransaction(tx);
-      setIsCancelTransaction(true);
-    },
+    tx => calculatePendingTransaction(tx, true),
     [calculatePendingTransaction],
   );
 
@@ -168,10 +166,13 @@ const Transactions = ({renderList, currentCoin, localCurrency}) => {
         pendingTxHash: tx?.extraPendingTransactionData?.txHash,
         nonce: tx?.extraPendingTransactionData?.nonce,
         isCancelTransaction,
+        // The caps of the fee shown: a replacement that now needs more is
+        // not signed.
+        quoted: pendingTransferData.quoted,
         router,
       }),
     );
-  }, [dispatch, router, isCancelTransaction]);
+  }, [dispatch, router, isCancelTransaction, pendingTransferData.quoted]);
 
   return (
     <>

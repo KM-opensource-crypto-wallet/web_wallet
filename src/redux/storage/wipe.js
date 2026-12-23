@@ -2,15 +2,20 @@
 // resetWallet(), which overwrites `persist:root` on the next write and leaves
 // the old ciphertext on disk (defect W4). This removes every local trace.
 //
-// Order: purge (stop the persistoid writing) → vault items → close connections
-// → delete both databases → legacy localStorage blob → WalletConnect cache and
-// database → Lightning connections and databases → error-report choice.
+// Order: referral id (first, so that it is gone whenever the account is, also
+// when this tab is closed half way) → purge (stop the persistoid writing) →
+// vault items → close connections → delete both databases → legacy
+// localStorage blob → WalletConnect cache and database → Lightning connections
+// and databases → error-report choice.
 // Each step is independent; errors are collected and the first rethrown.
 import * as secureStore from 'security/secureStore';
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
 import {addBreadcrumb, captureError} from 'services/logger';
 import {clearErrorReportingChoice} from 'services/logger/errorReporting';
-import {clearWalletConnectStorageCache} from 'utils/localStorageData';
+import {
+  clearAIDFromLocalStorage,
+  clearWalletConnectStorageCache,
+} from 'utils/localStorageData';
 import {
   disconnectAllLightning,
   removeLightningStorage,
@@ -44,6 +49,8 @@ export const wipeAllLocalData = async ({persistor} = {}) => {
     }
   };
 
+  // The referral id a link stored; the next account starts without one.
+  await attempt('referral', clearAIDFromLocalStorage);
   await attempt('purge', async () => {
     if (persistor) {
       await persistor.purge();

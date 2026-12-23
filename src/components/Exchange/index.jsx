@@ -59,6 +59,7 @@ import {
 import {
   getCustomizePublicAddress,
   isEVMChain,
+  isMemoSupportChain,
   isSwapApprovalChain,
   multiplyBNWithFixed,
   swapNeedsApproval,
@@ -632,7 +633,8 @@ const Exchange = () => {
         // would show the Transfer screen against stale transfer state.
         showToast({
           type: 'errorToast',
-          title: 'Failed to create the exchange. Please try again.',
+          title: 'Could not start the exchange',
+          message: 'Please try again.',
         });
         return;
       }
@@ -663,9 +665,10 @@ const Exchange = () => {
       // the plain string payload rather than an Error object.
       showToast({
         type: 'errorToast',
-        title:
+        title: 'Could not start the exchange',
+        message:
           (typeof error === 'string' ? error : error?.message) ||
-          'Failed to prepare the exchange',
+          'Please try again.',
       });
     } finally {
       setIsPreparingAllowance(false);
@@ -873,6 +876,14 @@ const Exchange = () => {
             {'Please ensure the custom wallet address before exchanging.'}
           </p>
         )}
+        {customOption === 'Custom' &&
+          isMemoSupportChain(selectedToAsset?.chain_name) && (
+            <p className={s.warningText}>
+              {
+                "This swap can't add a memo or tag. If the address needs one, the funds may be lost."
+              }
+            </p>
+          )}
         {!!disabledReason && (
           <p
             className={

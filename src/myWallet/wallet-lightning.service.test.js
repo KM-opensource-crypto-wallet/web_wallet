@@ -404,6 +404,49 @@ describe('prepareLightning', () => {
   });
 });
 
+describe('a send to a Bitcoin address', () => {
+  const quote = (userFeeSat, l1BroadcastFeeSat) => ({
+    paymentMethod: {
+      type: 'bitcoinAddress',
+      feeQuote: {
+        speedFast: {userFeeSat, l1BroadcastFeeSat},
+        speedMedium: {userFeeSat: 1, l1BroadcastFeeSat: 1},
+        speedSlow: {userFeeSat: 1, l1BroadcastFeeSat: 1},
+      },
+    },
+  });
+
+  const load = () => {
+    const {sdk} = loadPrepare();
+    sdk.sendPayment = jest.fn(async () => ({payment: {id: 'paid'}}));
+    // Same module registry as loadPrepare's copy.
+    return {...require('myWallet/wallet-lightning.service'), sdk};
+  };
+
+  it('prices the Fast speed with the network fee included', async () => {
+    const {prepareLightning, sdk} = load();
+    sdk.prepareSendPayment.mockResolvedValue(quote(500, 4500));
+    expect((await prepareLightning('wallet-a', 'bc1qx', '0.001')).fee).toBe(
+      5000,
+    );
+    sdk.prepareSendPayment.mockResolvedValue(quote(0, 4500));
+    expect((await prepareLightning('wallet-a', 'bc1qx', '0.001')).fee).toBe(
+      4500,
+    );
+  });
+
+  it('is sent at the Fast speed it was priced at', async () => {
+    const {prepareLightning, sendLightning, sdk} = load();
+    sdk.prepareSendPayment.mockResolvedValue(quote(500, 4500));
+    await prepareLightning('wallet-a', 'bc1qx', '0.001');
+    await sendLightning('wallet-a', 'bc1qx', '0.001');
+    expect(sdk.sendPayment.mock.calls[0][0].options).toEqual({
+      type: 'bitcoinAddress',
+      confirmationSpeed: 'fast',
+    });
+  });
+});
+
 describe('claimOnchainDeposit', () => {
   it('still lists a deposit that reports no claim error', async () => {
     jest.resetModules();

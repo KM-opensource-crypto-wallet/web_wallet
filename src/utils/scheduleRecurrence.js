@@ -47,6 +47,9 @@ const REPEAT_UNIT_BY_TYPE = {
   [REPEAT_TYPE.YEARLY]: 'year',
 };
 
+const isOneTime = payment =>
+  !payment?.recurrence || payment.recurrence.type === REPEAT_TYPE.NONE;
+
 const getRepeatUnit = recurrence => {
   if (recurrence?.type === REPEAT_TYPE.CUSTOM) {
     return recurrence?.unit || CUSTOM_UNIT.DAY;
@@ -193,11 +196,37 @@ export const describeRecurrence = recurrence => {
   return base;
 };
 
+// The last occurrence of a repeating payment that was paid with "Send now"
+// or from its reminder (0 when none): it and every earlier one are neither
+// shown nor reminded again.
+export const getPaidThrough = payment => {
+  const paidThrough = Number(payment?.paidThrough);
+  return Number.isFinite(paidThrough) && paidThrough > 0 ? paidThrough : 0;
+};
+
+// An occurrence keeps its local time, so after a move to a time zone with
+// other summer-time dates it can be an hour or so away from the time it had
+// when it was paid, or when its reminder was armed. Occurrences are at least a
+// day apart.
+const CLOCK_CHANGE_MARGIN_MS = 2 * 60 * 60 * 1000;
+
+// Whether the occurrence at `timestamp` is paid (getPaidThrough). The start of
+// a series never moves, so one that starts after the paid occurrence was
+// edited since, and nothing in it is paid yet.
+export const isPaidOccurrence = (payment, timestamp) => {
+  const paidThrough = getPaidThrough(payment);
+  return (
+    paidThrough >= Number(payment?.scheduledAt) &&
+    timestamp <= paidThrough + CLOCK_CHANGE_MARGIN_MS
+  );
+};
+
 // The next occurrence of a payment at or after `now`, as
 // {timestamp, index, total} — index/total let the UI say "3 of 24". A
 // payment stores only its original start; the series is recomputed from
 // `recurrence` (same as the reminder scheduler) so a repeating payment
 // whose first occurrences have fired still resolves to its next one.
+// Occurrences already paid (isPaidOccurrence) are skipped.
 // Returns null when nothing is left: a one-time payment whose time has
 // passed, or a repeating series that has run through MAX_OCCURRENCES.
 export const getNextOccurrence = (payment, now = Date.now()) => {
@@ -208,7 +237,9 @@ export const getNextOccurrence = (payment, now = Date.now()) => {
     scheduledAt: payment.scheduledAt,
     recurrence: payment.recurrence,
   });
-  const index = occurrences.findIndex(timestamp => timestamp >= now);
+  const index = occurrences.findIndex(
+    timestamp => timestamp >= now && !isPaidOccurrence(payment, timestamp),
+  );
   if (index === -1) {
     return null;
   }
@@ -233,10 +264,110 @@ export const getLastOccurrence = payment => {
   return occurrences.length ? occurrences[occurrences.length - 1] : null;
 };
 
+// The occurrence a payment's card shows and "Send now" pays: the next one;
+// when none is left, the last one if it was not paid (a one-time payment
+// past its time, or the end of a series). Earlier occurrences of a running
+// series count as settled. null when nothing is left to pay.
+export const getOccurrenceToPay = (payment, now = Date.now()) => {
+  const next = getNextOccurrence(payment, now);
+  if (next) {
+    return next.timestamp;
+  }
+  const last = getLastOccurrence(payment);
+  return last && !isPaidOccurrence(payment, last) ? last : null;
+};
+
+// The occurrence a reminder tap pays: the latest one that has fired and is
+// not paid yet (the one the reminder was for), otherwise the one the card
+// shows.
+export const getRemindedOccurrence = (payment, now = Date.now()) => {
+  if (!payment) {
+    return null;
+  }
+  const fired = computeOccurrences({
+    scheduledAt: payment.scheduledAt,
+    recurrence: payment.recurrence,
+  }).filter(
+    timestamp => timestamp <= now && !isPaidOccurrence(payment, timestamp),
+  );
+  return fired.length
+    ? fired[fired.length - 1]
+    : getOccurrenceToPay(payment, now);
+};
+
+// The occurrence a transfer opened for a payment pays. "Send now" passes the
+// one its card showed (`shownAt`), which stays the one paid even when its
+// time passes before Transfer opens; without it, the one the card shows now.
+// A reminder tap pays the occurrence its reminder names (`shownAt`), or null
+// when that one is paid or no longer in the schedule. A weekly reminder names
+// its `weekday` ('0'-'6'): the latest occurrence on that day, or null when it
+// is paid. A reminder that names nothing pays the latest one due
+// (getRemindedOccurrence).
+export const getOccurrenceToOpen = (
+  payment,
+  {sendNow, shownAt, weekday} = {},
+  now = Date.now(),
+) => {
+  const shown = Number(shownAt);
+  const named = Number.isFinite(shown) && shown > 0;
+  if (sendNow) {
+    return named ? shown : getOccurrenceToPay(payment, now);
+  }
+  if (!named && weekday) {
+    const latest = computeOccurrences({
+      scheduledAt: payment?.scheduledAt,
+      recurrence: payment?.recurrence,
+    })
+      .filter(
+        timestamp =>
+          timestamp <= now && String(dayjs(timestamp).day()) === weekday,
+      )
+      .pop();
+    return latest && !isPaidOccurrence(payment, latest) ? latest : null;
+  }
+  if (!named) {
+    return getRemindedOccurrence(payment, now);
+  }
+  const occurrences = computeOccurrences({
+    scheduledAt: payment?.scheduledAt,
+    recurrence: payment?.recurrence,
+  });
+  // A one-time payment never moves with the time zone: only its exact time
+  // counts.
+  const margin = isOneTime(payment) ? 0 : CLOCK_CHANGE_MARGIN_MS;
+  const match = occurrences.find(
+    timestamp => Math.abs(timestamp - shown) <= margin,
+  );
+  return match && !isPaidOccurrence(payment, match) ? match : null;
+};
+
+// How a payment changes once a send for `occurrenceAt` has a transaction
+// hash: {remove: true} for a one-time payment or a series with nothing left,
+// {paidThrough} for a series that goes on, null when there is nothing to
+// change (no payment, or a series without a paid occurrence).
+export const getPaidScheduleChange = (payment, occurrenceAt) => {
+  if (!payment) {
+    return null;
+  }
+  if (isOneTime(payment)) {
+    return {remove: true};
+  }
+  const paidAt = Number(occurrenceAt);
+  if (!Number.isFinite(paidAt) || paidAt <= 0) {
+    return null;
+  }
+  const paidThrough = Math.max(getPaidThrough(payment), paidAt);
+  const left = computeOccurrences({
+    scheduledAt: payment.scheduledAt,
+    recurrence: payment.recurrence,
+  }).some(timestamp => !isPaidOccurrence({...payment, paidThrough}, timestamp));
+  return left ? {paidThrough} : {remove: true};
+};
+
 // How long a fired payment is kept around before automatic cleanup may take
 // it. This is a bound on unbounded growth, not a window the user is racing:
-// the payment's real end of life is the user acting on it (the reminder tap
-// prefills a transfer and deletes it, or the user deletes it from the list).
+// the payment's real end of life is the user acting on it (its send gets a
+// transaction hash, see completeScheduledPayment, or the user deletes it).
 // A month is far longer than any notification usefully sits in the tray.
 export const SCHEDULED_PAYMENT_STALE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
