@@ -83,7 +83,7 @@ export class AccountExistsError extends Error {
 export class WipeRunningError extends Error {
   constructor() {
     super(
-      'The old data is still being deleted in another tab. Wait a moment and try again, or close the other tabs of the wallet.',
+      'The old data is still being deleted in another tab. This page reloads when that is done. Then create your account.',
     );
     this.name = 'WipeRunningError';
     this.code = UNLOCK_ERROR_CODES.WIPE_RUNNING;

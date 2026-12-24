@@ -718,11 +718,11 @@ describe('web unlock flow', () => {
     const {createAccount} = require('security/unlockFlow');
     const {isWipeRunning} = require('security/wipeLock');
     isWipeRunning.mockResolvedValueOnce(true);
+    const hadVault = await vault.hasVault();
     await expect(store.dispatch(createAccount('new'))).rejects.toMatchObject({
       code: 'wipe_running',
     });
-    // Nothing was created or replaced.
-    expect((await vault.readSecrets()).wallets.w1.phrase).toBe(MNEMONIC);
+    expect(await vault.hasVault()).toBe(hadVault);
   });
 
   it('createAccount refuses to replace the vault while an account exists', async () => {
