@@ -20,9 +20,9 @@ import {
   disconnectAllLightning,
   removeLightningStorage,
 } from 'myWallet/lightningSessions';
-import {deleteDatabase} from './idb';
+import {deleteDatabase, stopDatabases} from './idb';
 import {resetBootstrap} from './bootstrap';
-import {sealStorage, settleSealedWrites} from './sealedStorage';
+import {sealStorage} from './sealedStorage';
 import {STATE_DB_NAME, stateDatabase} from './stateDb';
 import {SECURE_DB_NAME} from 'security/secureStore';
 
@@ -31,6 +31,10 @@ export const WALLET_CONNECT_DB_NAME = 'WALLET_CONNECT_V2_INDEXED_DB';
 
 // The pre-vault single blob written by redux-persist (key 'root').
 export const LEGACY_ROOT_KEY = 'persist:root';
+
+// The purge waits for saves under way. The databases it empties are deleted
+// anyway, so a save that takes long does not hold up the rest.
+const PURGE_TIMEOUT_MS = 3000;
 
 export const removeLegacyRootBlob = () => {
   if (typeof localStorage !== 'undefined') {
@@ -53,14 +57,18 @@ export const wipeAllLocalData = async ({persistor} = {}) => {
   await attempt('referral', clearAIDFromLocalStorage);
   await attempt('purge', async () => {
     if (persistor) {
-      await persistor.purge();
+      await Promise.race([
+        persistor.purge(),
+        new Promise(resolve => setTimeout(resolve, PURGE_TIMEOUT_MS)),
+      ]);
     }
   });
   await attempt('vault', () => vault.destroy());
   sealStorage();
   // A save that is still waiting would create the database again after its
-  // deletion.
-  await settleSealedWrites();
+  // deletion. From here on nothing can, until the page load that follows; the
+  // wipe does not wait for such a save, which could take long.
+  stopDatabases();
   resetBootstrap();
   await attempt('close', async () => {
     await secureStore.close();

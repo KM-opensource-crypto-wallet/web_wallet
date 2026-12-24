@@ -58,6 +58,29 @@ describe('while the password for one deposit is asked', () => {
     receivedAmount: '0.00004',
   };
   const second = {...first, txid: 'b'};
+  // Taps Approve for `first`; the returned `show` changes the list.
+  const askForFirst = () => {
+    mockDeposits = [first, second];
+    const {rerender} = render(
+      <BtcLightningUnclaimedData hideModal={jest.fn()} />,
+    );
+    fireEvent.click(screen.getAllByRole('button', {name: 'Approve'})[0]);
+    expect(screen.queryByText('Password window')).not.toBeNull();
+    return deposits => {
+      mockDeposits = deposits;
+      rerender(<BtcLightningUnclaimedData hideModal={jest.fn()} />);
+    };
+  };
+
+  it.each([
+    ['was gone', [second]],
+    ['was too small', [{...first, receivedAmount: '0'}, second]],
+  ])('does not open again by itself for a deposit that %s', (_, meanwhile) => {
+    const show = askForFirst();
+    show(meanwhile);
+    show([first, second]);
+    expect(screen.queryByText('Password window')).toBeNull();
+  });
 
   it.each([
     ['stays open for the same deposit', [second, first], true],
@@ -68,14 +91,7 @@ describe('while the password for one deposit is asked', () => {
       false,
     ],
   ])('%s', (_, depositsNow, isOpen) => {
-    mockDeposits = [first, second];
-    const {rerender} = render(
-      <BtcLightningUnclaimedData hideModal={jest.fn()} />,
-    );
-    fireEvent.click(screen.getAllByRole('button', {name: 'Approve'})[0]);
-    expect(screen.queryByText('Password window')).not.toBeNull();
-    mockDeposits = depositsNow;
-    rerender(<BtcLightningUnclaimedData hideModal={jest.fn()} />);
+    askForFirst()(depositsNow);
     expect(!!screen.queryByText('Password window')).toBe(isOpen);
   });
 });

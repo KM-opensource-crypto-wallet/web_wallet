@@ -61,6 +61,10 @@ const RegistrationScreen = () => {
         setVaultPrompt('found');
         return;
       }
+      if (error?.code === UNLOCK_ERROR_CODES.WIPE_RUNNING) {
+        toast.error(error.message);
+        return;
+      }
       if (error?.code === UNLOCK_ERROR_CODES.ACCOUNT_EXISTS) {
         // Reached registration with an account on this device (e.g. a typed
         // URL inside the auto-lock window): never replace its vault here.

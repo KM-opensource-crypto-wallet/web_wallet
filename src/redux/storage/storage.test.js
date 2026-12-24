@@ -38,6 +38,7 @@ import {
   sealedStorage,
   unsealStorage,
 } from 'redux/storage/sealedStorage';
+import {__resumeDatabasesForTests} from 'redux/storage/idb';
 import {plainKv, sealedKv, stateDatabase} from 'redux/storage/stateDb';
 import {LEGACY_ROOT_KEY, wipeAllLocalData} from 'redux/storage/wipe';
 
@@ -91,6 +92,7 @@ describe('web storage', () => {
     await stateDatabase.close();
     await secureStore.close();
     freshIndexedDb();
+    __resumeDatabasesForTests();
     resetBootstrap();
     __resetSealedForTests();
     __resetBlockedWritesForTests();
@@ -579,6 +581,28 @@ describe('web storage', () => {
       }
     });
 
+    it('does not wait for a save that never ends', async () => {
+      const vaultCore = jest.requireMock(
+        'dok-wallet-blockchain-networks/security/vaultCore',
+      );
+      const stuck = jest
+        .spyOn(vaultCore, 'encryptString')
+        .mockImplementation(() => new Promise(() => {}));
+      try {
+        await bootstrapStorage();
+        unsealStorage(await deriveStateKey(generateDek()));
+        enableSealedWrites();
+        sealedStorage.setItem('persist:wallets', 'value');
+        // As redux-persist does it: the removal waits for that save.
+        const purge = () => sealedStorage.removeItem('persist:wallets');
+        await wipeAllLocalData({persistor: {purge}});
+        const names = (await indexedDB.databases()).map(db => db.name);
+        expect(names).not.toContain('dok-state');
+      } finally {
+        stuck.mockRestore();
+      }
+    }, 5000);
+
     it('removes the referral id a link stored', async () => {
       const {clearAIDFromLocalStorage} = require('utils/localStorageData');
       clearAIDFromLocalStorage.mockClear();
@@ -657,7 +681,8 @@ describe('web storage', () => {
       } = require('utils/localStorageData');
       expect(clearWalletConnectStorageCache).toHaveBeenCalled();
 
-      // Reopening finds an empty profile.
+      // Reopening, after the page load that follows, finds an empty profile.
+      __resumeDatabasesForTests();
       await bootstrapStorage();
       expect(await plainStorage.getItem('persist:auth')).toBeNull();
       expect(await listSealedKeys()).toEqual([]);

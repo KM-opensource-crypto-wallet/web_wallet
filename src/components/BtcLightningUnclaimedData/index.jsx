@@ -38,6 +38,16 @@ export const BtcLightningUnclaimedData = ({hideModal}) => {
     return currentCoin?.listOfUnClaimedDeposits || [];
   }, [currentCoin]);
   const unClaimedDataLength = unClaimedData.length;
+  // A deposit that is gone or became too small closes its password window for
+  // good: when it comes back, Approve has to be tapped again.
+  if (
+    confirmingKey &&
+    !unClaimedData.some(
+      item => getDepositKey(item) === confirmingKey && isClaimableDeposit(item),
+    )
+  ) {
+    setConfirmingKey(null);
+  }
   const dispatch = useDispatch();
 
   const handleApprove = useCallback(

@@ -7,6 +7,7 @@ import {signOut} from 'next-auth/react';
 import {disconnectAllWalletConnectSessions} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import {wipeAllLocalData} from 'redux/storage/wipe';
 import {deleteAllData} from 'security/deleteAllData';
+import {withWipeLock} from 'security/wipeLock';
 
 const mockSteps = [];
 const mockStep = name => {
@@ -17,6 +18,9 @@ jest.mock('next-auth/react', () => ({signOut: jest.fn()}));
 jest.mock('services/logger', () => ({captureError: jest.fn()}));
 jest.mock('redux/store', () => ({persistor: {pause: () => mockStep('pause')}}));
 jest.mock('redux/storage/wipe', () => ({wipeAllLocalData: jest.fn()}));
+jest.mock('security/wipeLock', () => ({
+  withWipeLock: jest.fn(wipe => wipe()),
+}));
 jest.mock('security/tabSync', () => ({
   TAB_MESSAGES: {WIPING: 'wiping', WIPED: 'wiped'},
   tellOtherTabs: type => mockStep(type),
@@ -81,6 +85,17 @@ it('goes on after five seconds when the Google sign-out gives no answer', async 
   await jest.advanceTimersByTimeAsync(1);
   await done;
   expect(mockSteps).toEqual(ALL.filter(step => step !== 'signOut'));
+});
+
+it('counts as running for the other tabs from the first step to the last', async () => {
+  const seen = [];
+  withWipeLock.mockImplementationOnce(async wipe => {
+    seen.push([...mockSteps]);
+    await wipe();
+    seen.push([...mockSteps]);
+  });
+  await deleteAllData()(jest.fn());
+  expect(seen).toEqual([[], ALL]);
 });
 
 it('still ends on the registration page when a step fails', async () => {
