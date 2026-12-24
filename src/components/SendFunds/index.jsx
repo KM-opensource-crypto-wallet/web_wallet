@@ -3,6 +3,10 @@ import {
   parseXrpDestinationTag,
   XRP_TAG_ERROR,
 } from 'dok-wallet-blockchain-networks/helper/xrpTag';
+import {
+  leavesTooLittleDot,
+  POLKADOT_KEEP_MESSAGE,
+} from 'dok-wallet-blockchain-networks/helper/polkadotMinimum';
 
 import {useAppRoutes} from 'src/hooks/useAppRoutes';
 import React, {useState, useEffect, useRef, useMemo, useCallback} from 'react';
@@ -289,13 +293,12 @@ const SendFunds = () => {
       const amount = new BigNumber(values.amount);
       if (
         currentCoin.chain_name === 'polkadot' &&
-        availableAmountBN.minus(amount).lt(new BigNumber(1.1)) &&
-        !availableAmountBN.eq(amount)
+        leavesTooLittleDot({balance: availableAmountBN, amount})
       ) {
         showToast({
           type: 'errorToast',
           title: 'Polkadot warning',
-          message: 'Required minimum 1 DOT or send total amount',
+          message: POLKADOT_KEEP_MESSAGE,
         });
         return;
       }
