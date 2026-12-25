@@ -58,7 +58,8 @@ function computeRenderList(
       return mineAddress?.toUpperCase() === tx?.to?.toUpperCase();
     if (filter === 'Send')
       return mineAddress?.toUpperCase() === tx?.from?.toUpperCase();
-    if (filter === 'Pending') return tx.status?.toUpperCase() !== 'SUCCESS';
+    if (filter === 'Pending')
+      return !['SUCCESS', 'RETURNED'].includes(tx.status?.toUpperCase());
     return true;
   });
   return filtered.sort((a, b) => {
