@@ -60,6 +60,7 @@ import {useHederaRecipientLookup} from 'src/hooks/useHederaAccount';
 import {
   hasConflictingPaymentFields,
   PAYMENT_LINK_CONFLICT_TOAST,
+  readMemoField,
 } from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 import {getSendLinkPrefill} from './linkPrefill';
 
@@ -108,7 +109,7 @@ const SendFunds = () => {
   const getLinkField = name => (isLinkRefused ? null : searchParams.get(name));
   const qrAddress = getLinkField('address');
   const qrAmount = getLinkField('amount');
-  const linkMemo = getLinkField('memo');
+  const linkMemo = readMemoField(getLinkField);
   const localCurrency = useSelector(getLocalCurrency);
   const transferData = useSelector(getTransferData);
   const isBitcoin = isBitcoinChain(currentCoin?.chain_name);

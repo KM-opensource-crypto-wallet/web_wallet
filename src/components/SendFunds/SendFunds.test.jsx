@@ -210,6 +210,11 @@ describe('the memo of a link', () => {
     expect(memoInput().value).toBe('12345');
   });
 
+  it.each(['dt', 'tag'])('is also read from %s', async name => {
+    await open({address: 'rExchange', [name]: '12345'});
+    expect(memoInput().value).toBe('12345');
+  });
+
   it('stays deleted when the user deleted it, also back at its address', async () => {
     await open({address: 'rExchange', memo: '12345'});
     await settle(() => fireEvent.change(memoInput(), {target: {value: ''}}));

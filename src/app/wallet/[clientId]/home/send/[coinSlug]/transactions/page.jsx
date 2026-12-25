@@ -24,6 +24,7 @@ import {
   isBitcoinChain,
   isPendingTransactionSupportedChain,
 } from 'dok-wallet-blockchain-networks/helper';
+import {isSettledStatus} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
 import {useRouter} from 'next/navigation';
 
 const ALL_TRANSACTION_TYPES = [
@@ -58,8 +59,7 @@ function computeRenderList(
       return mineAddress?.toUpperCase() === tx?.to?.toUpperCase();
     if (filter === 'Send')
       return mineAddress?.toUpperCase() === tx?.from?.toUpperCase();
-    if (filter === 'Pending')
-      return !['SUCCESS', 'RETURNED'].includes(tx.status?.toUpperCase());
+    if (filter === 'Pending') return !isSettledStatus(tx.status);
     return true;
   });
   return filtered.sort((a, b) => {
