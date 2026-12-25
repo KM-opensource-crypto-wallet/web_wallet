@@ -33,6 +33,7 @@ import {
 import {getHasAccount} from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import {addBreadcrumb, captureError, logger} from 'services/logger';
 import {clearPhraseAccess} from 'security/phraseAccess';
+import {isWipeRunning} from 'security/wipeLock';
 import {disconnectAllLightning} from 'myWallet/lightningSessions';
 import {SEALED_PERSIST_CONFIGS, persistor, vaultSync} from 'redux/store';
 import * as secureStore from 'security/secureStore';
@@ -68,6 +69,7 @@ export const UNLOCK_ERROR_CODES = Object.freeze({
   MISSING_SECRETS: 'missing_secrets',
   ACCOUNT_EXISTS: 'account_exists',
   VAULT_EXISTS: 'vault_exists',
+  WIPE_RUNNING: 'wipe_running',
 });
 
 export class AccountExistsError extends Error {
@@ -75,6 +77,16 @@ export class AccountExistsError extends Error {
     super('An account already exists on this device. Log in instead.');
     this.name = 'AccountExistsError';
     this.code = UNLOCK_ERROR_CODES.ACCOUNT_EXISTS;
+  }
+}
+
+export class WipeRunningError extends Error {
+  constructor() {
+    super(
+      'The old data is still being deleted in another tab. This page reloads when that is done. Then create your account.',
+    );
+    this.name = 'WipeRunningError';
+    this.code = UNLOCK_ERROR_CODES.WIPE_RUNNING;
   }
 }
 
@@ -313,6 +325,11 @@ export const unlockWithPassword = password => async (dispatch, getState) => {
 export const createAccount =
   (password, {discardExistingVault = false} = {}) =>
   async (dispatch, getState) => {
+    // The other tab deletes the databases last: also those of an account
+    // made here before that.
+    if (await isWipeRunning()) {
+      throw new WipeRunningError();
+    }
     if (getHasAccount(getState())) {
       throw new AccountExistsError();
     }

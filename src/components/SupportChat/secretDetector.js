@@ -39,7 +39,55 @@ const KEY_WORDS = new Set([
   'secret',
   'secretkey',
 ]);
+// Words people write around the words of a phrase: "the first word is …, then
+// …", "word 2: …", "here are the next three: …".
+const LABELS = new Set(
+  (
+    'the and is are was be it its this that these here my of with by so now ok ' +
+    'okay then next also after followed comma last final rest more part word ' +
+    'words number no nr num ones seed phrase recovery st nd rd th first second ' +
+    'third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth ' +
+    'one two three four five six seven eight nine ten eleven twelve ' +
+    'thirteen thirteenth fourteen fourteenth fifteen fifteenth sixteen ' +
+    'sixteenth seventeen seventeenth eighteen eighteenth nineteen nineteenth ' +
+    'twenty twentieth'
+  ).split(' '),
+);
+// BIP-39 words that ordinary messages are full of ("please cancel that order").
+const EVERYDAY = new Set(
+  (
+    'about account action actual add address again all allow already ' +
+    'always amount animal answer any ask balance because become before ' +
+    'begin best better between bring broken call can cancel card cash ' +
+    'change check choose clean click close code coin come common ' +
+    'confirm connect copy correct cost credit custom day detail device ' +
+    'direct display during easy empty enter error exact exchange exit ' +
+    'extra fee few find finish fix friend game general give good great ' +
+    'group happy have help high history home hour idea image inside ' +
+    'invest issue item just keep know language later learn leave like ' +
+    'link list live load make mean message minute mobile model month ' +
+    'morning move must name near need network never news night normal ' +
+    'notice off offer open option order other output own page people ' +
+    'phone photo picture place please power present price private ' +
+    'problem profit public put question quick ready real reason receive ' +
+    'record refuse remember remove repair repeat report require return ' +
+    'review right run safe same save say scan scheme school screen ' +
+    'search secret section security select sell service setup share ' +
+    'side sign simple since slow small smart someone soon speak special ' +
+    'speed stable start state stay still submit such sure swap switch ' +
+    'system talk tell test text thank they thing time today together ' +
+    'token tomorrow top total trade transfer trust try type unable ' +
+    'under unknown until update upgrade use useful usual valid version ' +
+    'very video view visit wait want way welcome what when where will ' +
+    'window work world write wrong year you young'
+  ).split(' '),
+);
 const WINDOW = 12;
+// Of a phrase's words, at least this many are not everyday ones.
+const MIN_UNUSUAL = 7;
+// A line made of phrase words: at least this many, and this share of them.
+const LIST_LINE_WORDS = 2;
+const LIST_LINE_SHARE = 0.8;
 const MIN_HITS = 11;
 const HEX_CONTEXT = 40;
 
@@ -49,21 +97,47 @@ const INVISIBLE = /\p{Cf}/gu;
 const normalise = (text, replacement) =>
   text.normalize('NFKC').replace(INVISIBLE, replacement);
 
-const isMnemonic = text => {
-  const tokens = text
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(t => t && !/^\d+$/.test(t));
-  if (tokens.length < MIN_HITS) return false;
-  const flags = tokens.map(t => (WORDS.has(t) ? 1 : 0));
-  if (tokens.length < WINDOW) return flags.every(Boolean);
-  let hits = flags.slice(0, WINDOW).reduce((a, b) => a + b, 0);
-  if (hits >= MIN_HITS) return true;
-  for (let i = WINDOW; i < flags.length; i++) {
-    hits += flags[i] - flags[i - WINDOW];
-    if (hits >= MIN_HITS) return true;
+// `words`: in order, null for a word that is not on the BIP-39 list.
+const hasPhrase = (words, minUnusual = 0) => {
+  if (words.length < MIN_HITS) return false;
+  for (let i = 0; i === 0 || i + WINDOW <= words.length; i++) {
+    const hits = words.slice(i, i + WINDOW).filter(Boolean);
+    if (
+      hits.length >= MIN_HITS &&
+      hits.filter(w => !EVERYDAY.has(w)).length >= minUnusual
+    ) {
+      return true;
+    }
   }
   return false;
+};
+
+const phraseWord = t => (WORDS.has(t) ? t : null);
+
+const wordsWithoutLabels = line =>
+  line
+    .split(/[^a-z]+/)
+    .filter(t => t.length > 1 && !LABELS.has(t))
+    .map(phraseWord);
+
+const isListLine = words => {
+  const hits = words.filter(Boolean).length;
+  return hits >= LIST_LINE_WORDS && hits / words.length >= LIST_LINE_SHARE;
+};
+
+const isMnemonic = input => {
+  const text = input.toLowerCase();
+  const tokens = text.split(/[^a-z0-9]+/).filter(t => t && !/^\d+$/.test(t));
+  if (hasPhrase(tokens.map(phraseWord))) return true;
+  // The same without the labels, and once more with only the lines that list
+  // phrase words: a phrase sent in parts has other messages between them.
+  // Without its small words ordinary English comes close, so these two also
+  // ask for unusual words.
+  const lines = text.split('\n').map(wordsWithoutLabels);
+  return (
+    hasPhrase(lines.flat(), MIN_UNUSUAL) ||
+    hasPhrase(lines.filter(isListLine).flat(), MIN_UNUSUAL)
+  );
 };
 
 // Whole words only, so "keyboard", "monkey" and "privacy" do not count.

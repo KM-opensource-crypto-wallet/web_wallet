@@ -3,6 +3,10 @@ import {
   parseXrpDestinationTag,
   XRP_TAG_ERROR,
 } from 'dok-wallet-blockchain-networks/helper/xrpTag';
+import {
+  leavesTooLittleDot,
+  POLKADOT_KEEP_MESSAGE,
+} from 'dok-wallet-blockchain-networks/helper/polkadotMinimum';
 
 import {useAppRoutes} from 'src/hooks/useAppRoutes';
 import React, {useState, useEffect, useRef, useMemo, useCallback} from 'react';
@@ -53,6 +57,11 @@ import {getBolt11InvoiceAmount} from 'dok-wallet-blockchain-networks/helper/bolt
 import ModalAddressPoisoningWarning from 'components/ModalAddressPoisoningWarning';
 import useAddressPoisoningCheck from 'src/hooks/useAddressPoisoningCheck';
 import {useHederaRecipientLookup} from 'src/hooks/useHederaAccount';
+import {
+  hasConflictingPaymentFields,
+  PAYMENT_LINK_CONFLICT_TOAST,
+  readMemoField,
+} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 import {getSendLinkPrefill} from './linkPrefill';
 
 const HEDERA_LOOKUP_DEBOUNCE_MS = 400;
@@ -91,9 +100,16 @@ const SendFunds = () => {
   const currentCoin = useSelector(selectCurrentCoin);
   const routes = useAppRoutes();
   const searchParams = useSearchParams();
-  const qrAddress = searchParams.get('address');
-  const qrAmount = searchParams.get('amount');
-  const linkMemo = searchParams.get('memo');
+  // A link that names a field twice does not say clearly what to pay: nothing
+  // of it is filled in.
+  const isLinkRefused = useMemo(
+    () => hasConflictingPaymentFields(searchParams.toString()),
+    [searchParams],
+  );
+  const getLinkField = name => (isLinkRefused ? null : searchParams.get(name));
+  const qrAddress = getLinkField('address');
+  const qrAmount = getLinkField('amount');
+  const linkMemo = readMemoField(getLinkField);
   const localCurrency = useSelector(getLocalCurrency);
   const transferData = useSelector(getTransferData);
   const isBitcoin = isBitcoinChain(currentCoin?.chain_name);
@@ -167,6 +183,12 @@ const SendFunds = () => {
   const uuid = useMemo(() => {
     return v4();
   }, []);
+
+  useEffect(() => {
+    if (isLinkRefused) {
+      showToast(PAYMENT_LINK_CONFLICT_TOAST);
+    }
+  }, [isLinkRefused]);
 
   const availableAmount = useMemo(() => {
     const amount =
@@ -272,13 +294,12 @@ const SendFunds = () => {
       const amount = new BigNumber(values.amount);
       if (
         currentCoin.chain_name === 'polkadot' &&
-        availableAmountBN.minus(amount).lt(new BigNumber(1.1)) &&
-        !availableAmountBN.eq(amount)
+        leavesTooLittleDot({balance: availableAmountBN, amount})
       ) {
         showToast({
           type: 'errorToast',
           title: 'Polkadot warning',
-          message: 'Required minimum 1 DOT or send total amount',
+          message: POLKADOT_KEEP_MESSAGE,
         });
         return;
       }
@@ -440,7 +461,7 @@ const SendFunds = () => {
           innerRef={formikRef}
           enableReinitialize={true}
           initialValues={{
-            send: qrAddress || sendInput,
+            send: isLinkRefused ? '' : qrAddress || sendInput,
             amount: linkInvoiceAmount || linkPrefill.amount,
             currencyAmount: linkInvoiceAmount
               ? multiplyBNWithFixed(linkInvoiceAmount, linkRate, 2)

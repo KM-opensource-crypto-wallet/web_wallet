@@ -350,10 +350,14 @@ const Wallets = () => {
                                 ) {
                                   return;
                                 }
-                                dispatch(refreshCoins());
                                 dispatch(resetPaymentUrl());
                                 dispatch(
                                   setCurrentWalletClientId(item?.clientId),
+                                );
+                                dispatch(
+                                  refreshCoins({
+                                    walletClientId: item?.clientId,
+                                  }),
                                 );
                                 router.push(walletRoutes.home(item.clientId));
                               }}>

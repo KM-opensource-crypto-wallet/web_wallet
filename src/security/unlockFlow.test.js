@@ -50,6 +50,9 @@ jest.mock('services/logger', () => ({
 jest.mock('utils/localStorageData', () => ({
   clearWalletConnectStorageCache: jest.fn(async () => {}),
 }));
+jest.mock('security/wipeLock', () => ({
+  isWipeRunning: jest.fn(async () => false),
+}));
 jest.mock('myWallet/lightningSessions', () => ({
   disconnectAllLightning: jest.fn(async () => {}),
   removeLightningStorage: jest.fn(async () => {}),
@@ -707,6 +710,22 @@ describe('web unlock flow', () => {
       SCHEMA_VERSION.migrated,
     );
     expect(peekOrphanLegacyState()).toBeNull();
+  });
+
+  // The databases of the new account would be deleted with the old ones.
+  it('createAccount refuses while another tab deletes all data', async () => {
+    const {store} = require('redux/store');
+    const {createAccount} = require('security/unlockFlow');
+    const {isWipeRunning} = require('security/wipeLock');
+    isWipeRunning.mockResolvedValueOnce(true);
+    // The vault of the previous test: still that one, with its keys.
+    const secrets = await vault.readSecrets();
+    expect(secrets.wallets.w1.phrase).toBe(MNEMONIC);
+    await expect(store.dispatch(createAccount('new'))).rejects.toMatchObject({
+      code: 'wipe_running',
+    });
+    expect(await vault.hasVault()).toBe(true);
+    expect(await vault.readSecrets()).toEqual(secrets);
   });
 
   it('createAccount refuses to replace the vault while an account exists', async () => {

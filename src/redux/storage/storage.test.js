@@ -38,6 +38,7 @@ import {
   sealedStorage,
   unsealStorage,
 } from 'redux/storage/sealedStorage';
+import {__resumeDatabasesForTests} from 'redux/storage/idb';
 import {plainKv, sealedKv, stateDatabase} from 'redux/storage/stateDb';
 import {LEGACY_ROOT_KEY, wipeAllLocalData} from 'redux/storage/wipe';
 
@@ -91,6 +92,7 @@ describe('web storage', () => {
     await stateDatabase.close();
     await secureStore.close();
     freshIndexedDb();
+    __resumeDatabasesForTests();
     resetBootstrap();
     __resetSealedForTests();
     __resetBlockedWritesForTests();
@@ -401,6 +403,73 @@ describe('web storage', () => {
       unsealStorage(key);
       expect(await sealedStorage.getItem('persist:wallets')).toBe(slice);
     });
+
+    describe('saves of one key in quick succession', () => {
+      const vaultCore = jest.requireMock(
+        'dok-wallet-blockchain-networks/security/vaultCore',
+      );
+      let releaseFirst;
+      beforeEach(async () => {
+        unsealStorage(await deriveStateKey(generateDek()));
+        enableSealedWrites();
+        // The first value takes longer to encrypt than the ones after it.
+        const encrypt = vaultCore.encryptString;
+        const gate = new Promise(resolve => {
+          releaseFirst = resolve;
+        });
+        jest
+          .spyOn(vaultCore, 'encryptString')
+          .mockImplementationOnce(async (...args) => {
+            await gate;
+            return encrypt(...args);
+          });
+      });
+      afterEach(() => {
+        vaultCore.encryptString.mockRestore();
+      });
+
+      it('the newest value stays, however long an older one takes', async () => {
+        const older = sealedStorage.setItem('persist:wallets', 'older');
+        const newer = sealedStorage.setItem('persist:wallets', 'newer');
+        setTimeout(releaseFirst, 20);
+        // persistor.flush() waits for the last write only.
+        await newer;
+        expect(await sealedStorage.getItem('persist:wallets')).toBe('newer');
+        await older;
+        expect(await sealedStorage.getItem('persist:wallets')).toBe('newer');
+      });
+
+      it('a removed entry does not come back with a late save', async () => {
+        const save = sealedStorage.setItem('persist:wallets', slice);
+        const removal = sealedStorage.removeItem('persist:wallets');
+        setTimeout(releaseFirst, 20);
+        await Promise.all([save, removal]);
+        expect(await listSealedKeys()).toEqual([]);
+      });
+
+      it('another key does not wait', async () => {
+        const slow = sealedStorage.setItem('persist:wallets', slice);
+        await sealedStorage.setItem('persist:sellCrypto', 'other');
+        expect(await listSealedKeys()).toEqual(['persist:sellCrypto']);
+        releaseFirst();
+        await slow;
+      });
+    });
+
+    it('a save that fails is reported and does not stop the next one', async () => {
+      unsealStorage(await deriveStateKey(generateDek()));
+      enableSealedWrites();
+      await bootstrapStorage();
+      const set = jest
+        .spyOn(sealedKv, 'set')
+        .mockRejectedValueOnce(new Error('idb write failed'));
+      const failing = sealedStorage.setItem('persist:wallets', 'older');
+      const next = sealedStorage.setItem('persist:wallets', 'newer');
+      await expect(failing).rejects.toThrow('idb write failed');
+      await next;
+      set.mockRestore();
+      expect(await sealedStorage.getItem('persist:wallets')).toBe('newer');
+    });
   });
 
   describe('secureStore (IndexedDB adapter)', () => {
@@ -484,6 +553,56 @@ describe('web storage', () => {
       }
     }, 10000);
 
+    it('leaves nothing of saves that were still waiting', async () => {
+      const vaultCore = jest.requireMock(
+        'dok-wallet-blockchain-networks/security/vaultCore',
+      );
+      const encrypt = vaultCore.encryptString;
+      const slow = jest
+        .spyOn(vaultCore, 'encryptString')
+        .mockImplementation(async (...args) => {
+          await new Promise(resolve => setTimeout(resolve, 60));
+          return encrypt(...args);
+        });
+      try {
+        await bootstrapStorage();
+        unsealStorage(await deriveStateKey(generateDek()));
+        enableSealedWrites();
+        const saves = [
+          sealedStorage.setItem('persist:wallets', 'older'),
+          sealedStorage.setItem('persist:wallets', 'newer'),
+        ];
+        await wipeAllLocalData({persistor: {purge: jest.fn(async () => {})}});
+        await Promise.allSettled(saves);
+        const names = (await indexedDB.databases()).map(db => db.name);
+        expect(names).not.toContain('dok-state');
+      } finally {
+        slow.mockRestore();
+      }
+    });
+
+    it('does not wait for a save that never ends', async () => {
+      const vaultCore = jest.requireMock(
+        'dok-wallet-blockchain-networks/security/vaultCore',
+      );
+      const stuck = jest
+        .spyOn(vaultCore, 'encryptString')
+        .mockImplementation(() => new Promise(() => {}));
+      try {
+        await bootstrapStorage();
+        unsealStorage(await deriveStateKey(generateDek()));
+        enableSealedWrites();
+        sealedStorage.setItem('persist:wallets', 'value');
+        // As redux-persist does it: the removal waits for that save.
+        const purge = () => sealedStorage.removeItem('persist:wallets');
+        await wipeAllLocalData({persistor: {purge}});
+        const names = (await indexedDB.databases()).map(db => db.name);
+        expect(names).not.toContain('dok-state');
+      } finally {
+        stuck.mockRestore();
+      }
+    }, 5000);
+
     it('removes the referral id a link stored', async () => {
       const {clearAIDFromLocalStorage} = require('utils/localStorageData');
       clearAIDFromLocalStorage.mockClear();
@@ -562,7 +681,8 @@ describe('web storage', () => {
       } = require('utils/localStorageData');
       expect(clearWalletConnectStorageCache).toHaveBeenCalled();
 
-      // Reopening finds an empty profile.
+      // Reopening, after the page load that follows, finds an empty profile.
+      __resumeDatabasesForTests();
       await bootstrapStorage();
       expect(await plainStorage.getItem('persist:auth')).toBeNull();
       expect(await listSealedKeys()).toEqual([]);

@@ -20,24 +20,40 @@ import ModalConfirmTransaction from '../ModalConfirmTransaction';
 import {handleUnclaimedData} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import styles from './BtcLightningUnclaimedData.module.css';
 import {getCustomizePublicAddress} from 'dok-wallet-blockchain-networks/helper';
+import {
+  getDepositKey,
+  isClaimableDeposit,
+} from 'dok-wallet-blockchain-networks/helper/lightningDeposits';
 
 export const BtcLightningUnclaimedData = ({hideModal}) => {
   const [activeRejectIndex, setActiveRejectIndex] = useState(null);
   const [destinationAddress, setDestinationAddress] = useState('');
   const [addressValidationError, setAddressValidationError] = useState(false);
-  const [confirmationIndex, setConfirmationIndex] = useState(null);
+  // The deposit whose password window is open. Not its place in the list,
+  // which can change while the password is asked.
+  const [confirmingKey, setConfirmingKey] = useState(null);
   const [loadingIndex, setLoadingIndex] = useState(null);
   const currentCoin = useSelector(selectCurrentCoin);
   const unClaimedData = useMemo(() => {
     return currentCoin?.listOfUnClaimedDeposits || [];
   }, [currentCoin]);
   const unClaimedDataLength = unClaimedData.length;
+  // A deposit that is gone or became too small closes its password window for
+  // good: when it comes back, Approve has to be tapped again.
+  if (
+    confirmingKey &&
+    !unClaimedData.some(
+      item => getDepositKey(item) === confirmingKey && isClaimableDeposit(item),
+    )
+  ) {
+    setConfirmingKey(null);
+  }
   const dispatch = useDispatch();
 
   const handleApprove = useCallback(
     async (item, index) => {
       try {
-        setConfirmationIndex(null);
+        setConfirmingKey(null);
         setLoadingIndex(index);
         await dispatch(
           handleUnclaimedData({
@@ -155,6 +171,7 @@ export const BtcLightningUnclaimedData = ({hideModal}) => {
         {unClaimedData?.length > 0 ? (
           unClaimedData.map((item, index) => {
             const showInput = activeRejectIndex === index;
+            const isClaimable = isClaimableDeposit(item);
             return (
               <div key={`${item.txid}-${index}`} className={styles.card}>
                 {loadingIndex === index ? (
@@ -234,6 +251,13 @@ export const BtcLightningUnclaimedData = ({hideModal}) => {
                     {/* Divider */}
                     <div className={styles.divider} />
 
+                    {!isClaimable && (
+                      <p className={styles.tooSmallText}>
+                        Too small to claim now: the fee is as high as the
+                        deposit or higher. The fee can fall later.
+                      </p>
+                    )}
+
                     {/* Address Input Section */}
                     {showInput ? (
                       <div className={styles.refundSection}>
@@ -312,7 +336,8 @@ export const BtcLightningUnclaimedData = ({hideModal}) => {
 
                         <button
                           className={styles.buttonPrimary}
-                          onClick={() => setConfirmationIndex(index)}>
+                          disabled={!isClaimable}
+                          onClick={() => setConfirmingKey(getDepositKey(item))}>
                           <CheckCircle
                             sx={{fontSize: 20}}
                             htmlColor='var(--title)'
@@ -327,9 +352,9 @@ export const BtcLightningUnclaimedData = ({hideModal}) => {
                 )}
                 <ModalConfirmTransaction
                   hideModal={() => {
-                    setConfirmationIndex(null);
+                    setConfirmingKey(null);
                   }}
-                  visible={confirmationIndex === index}
+                  visible={isClaimable && confirmingKey === getDepositKey(item)}
                   onSuccess={() => handleApprove(item, index)}
                 />
               </div>

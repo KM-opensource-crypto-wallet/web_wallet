@@ -6,7 +6,10 @@ import {useSelector, useDispatch} from 'react-redux';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {setLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
 
-import {refreshCoins} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
+import {
+  refreshAllWalletsCoins,
+  refreshCoins,
+} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 
 import s from './LocalCurrency.module.css';
 import GoBackButton from 'components/GoBackButton';
@@ -19,7 +22,9 @@ const LocalCurrency = () => {
   useEffect(() => {
     if (localCurrency && isButtonClick.current) {
       isButtonClick.current = false;
-      dispatch(refreshCoins());
+      // The change drops the rates of every wallet: the open one is refreshed
+      // first, then all of them.
+      dispatch(refreshCoins()).then(() => dispatch(refreshAllWalletsCoins()));
     }
   }, [dispatch, localCurrency]);
 
@@ -32,6 +37,11 @@ const LocalCurrency = () => {
             className={s.list}
             key={index}
             onClick={() => {
+              // Setting it drops every known rate until the refresh below,
+              // which only follows a change.
+              if (item.id === localCurrency) {
+                return;
+              }
               isButtonClick.current = true;
               dispatch(setLocalCurrency(item.id));
             }}>

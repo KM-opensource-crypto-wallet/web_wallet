@@ -81,6 +81,16 @@ it('does not ask again for a settled transaction from the list', async () => {
   expect(fetchTransactionByHash).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  ['a payment that went back', 'RETURNED', 'Returned'],
+  ['a failed payment', 'FAIL', 'Failed'],
+])('shows %s, and does not ask for it again', async (_, status, label) => {
+  await open(status);
+  expect(document.body.textContent).toContain(label);
+  await act(async () => jest.advanceTimersByTime(90000));
+  expect(fetchTransactionByHash).toHaveBeenCalledTimes(1);
+});
+
 it('keeps asking for a pending one', async () => {
   await open('PENDING');
   // One tick at a time: each answer arrives before the next tick.

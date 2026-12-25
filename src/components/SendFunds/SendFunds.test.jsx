@@ -10,6 +10,7 @@
 import React from 'react';
 import {act, fireEvent, render, screen} from '@testing-library/react';
 import {updateCurrentTransferData} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import {showToast} from 'src/utils/toast';
 import SendFunds from '.';
 
 const mockCoin = {
@@ -29,7 +30,7 @@ jest.mock('react-redux', () => ({
 }));
 jest.mock('next/navigation', () => ({
   useRouter: () => ({push: jest.fn()}),
-  useSearchParams: () => ({get: key => mockParams[key] ?? null}),
+  useSearchParams: () => new URLSearchParams(mockParams),
 }));
 jest.mock('src/hooks/useAppRoutes', () => ({
   useAppRoutes: () => ({coin: {transfer: () => '/transfer'}}),
@@ -209,6 +210,11 @@ describe('the memo of a link', () => {
     expect(memoInput().value).toBe('12345');
   });
 
+  it.each(['dt', 'tag'])('is also read from %s', async name => {
+    await open({address: 'rExchange', [name]: '12345'});
+    expect(memoInput().value).toBe('12345');
+  });
+
   it('stays deleted when the user deleted it, also back at its address', async () => {
     await open({address: 'rExchange', memo: '12345'});
     await settle(() => fireEvent.change(memoInput(), {target: {value: ''}}));
@@ -223,4 +229,31 @@ describe('the memo of a link', () => {
     await typeRecipient('rFriend');
     expect(memoInput().value).toBe('999');
   });
+});
+
+it('fills in nothing from a link that names a field twice', async () => {
+  await open('address=0xfirst&amount=1&address=0xsecond');
+  expect(amountInput().value).toBe('');
+  expect(document.body.innerHTML).not.toMatch(/0xfirst|0xsecond/);
+  expect(showToast).toHaveBeenCalledWith(
+    expect.objectContaining({title: 'Payment link not used'}),
+  );
+});
+
+it('drops the recipient of an earlier link when the next one is refused', async () => {
+  mockParams = 'address=0xearlier&amount=1';
+  const {rerender} = render(<SendFunds />);
+  await settle();
+  expect(document.body.innerHTML).toMatch(/0xearlier/);
+  mockParams = 'address=0xfirst&amount=1&address=0xsecond';
+  rerender(<SendFunds />);
+  await settle();
+  expect(document.body.innerHTML).not.toMatch(/0xearlier|0xfirst|0xsecond/);
+});
+
+it('uses a link that repeats the same value', async () => {
+  showToast.mockClear();
+  await open('address=0xfirst&amount=1&amount=1');
+  expect(amountInput().value).toBe('1');
+  expect(showToast).not.toHaveBeenCalled();
 });

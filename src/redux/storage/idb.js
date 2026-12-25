@@ -83,8 +83,8 @@ const openWithRetry = async (dbName, storeNames) => {
   }
 };
 
-// Another tab is deleting all data: from then on this tab may not open (and so
-// create) a database again. Ends with the reload that follows.
+// This or another tab is deleting all data: from then on this tab may not open
+// (and so create) a database again. Ends with the reload that follows.
 let stopped = false;
 export const stopDatabases = () => {
   stopped = true;
