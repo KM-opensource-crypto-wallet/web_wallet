@@ -698,7 +698,12 @@ const CommonTransfer = () => {
   const priceValue = currentRateBN.multipliedBy(amountBN);
   const fiatEstimateFee = transferData?.fiatEstimateFee || '0';
   const fiatEstimateFeeBN = new BigNumber(fiatEstimateFee);
-  const totalValue = priceValue.plus(fiatEstimateFeeBN).toFixed(2);
+  // Rewards and stakes come in: only the fee is paid.
+  const isComingBack =
+    isStakingRewards || isWithdrawStaking || isDeactivateStaking;
+  const totalValue = (
+    isComingBack ? fiatEstimateFeeBN : priceValue.plus(fiatEstimateFeeBN)
+  ).toFixed(2);
 
   const renderSendFundUI = () => {
     return (
@@ -937,13 +942,15 @@ const CommonTransfer = () => {
   const renderStakingUI = () => {
     return (
       <div className={s.formInput}>
-        <div className={s.amountTitle}>{`-${
+        <div className={s.amountTitle}>{`${isComingBack ? '+' : '-'}${
           transferData?.amount || 0
-        } ${transferData?.currentCoin?.symbol || ''}`}</div>
-        <div className={s.boxBalance}>
-          {currencySymbol[localCurrency] || ''}
-          {priceValue?.toFixed(2) || '0'}
-        </div>
+        } ${transferData?.rewardSymbol || transferData?.currentCoin?.symbol || ''}`}</div>
+        {!transferData?.rewardSymbol && (
+          <div className={s.boxBalance}>
+            {currencySymbol[localCurrency] || ''}
+            {priceValue?.toFixed(2) || '0'}
+          </div>
+        )}
         <div className={s.box}>
           <div className={s.itemView}>
             <div className={s.title}>{'Chain'}</div>
@@ -953,10 +960,10 @@ const CommonTransfer = () => {
           </div>
           <div className={s.itemView}>
             <div className={s.title}>{'Asset'}</div>
-            <div
-              className={
-                s.boxBalance
-              }>{`${transferData?.currentCoin?.name} (${transferData?.currentCoin?.symbol})`}</div>
+            <div className={s.boxBalance}>
+              {transferData?.rewardSymbol ||
+                `${transferData?.currentCoin?.name} (${transferData?.currentCoin?.symbol})`}
+            </div>
           </div>
           <div className={s.itemView}>
             <div className={s.title}>{'From'}</div>

@@ -12,7 +12,14 @@ import {act, fireEvent, render, screen} from '@testing-library/react';
 import Wallets from './page';
 
 const mockWallets = [
-  {clientId: 'a', walletName: 'Main', coins: []},
+  {
+    clientId: 'a',
+    walletName: 'Main',
+    coins: [
+      {isInWallet: true, totalCourse: '5', totalBalanceCourse: '105'},
+      {isInWallet: false, totalCourse: '7'},
+    ],
+  },
   {clientId: 'b', walletName: 'Savings', coins: []},
 ];
 const mockDispatched = [];
@@ -81,4 +88,9 @@ it('refreshes the wallet it opens', async () => {
   expect(mockDispatched.filter(([type]) => type === 'refresh')).toEqual([
     ['refresh', {walletClientId: 'b'}],
   ]);
+});
+
+it('counts what is staked in the total of a wallet', () => {
+  render(<Wallets />);
+  screen.getByText('105.00', {exact: false});
 });

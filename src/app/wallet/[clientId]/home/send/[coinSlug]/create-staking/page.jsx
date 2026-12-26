@@ -14,7 +14,7 @@ import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/se
 import {useDispatch} from 'react-redux';
 import {
   calculateEstimateFee,
-  setCurrentTransferData,
+  updateCurrentTransferData,
 } from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import {currencySymbol} from 'data/currency';
 import {selectCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
@@ -28,12 +28,14 @@ import {
   validateBigNumberStr,
   validateNumberInInput,
 } from 'dok-wallet-blockchain-networks/helper';
+import {getCoinAmountFromFiat} from 'dok-wallet-blockchain-networks/helper/fiatAmount';
 import SelectInput from 'components/SelectInput';
 import ValidatorOptionItem from 'components/ValidatorOptionItem';
 import {
   fetchValidatorByChain,
   fetchStakingAllowance,
   executeApprove,
+  setStakingLoading,
 } from 'dok-wallet-blockchain-networks/redux/staking/stakingSlice';
 import {
   getStakingLoading,
@@ -74,7 +76,10 @@ const CreateStaking = () => {
   const availableAmount = useMemo(() => {
     const amount = currentCoin?.totalAmount || '0';
     const minBalance = currentCoin?.minimumBalance || '0';
-    return new BigNumber(amount).minus(new BigNumber(minBalance)).toString();
+    return BigNumber.max(
+      new BigNumber(amount).minus(new BigNumber(minBalance)),
+      0,
+    ).toString();
   }, [currentCoin]);
 
   const availableAmountCurrency = useMemo(() => {
@@ -128,6 +133,8 @@ const CreateStaking = () => {
   useEffect(() => {
     if (isValidatorSupport) {
       dispatch(fetchValidatorByChain({chain_name: currentCoin?.chain_name}));
+    } else {
+      dispatch(setStakingLoading(false));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -135,7 +142,7 @@ const CreateStaking = () => {
   const navigateToTransfer = useCallback(
     (values, allowanceType) => {
       dispatch(
-        setCurrentTransferData({
+        updateCurrentTransferData({
           validatorPubKey: isValidatorSupport
             ? values?.validatorPubKey?.value
             : null,
@@ -441,11 +448,11 @@ const CreateStaking = () => {
                               event.target.value,
                               2,
                             );
-                            const tempAmount = new BigNumber(tempValues)
-                              .dividedBy(
-                                new BigNumber(currentCoin?.currencyRate),
-                              )
-                              .toFixed(Number(currentCoin?.decimal));
+                            const tempAmount = getCoinAmountFromFiat(
+                              tempValues,
+                              currentCoin?.currencyRate,
+                              currentCoin?.decimal,
+                            );
                             setFieldValue('currencyAmount', tempValues);
                             setFieldValue('amount', tempAmount);
                           }}

@@ -24,7 +24,7 @@ import {
   multiplyBNWithFixed,
   validateNumberInInput,
 } from 'dok-wallet-blockchain-networks/helper';
-import BigNumber from 'bignumber.js';
+import {getCoinAmountFromFiat} from 'dok-wallet-blockchain-networks/helper/fiatAmount';
 
 const ReceivePaymentUrl = () => {
   const coinOptions = useSelector(getUserCoinsOptions, shallowEqual);
@@ -126,11 +126,11 @@ const ReceivePaymentUrl = () => {
                     const tempValues = validateNumberInInput(e.target.value, 2);
                     setFieldValue('currencyAmount', tempValues);
                     dispatch(setPaymentUrlCurrencyAmount(tempValues));
-                    const tempAmount = new BigNumber(tempValues)
-                      .dividedBy(
-                        new BigNumber(values?.coin?.options?.currencyRate),
-                      )
-                      .toFixed(Number(values?.coin?.options?.decimal));
+                    const tempAmount = getCoinAmountFromFiat(
+                      tempValues,
+                      values?.coin?.options?.currencyRate,
+                      values?.coin?.options?.decimal,
+                    );
                     dispatch(setPaymentUrlAmount(tempAmount));
                     setFieldValue('amount', tempAmount);
                   }}

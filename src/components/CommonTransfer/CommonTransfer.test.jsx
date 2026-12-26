@@ -51,7 +51,13 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
 jest.mock(
   'dok-wallet-blockchain-networks/redux/extraData/extraSelectors',
   () => ({
-    getRouteStateData: () => ({transfer: {fromScreen: mockState.fromScreen}}),
+    getRouteStateData: () => ({
+      transfer: {
+        fromScreen: mockState.fromScreen,
+        isStakingRewards: mockState.isStakingRewards,
+        isDeactivateStaking: mockState.isDeactivateStaking,
+      },
+    }),
   }),
 );
 jest.mock('next/navigation', () => ({useRouter: () => ({push: jest.fn()})}));
@@ -93,7 +99,7 @@ jest.mock('components/ModalConfirmTransaction', () => props => {
 });
 jest.mock('components/AdvancedFeesSheet', () => () => null);
 jest.mock('components/PageTitle', () => () => null);
-jest.mock('data/currency', () => ({currencySymbol: {}}));
+jest.mock('data/currency', () => ({currencySymbol: {USD: '$'}}));
 jest.mock('components/Loading', () => () => null);
 jest.mock('components/ValidatorItem', () => () => null);
 jest.mock('components/BatchTransactionItem', () => () => null);
@@ -120,6 +126,8 @@ const open = async (state, fromScreen = 'SendFunds') => {
       isLoading: false,
       customError: null,
       fromScreen,
+      isStakingRewards: false,
+      isDeactivateStaking: false,
     },
     state,
   );
@@ -217,6 +225,32 @@ it('counts the coins of a sale in the total, not only the fee', async () => {
   };
   await change({});
   expect(document.body.textContent).toContain('4001.00');
+});
+
+// COMP for staked USDC: it comes in, and the rate of USDC says nothing about it.
+it('shows a reward as an income in its own coin', async () => {
+  await open({success: true, isStakingRewards: true}, 'Staking');
+  await change({
+    transferData: {
+      ...mockState.transferData,
+      fiatEstimateFee: '1',
+      rewardSymbol: 'COMP',
+    },
+  });
+  page.getByText('+2 COMP');
+  page.getByText('COMP');
+  page.getByText('$1.00');
+  expect(page.queryByText('$4000.00')).toBeNull();
+});
+
+it('does not count the coins that come back as a cost', async () => {
+  await open({success: true, isDeactivateStaking: true}, 'Staking');
+  await change({
+    transferData: {...mockState.transferData, fiatEstimateFee: '1'},
+  });
+  page.getByText('+2 ETH');
+  page.getByText('$1.00');
+  expect(page.queryByText('$4001.00')).toBeNull();
 });
 
 it('keeps the form when a swap does not fit, so that the fee can be lowered', async () => {

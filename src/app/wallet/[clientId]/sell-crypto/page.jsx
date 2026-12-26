@@ -421,9 +421,6 @@ const SellCrypto = () => {
                   </p>
                 </div>
               )}
-              <button className={styles.button} type='submit'>
-                {'Check Best Price'}
-              </button>
               {!!offersNote && <p className={styles.text}>{offersNote}</p>}
               <div className={styles.btnList}>
                 {isLoading ? (

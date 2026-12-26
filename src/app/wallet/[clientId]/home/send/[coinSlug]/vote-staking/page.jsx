@@ -184,6 +184,7 @@ const VoteStaking = () => {
   const renderItem = useCallback(
     ({item}) => (
       <ValidatorItem
+        key={item?.validatorAddress}
         item={item}
         selectedVotes={selectedVotes}
         onPressAdd={onPressAdd}
@@ -264,7 +265,7 @@ const VoteStaking = () => {
             </div>
           }
           useWindow={false}>
-          {validatorsList.map((item, index) => renderItem({item}))}
+          {validatorsList.map(item => renderItem({item}))}
         </InfiniteScroll>
       </div>
       <div className={styles.bottomContainer}>

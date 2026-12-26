@@ -37,7 +37,11 @@ import {getPngIcons} from 'assets/images/icons/pngIcon';
 import {ThemeContext} from 'theme/ThemeContext';
 import icons from 'src/assets/images/icons';
 import PageTitle from 'components/PageTitle';
-import {debounce, moveItem} from 'dok-wallet-blockchain-networks/helper';
+import {
+  debounce,
+  getWalletTotalBalance,
+  moveItem,
+} from 'dok-wallet-blockchain-networks/helper';
 import {
   normalizeSecretCode,
   SECRET_CODE_MAX_LENGTH,
@@ -321,11 +325,7 @@ const Wallets = () => {
                   const visibleIndex = index;
                   const showMoveButtons =
                     displayedWallets.length > 1 && !searchQuery;
-                  const totalBalance =
-                    item?.coins?.reduce((acc, coin) => {
-                      if (!coin?.isInWallet) return acc;
-                      return acc + (parseFloat(coin?.totalCourse) || 0);
-                    }, 0) || 0;
+                  const totalBalance = getWalletTotalBalance(item?.coins);
 
                   const walletCoins =
                     item?.coins?.filter(c => c?.isInWallet) || [];

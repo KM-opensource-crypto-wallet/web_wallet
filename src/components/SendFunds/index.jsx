@@ -39,6 +39,7 @@ import {
   isEip7702SupportedChain,
   isBatchSupportedChain,
 } from 'dok-wallet-blockchain-networks/helper';
+import {getCoinAmountFromFiat} from 'dok-wallet-blockchain-networks/helper/fiatAmount';
 import PageTitle from 'components/PageTitle';
 import InscriptionsNotice from 'components/InscriptionsNotice';
 import s from './SendFunds.module.css';
@@ -674,11 +675,11 @@ const SendFunds = () => {
                                 event.target.value,
                                 2,
                               );
-                              const tempAmount = new BigNumber(tempValues)
-                                .dividedBy(
-                                  new BigNumber(currentCoin?.currencyRate),
-                                )
-                                .toFixed(Number(currentCoin?.decimal));
+                              const tempAmount = getCoinAmountFromFiat(
+                                tempValues,
+                                currentCoin?.currencyRate,
+                                currentCoin?.decimal,
+                              );
                               await setFieldValue('currencyAmount', tempValues);
                               await setFieldValue('amount', tempAmount);
                               await setFieldValue('isMax', false, false);
