@@ -37,7 +37,6 @@ import {
   validateNumberInInput,
   isEip7702SupportedChain,
   isBatchSupportedChain,
-  truncateToCoinDecimals,
 } from 'dok-wallet-blockchain-networks/helper';
 import PageTitle from 'components/PageTitle';
 import InscriptionsNotice from 'components/InscriptionsNotice';
@@ -62,6 +61,10 @@ import {
   readMemoField,
 } from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 import {getPickedUtxos} from 'dok-wallet-blockchain-networks/helper/pickedUtxos';
+import {
+  getAvailableAmount,
+  getKeptBackNote,
+} from 'dok-wallet-blockchain-networks/helper/availableAmount';
 import {getSendLinkPrefill} from './linkPrefill';
 
 const HEDERA_LOOKUP_DEBOUNCE_MS = 400;
@@ -195,24 +198,22 @@ const SendFunds = () => {
     [currentCoin, transferData],
   );
 
-  const availableAmount = useMemo(() => {
-    const amount =
-      pickedUtxos.selectedUTXOsValue || currentCoin?.totalAmount || '0';
-
-    const minBalance = currentCoin?.minimumBalance || '0';
-    // toFixed, never toString: a balance under 1e-7 would render as "1.3e-7".
-    // Cut (never rounded up) to the coin's decimals, so Max fills in an
-    // amount the form accepts.
-    return truncateToCoinDecimals(
-      new BigNumber(amount).minus(new BigNumber(minBalance)).toFixed(),
+  const availableAmount = useMemo(
+    () =>
+      getAvailableAmount({
+        totalAmount: currentCoin?.totalAmount,
+        minimumBalance: currentCoin?.minimumBalance,
+        selectedUTXOsValue: pickedUtxos.selectedUTXOsValue,
+        decimals: currentCoin?.decimal,
+      }),
+    [
+      currentCoin?.minimumBalance,
+      currentCoin?.totalAmount,
       currentCoin?.decimal,
-    );
-  }, [
-    currentCoin?.minimumBalance,
-    currentCoin?.totalAmount,
-    currentCoin?.decimal,
-    pickedUtxos.selectedUTXOsValue,
-  ]);
+      pickedUtxos.selectedUTXOsValue,
+    ],
+  );
+  const keptBackNote = getKeptBackNote(currentCoin);
 
   const availableAmountCurrency = useMemo(() => {
     return multiplyBNWithFixed(availableAmount, currentCoin?.currencyRate, 2);
@@ -505,6 +506,9 @@ const SendFunds = () => {
                         {availableAmountCurrency}
                       </p>
                     </div>
+                    {keptBackNote && (
+                      <p className={s.boxBalance}>{keptBackNote}</p>
+                    )}
 
                     <div className={s.boxInputFull}>
                       <p className={s.listTitle}>Send to</p>

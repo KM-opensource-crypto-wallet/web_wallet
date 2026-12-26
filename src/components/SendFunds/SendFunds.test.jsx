@@ -293,3 +293,38 @@ describe('coins picked by hand', () => {
     expect(calculateEstimateFee.mock.lastCall[0].selectedUTXOs).toEqual(used);
   });
 });
+
+describe('a coin with a part that must stay in the account', () => {
+  afterEach(() => {
+    mockCoin = ETH;
+  });
+  const xrp = (totalAmount, minimumBalance) => ({
+    ...ETH,
+    chain_name: 'ripple',
+    symbol: 'XRP',
+    totalAmount,
+    minimumBalance,
+    decimal: 6,
+  });
+  const NOTE = '1.2 XRP must stay in the account.';
+
+  it('leaves it out of Max and says so', async () => {
+    mockCoin = xrp('20', '1.2');
+    await open({address: 'rTo'});
+    expect(screen.queryByText(NOTE)).not.toBeNull();
+    await pressMax(0);
+    expect((await next()).amount).toBe('18.8');
+  });
+
+  it('shows 0, not less, when the balance is below it', async () => {
+    mockCoin = xrp('1', '1.2');
+    await open({address: 'rTo'});
+    expect(screen.queryAllByText('0').length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toContain('-0.2');
+  });
+
+  it('says nothing for a coin that can be sent whole', async () => {
+    await open({address: '0xto'});
+    expect(document.body.textContent).not.toContain('must stay');
+  });
+});

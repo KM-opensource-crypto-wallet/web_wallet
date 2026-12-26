@@ -148,13 +148,13 @@ const getMessageData = (method, message) => {
     case 'solana_signAndSendTransaction':
     case 'solana_signAllTransactions':
       return {type: 'json', value: parseSolanaSignTransaction(message)};
-    case 'xrpl_signMessage':
-      return {type: 'text', value: convertHexToUtf8IfPossible(message)};
     case 'polkadot_signMessage':
       return {
         type: 'text',
         value: convertHexToUtf8IfPossible(message?.message ?? message),
       };
+    // Signed as the site wrote it, also when it looks like hex.
+    case 'xrpl_signMessage':
     case 'stellar_signMessage':
       return {type: 'text', value: message};
     case 'hedera_signMessage':

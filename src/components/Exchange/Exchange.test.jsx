@@ -24,6 +24,7 @@ const mockCoin = symbol => ({
 let mockForm;
 let mockWallets = [];
 let mockFlip;
+let mockSelectFraction;
 let mockReadsPermit = false;
 const mockDispatch = action => action;
 jest.mock('react-redux', () => ({
@@ -87,12 +88,20 @@ jest.mock('components/ModalAddCoins', () => () => null);
 jest.mock('components/ModalAllowanceInfo', () => () => null);
 jest.mock('components/ModalPermitInfo', () => () => null);
 jest.mock('components/ModalAddressPoisoningWarning', () => () => null);
-jest.mock('./components/SwapCard', () => () => null);
+jest.mock(
+  './components/SwapCard',
+  () =>
+    ({children}) =>
+      children || null,
+);
 jest.mock('./components/FlipButton', () => props => {
   mockFlip = props.onPress;
   return null;
 });
-jest.mock('./components/AmountChips', () => () => null);
+jest.mock('./components/AmountChips', () => props => {
+  mockSelectFraction = props.onSelectFraction;
+  return null;
+});
 jest.mock('./components/CoinSelectorSheet', () => () => null);
 jest.mock('./components/ProviderList', () => () => null);
 jest.mock('./components/SlippageEditor', () => () => null);
@@ -219,4 +228,39 @@ it('locks the form while the order is made', async () => {
   expect(isLocked()).toBe(true);
   await act(async () => answer(null));
   expect(isLocked()).toBe(false);
+});
+
+// The network keeps a part of the balance in the account (XRP, Stellar).
+describe('a coin with a part that must stay', () => {
+  const xrp = {...mockCoin('XRP'), totalAmount: '20', minimumBalance: '1.2'};
+  const form = amountFrom => ({
+    selectedFromAsset: xrp,
+    selectedToAsset: mockCoin('BNB'),
+    amountFrom,
+    amountTo: '3',
+    lastQuotedAmount: amountFrom,
+    selectedExchangeChain: {title: 'Provider'},
+    customOption: '',
+  });
+  const NOTE =
+    "You don't have enough XRP. Your balance is 20 XRP. 1.2 XRP must stay in the account.";
+
+  it.each([
+    ['18.8', false],
+    ['18.9', true],
+  ])('swaps %s: refused %s', async (amountFrom, isRefused) => {
+    mockForm = form(amountFrom);
+    await open();
+    expect(!!screen.queryByText(NOTE)).toBe(isRefused);
+  });
+
+  it('fills in only what can be sent', async () => {
+    mockForm = form('1');
+    await open();
+    setExchangeFields.mockClear();
+    await act(async () => mockSelectFraction(1));
+    expect(setExchangeFields).toHaveBeenCalledWith(
+      expect.objectContaining({amountFrom: '18.8'}),
+    );
+  });
 });

@@ -256,8 +256,37 @@ it.each([
   expect(rejectSessionRequest).toHaveBeenCalledWith({id: 7, topic: 'topic'});
 });
 
-it('shows the text a Tezos message carries', async () => {
+// The window for a request of another network, signed by `coin`.
+const openFor = async (coin, method, params) => {
   cleanup();
+  const otherState = {
+    ...state,
+    walletConnect: {
+      transactionRequestData: {
+        ...state.walletConnect.transactionRequestData,
+        chainId: coin.key,
+        method,
+        params,
+      },
+    },
+    wallets: {
+      ...state.wallets,
+      allWallets: [
+        {
+          ...state.wallets.allWallets[0],
+          coins: [coin],
+          walletData: {session: [coin]},
+        },
+      ],
+    },
+  };
+  useSelector.mockImplementation(selector => selector(otherState));
+  await act(async () => {
+    render(<WalletConnectTransactionModal visible={true} onClose={onClose} />);
+  });
+};
+
+it('shows the text a Tezos message carries', async () => {
   const tezos = {
     key: 'tezos:NetXdQprcVkpaWU',
     chain_name: 'tezos',
@@ -272,31 +301,26 @@ it('shows the text a Tezos message carries', async () => {
     char.charCodeAt(0).toString(16).padStart(2, '0'),
   ).join('');
   const micheline = '0501' + TEXT.length.toString(16).padStart(8, '0') + hex;
-  const tezosState = {
-    ...state,
-    walletConnect: {
-      transactionRequestData: {
-        ...state.walletConnect.transactionRequestData,
-        chainId: tezos.key,
-        method: 'tezos_sign',
-        params: {account: tezos.address, payload: micheline},
-      },
-    },
-    wallets: {
-      ...state.wallets,
-      allWallets: [
-        {
-          ...state.wallets.allWallets[0],
-          coins: [tezos],
-          walletData: {session: [tezos]},
-        },
-      ],
-    },
-  };
-  useSelector.mockImplementation(selector => selector(tezosState));
-  await act(async () => {
-    render(<WalletConnectTransactionModal visible={true} onClose={onClose} />);
+  await openFor(tezos, 'tezos_sign', {
+    account: tezos.address,
+    payload: micheline,
   });
   expect(screen.getByText(TEXT)).toBeTruthy();
   expect(screen.queryByText(micheline)).toBeNull();
+});
+
+// The wallet signs the text as the site wrote it, so that is what is shown.
+it('shows an XRP message as it is signed, also when it looks like hex', async () => {
+  const xrp = {
+    key: 'xrpl:0',
+    chain_name: 'ripple',
+    chain_symbol: 'XRP',
+    symbol: 'XRP',
+    type: 'coin',
+    decimal: 6,
+    address: 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',
+  };
+  await openFor(xrp, 'xrpl_signMessage', {message: '0x4C6F6720696E'});
+  expect(screen.getByText('0x4C6F6720696E')).toBeTruthy();
+  expect(screen.queryByText('Log in')).toBeNull();
 });
