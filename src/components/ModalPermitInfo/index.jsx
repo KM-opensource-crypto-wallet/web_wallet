@@ -26,22 +26,10 @@ import {
   getExchangePermitAllowance,
   getExchangePermitAllowanceLoading,
 } from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSelectors';
-import {selectUserCoins} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {selectNativeBalance} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {getPickedGasPrice} from 'dok-wallet-blockchain-networks/helper/feesOptions';
 import ModalConfirmTransaction from 'components/ModalConfirmTransaction';
 import s from './ModalPermitInfo.module.css';
-
-const FEES_TYPE_TO_INDEX = {recommended: 0, normal: 1};
-
-const selectNativeBalance = (chainName, chainSymbol) => state => {
-  const allCoins = selectUserCoins(state);
-  const nativeCoin = allCoins.find(
-    item =>
-      item.symbol === chainSymbol &&
-      item.chain_name === chainName &&
-      item.type !== 'token',
-  );
-  return nativeCoin?.totalAmount || 0;
-};
 
 // Router-level (Permit2) allowance confirmation, shown after the ERC20-level
 // ModalAllowanceInfo approval when the swap quote uses a permit2 spender
@@ -56,13 +44,15 @@ const ModalPermitInfo = ({
   onContinue,
   chainName,
   chainSymbol,
+  // The wallet that pays, when it need not be the open one (a swap).
+  walletClientId,
 }) => {
   const dispatch = useDispatch();
 
   const permitAllowanceData = useSelector(getExchangePermitAllowance);
   const isLoading = useSelector(getExchangePermitAllowanceLoading);
   const nativeBalance = useSelector(
-    selectNativeBalance(chainName, chainSymbol),
+    selectNativeBalance({chainName, chainSymbol, walletClientId}),
   );
 
   const [selectedType, setSelectedType] = useState('manual');
@@ -140,8 +130,10 @@ const ModalPermitInfo = ({
     if (currentType === 'custom') {
       return;
     }
-    const tierIndex = FEES_TYPE_TO_INDEX[currentType] ?? 0;
-    const gasPrice = permitAllowanceData?.feesOptions?.[tierIndex]?.gasPrice;
+    const gasPrice = getPickedGasPrice(
+      permitAllowanceData?.feesOptions,
+      currentType,
+    );
     if (gasPrice) {
       setCustomFees(gasPrice);
     }
@@ -207,6 +199,9 @@ const ModalPermitInfo = ({
     if (!visible) {
       return;
     }
+    // A request of an earlier opening may still run; its answer is dropped, so
+    // this opening asks for itself.
+    isFetchingFeesRef.current = false;
     fetchEstimationFee();
     const interval = setInterval(() => {
       if (!isFetchingFeesRef.current && !isPauseCalculateFees.current) {
@@ -247,6 +242,17 @@ const ModalPermitInfo = ({
         isPauseCalculateFees.current = true;
         setSelectedFeesType('custom');
         selectedFeesTypeRef.current = 'custom';
+        // The price in the field is the one signed, so the fee shown is of
+        // that price too, whatever an estimate on its way answers.
+        if (customFees) {
+          dispatch(
+            updateExchangeApproveFees({
+              target: 'permit',
+              gasPrice: customFees,
+              convertedChainName,
+            }),
+          );
+        }
       } else {
         isPauseCalculateFees.current = false;
         setSelectedFeesType(type);
@@ -263,13 +269,15 @@ const ModalPermitInfo = ({
         }
       }
     },
-    [convertedChainName, dispatch],
+    [convertedChainName, customFees, dispatch],
   );
 
   const isDisabled =
     isLoading ||
     approveLoading ||
     isFetchingFeesAgain ||
+    // Without a fee nothing is known about the price it would be sent with.
+    transactionFee == null ||
     insufficientBalance ||
     isInsufficientFeeBalance;
 

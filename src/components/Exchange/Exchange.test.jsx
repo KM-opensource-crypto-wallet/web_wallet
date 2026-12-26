@@ -7,7 +7,11 @@
  *   npx jest src/components/Exchange/Exchange.test.jsx
  */
 import React from 'react';
-import {act, render, screen} from '@testing-library/react';
+import {act, fireEvent, render, screen} from '@testing-library/react';
+import {
+  calculateExchange,
+  setExchangeFields,
+} from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
 import Exchange from '.';
 
 const mockCoin = symbol => ({
@@ -18,9 +22,13 @@ const mockCoin = symbol => ({
   decimal: 18,
 });
 let mockForm;
+let mockWallets = [];
+let mockFlip;
+let mockReadsPermit = false;
+const mockDispatch = action => action;
 jest.mock('react-redux', () => ({
   useSelector: selector => selector(),
-  useDispatch: () => () => {},
+  useDispatch: () => mockDispatch,
 }));
 jest.mock('next/navigation', () => ({useRouter: () => ({push: jest.fn()})}));
 jest.mock(
@@ -28,7 +36,7 @@ jest.mock(
   () => ({
     selectCurrentWalletClientId: () => 'w1',
     getCoinsOptions: () => [],
-    selectVisibleWallets: () => [],
+    selectVisibleWallets: () => mockWallets,
   }),
 );
 jest.mock(
@@ -37,6 +45,7 @@ jest.mock(
     getExchange: () => mockForm,
     getExchangeApproveLoading: () => false,
     getExchangePermitApproveLoading: () => false,
+    getExchangePermitAllowanceLoading: () => mockReadsPermit,
     selectProviderRows: () => [],
     selectIsQuoteFetching: () => false,
     selectQuoteError: () => null,
@@ -47,6 +56,7 @@ jest.mock(
 jest.mock(
   'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice',
   () => ({
+    calculateExchange: jest.fn(),
     fetchPairMinimums: jest.fn(),
     fetchExchangeQuotes: jest.fn(),
     refreshExchangeFromBalance: jest.fn(),
@@ -78,7 +88,10 @@ jest.mock('components/ModalAllowanceInfo', () => () => null);
 jest.mock('components/ModalPermitInfo', () => () => null);
 jest.mock('components/ModalAddressPoisoningWarning', () => () => null);
 jest.mock('./components/SwapCard', () => () => null);
-jest.mock('./components/FlipButton', () => () => null);
+jest.mock('./components/FlipButton', () => props => {
+  mockFlip = props.onPress;
+  return null;
+});
 jest.mock('./components/AmountChips', () => () => null);
 jest.mock('./components/CoinSelectorSheet', () => () => null);
 jest.mock('./components/ProviderList', () => () => null);
@@ -106,4 +119,104 @@ it.each([
   expect(!!screen.queryByText('Select the coins you want to swap.')).toBe(
     isDisabled,
   );
+});
+
+// jsdom does not have it.
+global.structuredClone ??= value => JSON.parse(JSON.stringify(value));
+const open = () => act(async () => render(<Exchange />));
+const isLocked = () => !!document.querySelector('[inert]');
+const submit = () =>
+  act(async () => fireEvent.click(screen.getByText(/^Next$/i)));
+
+// The same coins in two wallets; "open" is the one on the screen.
+const address = (clientId, symbol) => `${clientId}-${symbol}`;
+const walletWith = clientId => ({
+  clientId,
+  walletName: clientId,
+  coins: ['ETH', 'BNB'].map(symbol => ({
+    ...mockCoin(symbol),
+    address: address(clientId, symbol),
+    isInWallet: true,
+  })),
+});
+const option = symbol => ({
+  value: symbol,
+  options: {symbol, chain_name: 'ethereum'},
+});
+const pickedForm = extra => ({
+  selectedCoinFromOptions: option('ETH'),
+  selectedCoinToOptions: option('BNB'),
+  selectedFromAsset: {...mockCoin('ETH'), address: address('other', 'ETH')},
+  selectedFromWallet: {clientId: 'other'},
+  selectedToAsset: {...mockCoin('BNB'), address: address('other', 'BNB')},
+  openWalletClientId: 'w1',
+  amountFrom: '1',
+  amountTo: '3',
+  lastQuotedAmount: '1',
+  selectedExchangeChain: {title: 'Provider'},
+  customOption: '',
+  ...extra,
+});
+// What the screen stored last for the two sides of the swap.
+const stored = () => {
+  const fields = Object.assign(
+    {},
+    ...setExchangeFields.mock.calls.map(([payload]) => payload),
+  );
+  return [fields.selectedFromWallet?.clientId, fields.selectedToAsset?.address];
+};
+
+describe('the wallets picked for a swap', () => {
+  beforeEach(() => {
+    mockWallets = [walletWith('w1'), walletWith('other')];
+    setExchangeFields.mockClear();
+  });
+
+  it('stay picked when the screen opens again', async () => {
+    mockForm = pickedForm();
+    await open();
+    expect(stored()).toEqual(['other', 'other-BNB']);
+  });
+
+  it('are taken from the open wallet once another one was opened', async () => {
+    mockForm = pickedForm({openWalletClientId: 'other'});
+    await open();
+    expect(stored()).toEqual(['w1', 'w1-BNB']);
+  });
+
+  it('change sides with the coins', async () => {
+    mockForm = pickedForm({
+      selectedToAsset: {...mockCoin('BNB'), address: address('w1', 'BNB')},
+    });
+    await open();
+    setExchangeFields.mockClear();
+    await act(async () => mockFlip());
+    expect(stored()).toEqual(['w1', 'other-ETH']);
+  });
+});
+
+// After the token approval: the Permit2 allowance is read from a node.
+it('locks the form while the second approval is looked up', async () => {
+  mockForm = pickedForm();
+  mockReadsPermit = true;
+  await open();
+  mockReadsPermit = false;
+  expect(isLocked()).toBe(true);
+});
+
+it('locks the form while the order is made', async () => {
+  let answer;
+  calculateExchange.mockReturnValue({
+    unwrap: () =>
+      new Promise(resolve => {
+        answer = resolve;
+      }),
+  });
+  mockForm = pickedForm();
+  await open();
+  expect(isLocked()).toBe(false);
+  await submit();
+  expect(isLocked()).toBe(true);
+  await act(async () => answer(null));
+  expect(isLocked()).toBe(false);
 });

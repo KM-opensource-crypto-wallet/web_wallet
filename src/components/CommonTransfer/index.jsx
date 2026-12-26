@@ -317,42 +317,26 @@ const CommonTransfer = () => {
                     ? 'Confirm Batch Transactions'
                     : '';
 
-  // Latch the render/poll state machine on the first successful estimate.
-  // The screen can mount while the first estimate is still in flight, so this
-  // fires whenever feeSuccess arrives rather than at mount.
+  // How the newest estimate ended, the first one and every poll alike. A
+  // failed one starts the poll too, so the screen recovers on a later tick.
+  // Without a coin there is nothing to ask for: the payment was refused
+  // before this screen.
+  const hasTransferCoin = !!transferData?.currentCoin;
   useEffect(() => {
     // see comment on the first wrapped effect above
     (() => {
       if (feeSuccess) {
         setEstimateStatus('success');
+      } else if (hasTransferCoin && !isLoading && !isExchangeLoading) {
+        setEstimateStatus('failed');
       }
     })();
-  }, [feeSuccess]);
-
-  // Exchange mode used to start polling from quote creation and self-heal a
-  // failed FIRST estimate every 10s. Keep that: when the initial estimate
-  // settles unsuccessfully (loading finished, no success), enter 'failed' so
-  // the poll below starts and the screen can recover on a later tick.
-  useEffect(() => {
-    // see comment on the first wrapped effect above
-    (() => {
-      if (isExchangeScreen && !isLoading && !isExchangeLoading && !feeSuccess) {
-        setEstimateStatus(prev => (prev === 'pending' ? 'failed' : prev));
-      }
-    })();
-  }, [isExchangeScreen, isLoading, isExchangeLoading, feeSuccess]);
+  }, [feeSuccess, hasTransferCoin, isLoading, isExchangeLoading]);
 
   useEffect(() => {
     // VoteStaking was never part of the polling mode set — keep it out so
     // its one-shot estimate isn't re-run every 10s.
-    // 'failed' keeps polling too: a transient RPC error on one re-estimate
-    // must not kill the interval permanently — the next successful tick
-    // dispatches setCurrentTransferSuccess(true), the feeSuccess latch flips
-    // estimateStatus back to 'success', and the form self-heals.
-    if (
-      (estimateStatus === 'success' || estimateStatus === 'failed') &&
-      !isVoteStakingScreen
-    ) {
+    if (estimateStatus !== 'pending' && !isVoteStakingScreen) {
       let interval = setInterval(() => {
         if (
           !isFetchingRef.current &&
@@ -430,22 +414,18 @@ const CommonTransfer = () => {
                 : null,
               feesType: selectedFeesTypeRef.current,
               estimateGas: freshTransferData?.estimateGas,
+              // No toasts: the reason of a failed try is on the screen.
+              isRefresh: true,
             }),
           )
             .unwrap()
-            .then(resp => {
+            // calculateEstimateFee rethrows expired-quote errors; the slice
+            // already set customError, which the screen shows.
+            .catch(() => {})
+            .finally(() => {
+              // Without this the polling would stop for good.
               setIsFetchingFeesAgain(false);
               isFetchingRef.current = false;
-              setEstimateStatus(resp ? 'success' : 'failed');
-            })
-            .catch(() => {
-              // calculateEstimateFee rethrows expired-quote errors; the slice
-              // already set customError, so flipping estimateStatus swaps the
-              // form for that message. Reset the in-flight flags or polling
-              // would stop permanently.
-              setIsFetchingFeesAgain(false);
-              isFetchingRef.current = false;
-              setEstimateStatus('failed');
             });
         }
       }, 10000);
@@ -612,6 +592,11 @@ const CommonTransfer = () => {
     ],
   );
 
+  // A custom fee stays as it was typed: no new estimate while it is chosen.
+  const resumeFeePolling = useCallback(() => {
+    isPauseCalculateFees.current = selectedFeesTypeRef.current === 'custom';
+  }, [selectedFeesTypeRef]);
+
   const onSuccess = useCallback(async () => {
     setShowConfirmModal(false);
     await delay(300);
@@ -639,9 +624,9 @@ const CommonTransfer = () => {
     } finally {
       // Resume fee polling after a failed/expired send; a successful send
       // navigates away anyway.
-      isPauseCalculateFees.current = false;
+      resumeFeePolling();
     }
-  }, [submitTransferData, quoteExpiresAt, readShownTransfer]);
+  }, [submitTransferData, quoteExpiresAt, readShownTransfer, resumeFeePolling]);
 
   const handleSubmitForm = () => {
     // The panel can be collapsed with an invalid tip, so re-check here.
@@ -1140,7 +1125,7 @@ const CommonTransfer = () => {
       <ModalConfirmTransaction
         hideModal={() => {
           setShowConfirmModal(false);
-          isPauseCalculateFees.current = false;
+          resumeFeePolling();
         }}
         visible={showConfirmModal}
         onSuccess={onSuccess}

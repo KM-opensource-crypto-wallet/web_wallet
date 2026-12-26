@@ -35,7 +35,6 @@ import {
   multiplyBNWithFixed,
   validateBigNumberStr,
   validateNumberInInput,
-  isBitcoinChain,
   isEip7702SupportedChain,
   isBatchSupportedChain,
   truncateToCoinDecimals,
@@ -62,6 +61,7 @@ import {
   PAYMENT_LINK_CONFLICT_TOAST,
   readMemoField,
 } from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
+import {getPickedUtxos} from 'dok-wallet-blockchain-networks/helper/pickedUtxos';
 import {getSendLinkPrefill} from './linkPrefill';
 
 const HEDERA_LOOKUP_DEBOUNCE_MS = 400;
@@ -112,7 +112,6 @@ const SendFunds = () => {
   const linkMemo = readMemoField(getLinkField);
   const localCurrency = useSelector(getLocalCurrency);
   const transferData = useSelector(getTransferData);
-  const isBitcoin = isBitcoinChain(currentCoin?.chain_name);
   const isLightning = currentCoin?.chain_name === 'bitcoin_lightning';
   const isHedera = currentCoin?.chain_name === 'hedera';
   const allCustomRPC = useSelector(selectAllCustomRpc);
@@ -190,11 +189,15 @@ const SendFunds = () => {
     }
   }, [isLinkRefused]);
 
+  // Coins picked by hand count only for the coin they were picked for.
+  const pickedUtxos = useMemo(
+    () => getPickedUtxos(currentCoin, transferData),
+    [currentCoin, transferData],
+  );
+
   const availableAmount = useMemo(() => {
     const amount =
-      (isBitcoin && transferData?.selectedUTXOsValue) ||
-      currentCoin?.totalAmount ||
-      '0';
+      pickedUtxos.selectedUTXOsValue || currentCoin?.totalAmount || '0';
 
     const minBalance = currentCoin?.minimumBalance || '0';
     // toFixed, never toString: a balance under 1e-7 would render as "1.3e-7".
@@ -205,11 +208,10 @@ const SendFunds = () => {
       currentCoin?.decimal,
     );
   }, [
-    isBitcoin,
     currentCoin?.minimumBalance,
     currentCoin?.totalAmount,
     currentCoin?.decimal,
-    transferData?.selectedUTXOsValue,
+    pickedUtxos.selectedUTXOsValue,
   ]);
 
   const availableAmountCurrency = useMemo(() => {
@@ -370,8 +372,7 @@ const SendFunds = () => {
             isSendFunds: true,
             validName: validAddress ? values?.send : null,
             memo: values?.memo?.trim(),
-            selectedUTXOs: transferData?.selectedUTXOs,
-            selectedUTXOsValue: transferData?.selectedUTXOsValue,
+            ...pickedUtxos,
           }),
         );
         dispatch(
@@ -383,7 +384,7 @@ const SendFunds = () => {
             contractAddress: currentCoin?.contractAddress,
             balance: availableAmount,
             memo: values?.memo?.trim(),
-            selectedUTXOs: transferData?.selectedUTXOs,
+            selectedUTXOs: pickedUtxos.selectedUTXOs,
           }),
         );
         dispatch(setExchangeSuccess(false));

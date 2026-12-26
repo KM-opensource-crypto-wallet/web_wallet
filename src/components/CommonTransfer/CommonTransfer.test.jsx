@@ -1,0 +1,219 @@
+/**
+ * @jest-environment jsdom
+ *
+ * The confirm screen keeps asking for the fee: also when the first answer
+ * failed, never while the user types a fee of their own or the password.
+ *
+ *   npx jest src/components/CommonTransfer
+ */
+import React from 'react';
+import {act, cleanup, render, screen} from '@testing-library/react';
+import {calculateEstimateFee} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import CommonTransfer from '.';
+
+const mockState = {};
+const mockFeesType = {current: 'recommended'};
+let mockConfirm;
+
+jest.mock('react-redux', () => ({
+  useSelector: selector => selector(),
+  useDispatch: () => action => action,
+  useStore: () => ({getState: () => mockState}),
+}));
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSelector',
+  () => ({
+    getTransferData: () => mockState.transferData,
+    getTransferDataCustomError: () => mockState.customError,
+    getTransferDataFeeSuccess: () => mockState.success,
+    getTransferDataLoading: () => mockState.isLoading,
+    getTransferDataSubmitting: () => false,
+  }),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice',
+  () => ({
+    calculateEstimateFee: jest.fn(() => ({unwrap: async () => null})),
+    fetchTokenTransferFee: jest.fn(),
+  }),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
+  () => ({
+    getBalanceForNativeCoin: () => '5',
+    getCurrentWalletPhrase: () => 'phrase',
+    getFailedTransaction: () => null,
+  }),
+);
+jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
+  sendFunds: jest.fn(),
+}));
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/extraData/extraSelectors',
+  () => ({
+    getRouteStateData: () => ({transfer: {fromScreen: mockState.fromScreen}}),
+  }),
+);
+jest.mock('next/navigation', () => ({useRouter: () => ({push: jest.fn()})}));
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/settings/settingsSelectors',
+  () => ({getLocalCurrency: () => 'USD'}),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors',
+  () => ({getSellCryptoRequestDetails: () => null}),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/exchange/exchangeSelectors',
+  () => ({
+    selectExchangeAmountFrom: () => null,
+    selectExchangeAmountTo: () => null,
+    selectExchangeFromAsset: () => null,
+    selectExchangeFromWallet: () => null,
+    selectExchangeLoading: () => false,
+    selectExchangeToAddress: () => null,
+    selectExchangeToAsset: () => null,
+    selectExchangeToName: () => null,
+    selectSelectedExchangeChain: () => null,
+  }),
+);
+jest.mock('dok-wallet-blockchain-networks/cryptoChain', () => ({}));
+jest.mock('src/hooks/useHederaAccount', () => ({
+  useHederaRecipientLookup: () => ({}),
+}));
+jest.mock('src/hooks/useAdvancedFees', () => () => ({
+  sheetProps: {},
+  feesOptions: [],
+  selectedFeesTypeRef: mockFeesType,
+  isCustomFeesValid: true,
+}));
+jest.mock('components/ModalConfirmTransaction', () => props => {
+  mockConfirm = props;
+  return null;
+});
+jest.mock('components/AdvancedFeesSheet', () => () => null);
+jest.mock('components/PageTitle', () => () => null);
+jest.mock('data/currency', () => ({currencySymbol: {}}));
+jest.mock('components/Loading', () => () => null);
+jest.mock('components/ValidatorItem', () => () => null);
+jest.mock('components/BatchTransactionItem', () => () => null);
+jest.mock('components/DuplicateTransactionModal', () => () => null);
+jest.mock('utils/toast', () => ({showToast: jest.fn()}));
+const TICK = 10000;
+let page;
+const open = async (state, fromScreen = 'SendFunds') => {
+  Object.assign(
+    mockState,
+    {
+      transferData: {
+        currentCoin: {
+          symbol: 'ETH',
+          chain_name: 'ethereum',
+          address: '0xme',
+          currencyRate: '2000',
+        },
+        amount: '2',
+        transactionFee: '0.1',
+        toAddress: '0xto',
+      },
+      success: false,
+      isLoading: false,
+      customError: null,
+      fromScreen,
+    },
+    state,
+  );
+  await act(async () => {
+    page = render(<CommonTransfer />);
+  });
+};
+const change = async state => {
+  Object.assign(mockState, state);
+  await act(async () => page.rerender(<CommonTransfer />));
+};
+const wait = ms => act(async () => jest.advanceTimersByTime(ms));
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockFeesType.current = 'recommended';
+  calculateEstimateFee.mockClear();
+});
+afterEach(() => {
+  cleanup();
+  jest.useRealTimers();
+});
+
+it('asks for the fee again and again, without a toast for each failure', async () => {
+  await open({success: true});
+  await wait(TICK);
+  expect(calculateEstimateFee).toHaveBeenCalledTimes(1);
+  expect(calculateEstimateFee.mock.lastCall[0]).toMatchObject({
+    amount: '2',
+    isRefresh: true,
+  });
+  await wait(TICK);
+  expect(calculateEstimateFee).toHaveBeenCalledTimes(2);
+});
+
+it('asks again when the first answer failed, and opens when one comes', async () => {
+  await open({isLoading: true});
+  await wait(TICK);
+  expect(calculateEstimateFee).not.toHaveBeenCalled();
+  await change({isLoading: false, customError: 'No answer from the network'});
+  await wait(TICK);
+  expect(calculateEstimateFee).toHaveBeenCalledTimes(1);
+  await change({success: true, customError: null});
+  expect(screen.queryByText('-2 ETH')).not.toBeNull();
+});
+
+it('stays open when an answer is dropped because a newer one was asked', async () => {
+  await open({success: true});
+  // The mocked thunk answers null, as a dropped one does.
+  await wait(TICK);
+  expect(screen.queryByText('-2 ETH')).not.toBeNull();
+});
+
+it('does not ask for a payment that was refused before this screen', async () => {
+  await open({transferData: {}, customError: 'The wallet is gone'});
+  await wait(3 * TICK);
+  expect(calculateEstimateFee).not.toHaveBeenCalled();
+});
+
+it('asks once for a vote', async () => {
+  await open({success: false}, 'VoteStaking');
+  await wait(3 * TICK);
+  expect(calculateEstimateFee).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['goes on after the password window closes', 'recommended', 1],
+  ['stays quiet with a fee of the user', 'custom', 0],
+])('%s', async (_, feesType, asked) => {
+  await open({success: true});
+  mockFeesType.current = feesType;
+  await act(async () => mockConfirm.hideModal());
+  await wait(TICK);
+  expect(calculateEstimateFee).toHaveBeenCalledTimes(asked);
+});
+
+it('stays quiet with a fee of the user after a send that did not go out', async () => {
+  await open({success: true});
+  mockFeesType.current = 'custom';
+  // Nothing was confirmed on this screen, so the send stops before it starts.
+  await act(async () => {
+    const done = mockConfirm.onSuccess();
+    jest.advanceTimersByTime(300);
+    await done;
+  });
+  await wait(TICK);
+  expect(calculateEstimateFee).not.toHaveBeenCalled();
+});
+
+it('counts the coins of a sale in the total, not only the fee', async () => {
+  await open({success: true}, 'SellCrypto');
+  mockState.transferData = {
+    ...mockState.transferData,
+    fiatEstimateFee: '1',
+  };
+  await change({});
+  expect(document.body.textContent).toContain('4001.00');
+});

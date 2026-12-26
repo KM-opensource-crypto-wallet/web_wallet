@@ -9,11 +9,15 @@
  */
 import React from 'react';
 import {act, fireEvent, render, screen} from '@testing-library/react';
-import {updateCurrentTransferData} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import {
+  calculateEstimateFee,
+  updateCurrentTransferData,
+} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import {showToast} from 'src/utils/toast';
 import SendFunds from '.';
 
-const mockCoin = {
+let mockPicked = {};
+const ETH = {
   chain_name: 'ethereum',
   symbol: 'ETH',
   type: 'coin',
@@ -22,6 +26,7 @@ const mockCoin = {
   currencyRate: '2',
   decimal: 18,
 };
+let mockCoin = ETH;
 let mockParams = {};
 
 jest.mock('react-redux', () => ({
@@ -48,7 +53,7 @@ jest.mock(
 );
 jest.mock(
   'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSelector',
-  () => ({getTransferData: () => ({})}),
+  () => ({getTransferData: () => mockPicked}),
 );
 jest.mock(
   'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
@@ -256,4 +261,35 @@ it('uses a link that repeats the same value', async () => {
   await open('address=0xfirst&amount=1&amount=1');
   expect(amountInput().value).toBe('1');
   expect(showToast).not.toHaveBeenCalled();
+});
+
+describe('coins picked by hand', () => {
+  const picked = [{txid: 'a', vout: 0, fromAddress: 'bc1me'}];
+  const bitcoin = address => ({
+    ...ETH,
+    chain_name: 'bitcoin',
+    symbol: 'BTC',
+    address,
+    decimal: 8,
+  });
+  beforeEach(() => {
+    mockPicked = {selectedUTXOs: picked, selectedUTXOsValue: '0.2'};
+  });
+  afterEach(() => {
+    mockCoin = ETH;
+    mockPicked = {};
+  });
+
+  it.each([
+    ['are what can be sent of their own coin', 'bc1me', '0.2', picked],
+    ['do not count for another wallet', 'bc1other', '1.5', undefined],
+  ])('%s', async (_, address, amount, used) => {
+    mockCoin = bitcoin(address);
+    await open({address: 'bc1to'});
+    await pressMax(0);
+    expect((await next()).amount).toBe(amount);
+    const {selectedUTXOs} = updateCurrentTransferData.mock.lastCall[0];
+    expect(selectedUTXOs).toEqual(used);
+    expect(calculateEstimateFee.mock.lastCall[0].selectedUTXOs).toEqual(used);
+  });
 });
