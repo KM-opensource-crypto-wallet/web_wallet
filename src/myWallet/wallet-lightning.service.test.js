@@ -576,10 +576,108 @@ describe('sendLightning', () => {
     expect(second).not.toBe(first);
   });
 
+  it.each([
+    ['a lost connection', new Error('Network error: timed out')],
+    ['an error without a text', undefined],
+  ])('says that it may have been sent after %s', async (_name, error) => {
+    const {prepareLightning, sendLightning, sdks} = loadSend();
+    await prepareLightning('wallet-a', 'invoice-1', '0.001');
+    sdks['wallet-a'].sendPayment.mockRejectedValueOnce(error);
+    await expect(
+      sendLightning('wallet-a', 'invoice-1', '0.001'),
+    ).rejects.toMatchObject({maybeSent: true});
+  });
+
+  it('says plainly that nothing was sent when the SDK refuses the payment', async () => {
+    const {prepareLightning, sendLightning, sdks} = loadSend();
+    await prepareLightning('wallet-a', 'invoice-1', '0.001');
+    const refusal = new Error('Insufficient funds');
+    sdks['wallet-a'].sendPayment.mockRejectedValueOnce(refusal);
+    const error = await sendLightning('wallet-a', 'invoice-1', '0.001').catch(
+      e => e,
+    );
+    expect(error).toBe(refusal);
+    expect(error.maybeSent).toBeUndefined();
+  });
+
+  it('does not take a refusal for "not sent" when an earlier press got no answer', async () => {
+    const {prepareLightning, sendLightning, sdks} = loadSend();
+    await prepareLightning('wallet-a', 'invoice-1', '0.001');
+    const {sendPayment} = sdks['wallet-a'];
+    sendPayment.mockRejectedValueOnce(new Error('Network error: timed out'));
+    await sendLightning('wallet-a', 'invoice-1', '0.001').catch(() => {});
+    // The first one took the money, so the second finds too little.
+    await prepareLightning('wallet-a', 'invoice-1', '0.001');
+    sendPayment.mockRejectedValueOnce(new Error('Insufficient funds'));
+    await expect(
+      sendLightning('wallet-a', 'invoice-1', '0.001'),
+    ).rejects.toMatchObject({maybeSent: true});
+  });
+
+  it('does not call a payment the SDK reports as failed maybe sent', async () => {
+    const {prepareLightning, sendLightning, sdks} = loadSend();
+    await prepareLightning('wallet-a', 'invoice-1', '0.001');
+    sdks['wallet-a'].sendPayment.mockResolvedValueOnce({
+      payment: {id: 'failed-1', status: 'failed'},
+    });
+    const error = await sendLightning('wallet-a', 'invoice-1', '0.001').catch(
+      e => e,
+    );
+    expect(error.message).toMatch(/payment failed/);
+    expect(error.maybeSent).toBeUndefined();
+  });
+
   it('sends nothing without a recipient', async () => {
     const {prepareLightning, sendLightning, sdks} = loadSend();
     await prepareLightning('wallet-a', 'invoice-1', '0.001');
     await expect(sendLightning('wallet-a')).resolves.toBeUndefined();
     expect(sdks['wallet-a'].sendPayment).not.toHaveBeenCalled();
+  });
+});
+
+describe('waitForLightningConfirmation', () => {
+  const loadWait = getPayment => {
+    const service = load();
+    service.connect.mockImplementation(async () => ({getPayment}));
+    return service.waitForLightningConfirmation;
+  };
+  const payment = status => ({payment: {id: 'p1', status}});
+  const run = async (getPayment, retries = 3) => {
+    const wait = loadWait(getPayment)('wallet-a', {
+      transaction: 'p1',
+      interval: 1000,
+      retries,
+    });
+    await jest.advanceTimersByTimeAsync(10000);
+    return wait;
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    console.error.mockRestore();
+  });
+
+  it('asks again after one lost answer', async () => {
+    const getPayment = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValue(payment('completed'));
+    await expect(run(getPayment)).resolves.toEqual(payment('completed'));
+    expect(getPayment).toHaveBeenCalledTimes(2);
+  });
+
+  it('ends as pending when no answer comes, never as failed', async () => {
+    const getPayment = jest.fn().mockRejectedValue(new Error('Network error'));
+    await expect(run(getPayment)).resolves.toBe('pending');
+    expect(getPayment).toHaveBeenCalledTimes(3);
+  });
+
+  it('reports a payment that failed as an answer', async () => {
+    const getPayment = jest.fn().mockResolvedValue(payment('failed'));
+    await expect(run(getPayment)).resolves.toEqual({status: 'failed'});
   });
 });

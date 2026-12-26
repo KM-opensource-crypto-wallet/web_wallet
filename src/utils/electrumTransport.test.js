@@ -104,6 +104,24 @@ describe('runElectrumQuery error reporting', () => {
     );
   });
 
+  // Without it a payment no server ever got would count as "maybe sent".
+  it('keeps the word of the server that it reached nobody', async () => {
+    const fail = notReached => {
+      global.fetch = jest.fn(async () =>
+        jsonResponse(
+          {ok: false, error: 'ENETUNREACH', notReached},
+          {ok: false, status: 502},
+        ),
+      );
+      return runElectrumQuery('broadcast', {txHex: '00'}).catch(e => e);
+    };
+    expect(await fail(true)).toMatchObject({
+      message: 'ENETUNREACH',
+      notReached: true,
+    });
+    expect((await fail(undefined)).notReached).toBeUndefined();
+  });
+
   it('falls back to the status code when there is no error body', async () => {
     global.fetch = jest.fn(async () =>
       jsonResponse(null, {ok: false, status: 502}),

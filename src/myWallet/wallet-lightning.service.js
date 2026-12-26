@@ -4,7 +4,14 @@ import {
   convertToSmallAmount,
   parseBalance,
 } from 'dok-wallet-blockchain-networks/helper';
-import {createPreparedPayments} from 'dok-wallet-blockchain-networks/helper/preparedPayments';
+import {
+  createPreparedPayments,
+  isLightningRefusal,
+} from 'dok-wallet-blockchain-networks/helper/preparedPayments';
+import {
+  broadcastStep,
+  isMaybeSent,
+} from 'dok-wallet-blockchain-networks/helper/sendErrors';
 import {sha256, toUtf8Bytes} from 'ethers';
 import {captureError} from 'services/logger';
 import {
@@ -375,10 +382,21 @@ export const sendLightning = async (phrase, toAddress, amount) => {
       prepared.response?.paymentMethod?.type === 'bitcoinAddress'
         ? {type: 'bitcoinAddress', confirmationSpeed: 'fast'}
         : undefined;
-    const sendResponse = await sdk.sendPayment({
-      prepareResponse: prepared.response,
-      options,
-      idempotencyKey: prepared.idempotencyKey,
+    const sendResponse = await broadcastStep(
+      () =>
+        sdk.sendPayment({
+          prepareResponse: prepared.response,
+          options,
+          idempotencyKey: prepared.idempotencyKey,
+        }),
+      // After an attempt without an answer a refusal says nothing about that
+      // one: it may be what took the money.
+      e => isLightningRefusal(e) && !prepared.isMaybeSent,
+    ).catch(e => {
+      if (isMaybeSent(e)) {
+        preparedPayments.markMaybeSent(sdk, toAddress, amount);
+      }
+      throw e;
     });
     preparedPayments.forget(sdk, toAddress, amount);
     const payment = sendResponse.payment;
@@ -407,7 +425,7 @@ export const waitForLightningConfirmation = async (phrase, txData) => {
     console.error('No transaction id found for tron');
     return null;
   }
-  return new Promise((resolve, reject) => {
+  return new Promise(resolve => {
     let numberOfRetries = 0;
     let timer = setInterval(async () => {
       try {
@@ -421,15 +439,18 @@ export const waitForLightningConfirmation = async (phrase, txData) => {
           resolve(response);
         } else if (status === 'failed') {
           clearInterval(timer);
-          reject('failed');
-        } else if (numberOfRetries === retries) {
+          resolve({status: 'failed'});
+        } else if (numberOfRetries >= retries) {
           clearInterval(timer);
           resolve('pending');
         }
       } catch (e) {
-        clearInterval(timer);
+        // The payment is out: one lost answer is asked for again.
         console.error('Error in get transaction for lightning chain', e);
-        reject(e);
+        if (numberOfRetries >= retries) {
+          clearInterval(timer);
+          resolve('pending');
+        }
       }
     }, interval);
   });

@@ -108,6 +108,6 @@ export const showToast = ({type, title, message, props, ...options}) => {
   } else if (type === 'warningToast') {
     return toast.warning(customView(title, message));
   } else if (type === 'errorToast') {
-    return toast.error(customView(title, message));
+    return toast.error(customView(title, message, props?.onViewTransaction));
   }
 };
