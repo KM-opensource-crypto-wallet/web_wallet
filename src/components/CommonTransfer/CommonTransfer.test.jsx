@@ -8,6 +8,7 @@
  */
 import React from 'react';
 import {act, cleanup, render, screen} from '@testing-library/react';
+import {BATCH_PERMISSION_NOTE} from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import {calculateEstimateFee} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import CommonTransfer from '.';
 
@@ -179,6 +180,14 @@ it('stays open when an answer is dropped because a newer one was asked', async (
   // The mocked thunk answers null, as a dropped one does.
   await wait(TICK);
   expect(screen.queryByText('-2 ETH')).not.toBeNull();
+});
+
+it('says what a batch switches on, and only a batch', async () => {
+  await open({success: true}, 'BatchTransaction');
+  expect(screen.queryByText(BATCH_PERMISSION_NOTE)).not.toBeNull();
+  cleanup();
+  await open({success: true});
+  expect(screen.queryByText(BATCH_PERMISSION_NOTE)).toBeNull();
 });
 
 it('does not ask for a payment that was refused before this screen', async () => {

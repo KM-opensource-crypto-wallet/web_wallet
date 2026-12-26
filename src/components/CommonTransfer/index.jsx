@@ -59,6 +59,7 @@ import icons from 'assets/images/icons';
 import ValidatorItem from 'components/ValidatorItem';
 import {getSellCryptoRequestDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
 import BatchTransactionItem from 'components/BatchTransactionItem';
+import {BATCH_PERMISSION_NOTE} from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import dayjs from 'dayjs';
 import DuplicateTransactionModal from 'components/DuplicateTransactionModal';
 import AdvancedFeesSheet from 'components/AdvancedFeesSheet';
@@ -1038,6 +1039,7 @@ const CommonTransfer = () => {
             localCurrency={localCurrency}
           />
         ))}
+        <p className={s.title}>{BATCH_PERMISSION_NOTE}</p>
         <FeeSummaryBox {...feeSummaryProps} />
       </div>
     );

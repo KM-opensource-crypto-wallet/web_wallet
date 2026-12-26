@@ -24,6 +24,7 @@ import {
 import {walletConnect} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
   selectIsRequestFromStoredSession,
+  selectWalletConnectCustomRpcUrl,
   WALLET_CONNECT_WRONG_ACCOUNT_MESSAGE,
 } from 'dok-wallet-blockchain-networks/helper/walletConnectSessionOwner';
 import {
@@ -267,6 +268,10 @@ const WalletConnectTransactionModal = props => {
     const finalChains = Array.isArray(sessionChains) ? sessionChains : [];
     return finalChains.find(item => item.key === chainId);
   }, [chainId, sessionChains]);
+  // The own node that wallet has set for this network, if any.
+  const customRpcUrl = useSelector(
+    selectWalletConnectCustomRpcUrl(sessionId, walletData?.chain_name),
+  );
   // Bitcoin: every address of the connected type this wallet can sign for, the
   // connected one first. No keys; the thunk finds the same ones for signing.
   const bitcoinAddresses = useMemo(
@@ -326,6 +331,7 @@ const WalletConnectTransactionModal = props => {
     fetchEvmWalletConnectFeeEstimate({
       chain_name: chainName,
       tx: evmReview.tx,
+      customRpcUrl,
     }).then(estimate => {
       if (active) {
         setFeeEstimate(estimate);
@@ -334,7 +340,7 @@ const WalletConnectTransactionModal = props => {
     return () => {
       active = false;
     };
-  }, [feeSetBySite, evmReview, chainName]);
+  }, [feeSetBySite, evmReview, chainName, customRpcUrl]);
   const feeCheckPending = feeSetBySite && feeEstimate === undefined;
   // The review with the fee check folded into its risk; same tx and digest.
   const checkedEvmReview = useMemo(
@@ -352,6 +358,7 @@ const WalletConnectTransactionModal = props => {
     tx: evmReview?.tx,
     chainName: walletData?.chain_name,
     enabled: !!evmReview?.tx && !evmReview?.error,
+    customRpcUrl,
   });
   // wallet_sendCalls: the canonical batch, each call reviewed like a single tx.
   const batchReview = useMemo(
@@ -451,17 +458,18 @@ const WalletConnectTransactionModal = props => {
   const approvalRequest = useMemo(
     () => ({
       method,
-      tx: evmReview ? transactionData?.params?.[0] : undefined,
+      tx: evmReview?.tx,
       signTypeData: requestSignTypeData,
       tronTx: requestSignTypeData,
     }),
-    [method, evmReview, transactionData, requestSignTypeData],
+    [method, evmReview, requestSignTypeData],
   );
   const approval = useWalletConnectApprovalEdit({
     requestId: id,
     request: approvalRequest,
     chainName: walletData?.chain_name?.toLowerCase(),
     coins: signerCoins,
+    customRpcUrl,
   });
   const editedSignTypeData = evmReview ? null : approval.edited;
   const shownSignTypeData = editedSignTypeData ?? requestSignTypeData;
@@ -558,6 +566,7 @@ const WalletConnectTransactionModal = props => {
       signTypeData: requestSignTypeData,
       account: simulationAccount,
       knownContracts,
+      customRpcUrl,
     }).then(result => {
       if (active) {
         setSimulation(result);
@@ -592,6 +601,7 @@ const WalletConnectTransactionModal = props => {
       evmBatch: batchReview?.batch,
       account: simulationAccount,
       bitcoinAddresses,
+      customRpcUrl,
     }).then(answer => {
       if (active) {
         setNetworkFee(answer);
@@ -789,7 +799,7 @@ const WalletConnectTransactionModal = props => {
   // Network fee card (view.networkFee): the fee in the chain's coin and fiat.
   const feeView = view.networkFee;
   const feeFiatBN = BigNumber(feeView?.native || '0').multipliedBy(
-    BigNumber(walletData?.currencyRate || '0'),
+    BigNumber(view.nativeRate || '0'),
   );
   const feeFiat =
     !feeFiatBN.isFinite() || feeFiatBN.lte(0)
