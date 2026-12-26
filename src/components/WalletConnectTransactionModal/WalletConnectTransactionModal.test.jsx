@@ -437,6 +437,37 @@ it('shows the text a Tezos message carries', async () => {
   expect(screen.queryByText(micheline)).toBeNull();
 });
 
+it('shows the bytes of a message that is not text, and does not sign it', async () => {
+  const tron = {
+    key: 'tron:0x2b6653dc',
+    chain_name: 'tron',
+    chain_symbol: 'TRX',
+    symbol: 'TRX',
+    type: 'coin',
+    decimal: 6,
+    address: 'TPMg1b8FY4gcSKmJjt5wfZj33xU6kJE76n',
+  };
+  await openFor(tron, 'tron_signMessage', {message: [72, 105]});
+  expect(document.body.textContent).toMatch(/72/);
+  expect(screen.getByRole('button', {name: 'Confirm'}).disabled).toBe(true);
+});
+
+it('names the characters of a message that nobody can see', async () => {
+  const tron = {
+    key: 'tron:0x2b6653dc',
+    chain_name: 'tron',
+    chain_symbol: 'TRX',
+    symbol: 'TRX',
+    type: 'coin',
+    decimal: 6,
+    address: 'TPMg1b8FY4gcSKmJjt5wfZj33xU6kJE76n',
+  };
+  await openFor(tron, 'tron_signMessage', {
+    message: 'pay 12\u200b34 \u202eyes',
+  });
+  expect(document.body.textContent).toContain('pay 12[U+200B]34 [U+202E]yes');
+});
+
 // The wallet signs the text as the site wrote it, so that is what is shown.
 it('shows an XRP message as it is signed, also when it looks like hex', async () => {
   const xrp = {
