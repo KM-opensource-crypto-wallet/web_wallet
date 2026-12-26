@@ -32,7 +32,10 @@ const ImportWalletByPrivateKey = () => {
           const chain = getChain(chainName);
           // Several chains validate asynchronously; an un-awaited Promise is
           // always truthy and would let any key through.
-          const isValid = await chain.isValidPrivateKey({privateKey});
+          const isValid = await chain.isValidPrivateKey({
+            privateKey,
+            chain_name: chainName,
+          });
           if (isValid) {
             dispatch(setPhrase(null));
             dispatch(setChainName(chainName));
@@ -48,7 +51,10 @@ const ImportWalletByPrivateKey = () => {
           } else {
             formikRef.current?.setFieldError(
               'privateKey',
-              'Invalid privateKey',
+              chain.getPrivateKeyProblem?.({
+                privateKey,
+                chain_name: chainName,
+              }) || 'Invalid privateKey',
             );
           }
         }

@@ -10,6 +10,7 @@ import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {useSelector} from 'react-redux';
 import {walletConnect} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {fetchEvmWalletConnectFeeEstimate} from 'dok-wallet-blockchain-networks/service/walletConnectFee';
+import {fetchWalletConnectNetworkFee} from 'dok-wallet-blockchain-networks/service/walletConnectNetworkFee';
 import {rejectSessionRequest} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import WalletConnectTransactionModal from '.';
 
@@ -323,4 +324,47 @@ it('shows an XRP message as it is signed, also when it looks like hex', async ()
   await openFor(xrp, 'xrpl_signMessage', {message: '0x4C6F6720696E'});
   expect(screen.getByText('0x4C6F6720696E')).toBeTruthy();
   expect(screen.queryByText('Log in')).toBeNull();
+});
+
+// The signer works the fee of a Bitcoin payment out again and refuses one that
+// is higher.
+it.each([
+  ['the fee on the screen', 'ready', '100'],
+  ['no fee when none is known', 'failed', undefined],
+])('gives the Bitcoin signer %s', async (_name, feeState, expected) => {
+  const address = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu';
+  fetchWalletConnectNetworkFee.mockResolvedValue({
+    requestId: 7,
+    state: feeState,
+    fee:
+      feeState === 'ready'
+        ? {
+            feeSats: '100',
+            amountSats: '1000',
+            totalSats: '1100',
+            availableSats: '1400',
+            problem: null,
+          }
+        : null,
+  });
+  await openFor(
+    {
+      key: 'bip122:000000000019d6689c085ae165831e93',
+      chain_name: 'bitcoin',
+      chain_symbol: 'BTC',
+      symbol: 'BTC',
+      type: 'coin',
+      decimal: 8,
+      address,
+      privateKey: 'wif-0',
+    },
+    'sendTransfer',
+    {
+      account: address,
+      recipientAddress: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4',
+      amount: '1000',
+    },
+  );
+  await act(async () => mockConfirmPassword());
+  expect(walletConnect.mock.calls[0][0].shownFeeSats).toBe(expected);
 });

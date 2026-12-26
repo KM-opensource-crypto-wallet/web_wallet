@@ -305,7 +305,14 @@ const CreateOrUpdateWallet = () => {
       } catch (e) {
         setIsSubmitting(false);
         toast.dismiss(toastId);
-        toast.error('Something went wrong');
+        // Only a text written for the user: other errors are technical.
+        toast.error(
+          typeof e === 'string'
+            ? e
+            : e?.userTitle
+              ? e.message
+              : 'Something went wrong',
+        );
         console.error('error in create wallet', e);
       }
     }, 300);

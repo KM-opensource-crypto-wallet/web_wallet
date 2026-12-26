@@ -668,6 +668,10 @@ const WalletConnectTransactionModal = props => {
           // Only an approval amount the user saved; the thunk applies it to
           // the store's copy of the request after its own checks.
           approvalAmount: approval.approvalAmount,
+          // Bitcoin payment: the fee on the screen; the signer works it out
+          // again and refuses a higher one.
+          shownFeeSats:
+            networkFee?.requestId === id ? networkFee.fee?.feeSats : undefined,
           chain_name: walletData?.chain_name?.toLowerCase(),
           // CAIP-2 id of the request; picks the executor for chains that
           // serve more than one namespace (Hedera native vs eip155).
