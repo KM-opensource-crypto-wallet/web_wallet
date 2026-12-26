@@ -222,6 +222,8 @@ describe('web store persistence guard', () => {
         isValid: true,
         invalid_reason: '',
       },
+      // The answer of the newest request (none was made here).
+      meta: {requestId: null},
     });
     await persistor.flush();
 

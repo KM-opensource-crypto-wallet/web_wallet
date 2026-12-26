@@ -131,6 +131,7 @@ const change = async state => {
   Object.assign(mockState, state);
   await act(async () => page.rerender(<CommonTransfer />));
 };
+const confirm = () => page.getByText('Send').closest('button');
 const wait = ms => act(async () => jest.advanceTimersByTime(ms));
 beforeEach(() => {
   jest.useFakeTimers();
@@ -216,4 +217,18 @@ it('counts the coins of a sale in the total, not only the fee', async () => {
   };
   await change({});
   expect(document.body.textContent).toContain('4001.00');
+});
+
+it('keeps the form when a swap does not fit, so that the fee can be lowered', async () => {
+  const problem = 'You can send up to 1.9 ETH.';
+  const orderFunds = {balance: '2', symbol: 'ETH'};
+  await open({success: true}, 'SellCrypto');
+  mockState.transferData = {...mockState.transferData, orderFunds};
+  await change({});
+  expect(document.body.textContent).toContain(problem);
+  expect(confirm().disabled).toBe(true);
+  mockState.transferData = {...mockState.transferData, amount: '1.9'};
+  await change({});
+  expect(document.body.textContent).not.toContain(problem);
+  expect(confirm().disabled).toBe(false);
 });

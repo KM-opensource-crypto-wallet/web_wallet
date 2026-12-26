@@ -72,6 +72,7 @@ import {
   TRANSFER_CHANGED_MESSAGE,
   TRANSFER_CHANGED_TITLE,
 } from 'dok-wallet-blockchain-networks/helper/transferConfirm';
+import {getOrderFundsProblem} from 'dok-wallet-blockchain-networks/helper/orderFunds';
 
 // One label/value line of a details or fee box.
 const InfoRow = ({label, value}) => (
@@ -647,15 +648,24 @@ const CommonTransfer = () => {
     setIsAdvancedOptionsOpen(prev => !prev);
   };
 
-  const isDisabled = isBalanceNotAvailable(
-    transferData?.selectedUTXOsValue || balance,
-    transferData?.transactionFee,
-    isExchangeScreen && selectedFromAsset?.type === 'coin'
-      ? amountFrom
-      : isBatchTransaction
-        ? nativeBalanceForBatchTransactions
-        : null,
+  // A swap or a sale is paid with its amount or not at all.
+  const orderProblem = getOrderFundsProblem(
+    transferData,
+    isExchangeScreen ? amountFrom : transferData?.amount,
   );
+  const isDisabled =
+    !!orderProblem ||
+    isBalanceNotAvailable(
+      transferData?.selectedUTXOsValue || balance,
+      transferData?.transactionFee,
+      isExchangeScreen && selectedFromAsset?.type === 'coin'
+        ? amountFrom
+        : isSellCryptoScreen && transferData?.currentCoin?.type === 'coin'
+          ? transferData?.amount
+          : isBatchTransaction
+            ? nativeBalanceForBatchTransactions
+            : null,
+    );
 
   const feeSummaryProps = {
     isRefreshing: isFetchingFeesAgain,
@@ -1073,10 +1083,10 @@ const CommonTransfer = () => {
             </div>
           )}
           {isDisabled && (
-            <p
-              className={
-                s.errorText
-              }>{`You don't have enough balance for make transaction you require ${transferData?.transactionFee} ${transferData?.currentCoin?.chain_symbol} to complete the transaction `}</p>
+            <p className={s.errorText}>
+              {orderProblem ||
+                `You don't have enough balance for make transaction you require ${transferData?.transactionFee} ${transferData?.currentCoin?.chain_symbol} to complete the transaction `}
+            </p>
           )}
           {isQuoteExpired && (
             <p className={s.errorText}>
