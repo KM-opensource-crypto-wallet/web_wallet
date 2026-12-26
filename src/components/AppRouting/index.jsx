@@ -19,7 +19,12 @@ import {
   getIsVaultUnlocked,
 } from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import {persistor, vaultSync} from 'redux/store';
-import {lockSession, lockWithOtherTab, stopForWipe} from 'security/unlockFlow';
+import {
+  followWalletDeletion,
+  lockSession,
+  lockWithOtherTab,
+  stopForWipe,
+} from 'security/unlockFlow';
 import {TAB_MESSAGES, listenToOtherTabs} from 'security/tabSync';
 import {createResetFollower} from 'security/resetWallet';
 import {areDatabasesStopped} from 'redux/storage/idb';
@@ -261,8 +266,8 @@ function AppRouting({children, wlData}) {
     return () => clearInterval(intervalId);
   }, [hasAccount, lockTime, pathname, redirectToLoginOnTimeout]);
 
-  // Logged out, all data deleted, or the wallets reset in another tab
-  // (security/tabSync). The effect below then sends a wallet page to the
+  // Logged out, all data or one wallet deleted, or the wallets reset in another
+  // tab (security/tabSync). The effect below then sends a wallet page to the
   // login page.
   useEffect(() => {
     let timer;
@@ -292,6 +297,8 @@ function AppRouting({children, wlData}) {
         reset.onReset();
       } else if (type === TAB_MESSAGES.RESET_DONE) {
         reset.onResetDone();
+      } else if (type === TAB_MESSAGES.WALLET_DELETED) {
+        dispatch(followWalletDeletion());
       }
     });
     return () => {

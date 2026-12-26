@@ -37,6 +37,7 @@ import {
   sealedStorage,
 } from 'redux/storage/sealedStorage';
 
+jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 jest.mock('services/logger', () => ({
   addBreadcrumb: jest.fn(),
   captureError: jest.fn(),
@@ -125,6 +126,9 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => {
       },
       setWallets: (state, {payload}) => {
         state.allWallets = payload;
+      },
+      setCurrentWalletClientId: (state, {payload}) => {
+        state.currentWalletClientId = payload;
       },
     },
   });
@@ -326,7 +330,7 @@ describe('web unlock flow', () => {
     expect(isSealedWritable()).toBe(false);
   });
 
-  it('refuses to finish unlocking when a persisted wallet has no keys', async () => {
+  it('refuses to finish unlocking when the vault has the keys of no wallet', async () => {
     vault.lock();
     __resetSealedForTests();
     const {store} = require('redux/store');
@@ -337,8 +341,9 @@ describe('web unlock flow', () => {
     const {
       setWallets,
     } = require('dok-wallet-blockchain-networks/redux/wallets/walletsSlice');
-    // Vault holds nothing for w2.
-    await vault.unlockWithPassword('pw');
+    // Vault holds nothing at all.
+    const before = await vault.unlockWithPassword('pw');
+    await vault.saveSecrets({v: 1, wallets: {}});
     const stateKey = await vault.getStateKey();
     const {writeSealed} = require('redux/storage/sealedStorage');
     await writeSealed(
@@ -359,7 +364,7 @@ describe('web unlock flow', () => {
       store.dispatch(unlockWithPassword('pw')),
     ).rejects.toMatchObject({
       code: 'missing_secrets',
-      clientIds: ['w2'],
+      clientIds: ['w1', 'w2'],
     });
     // Nothing half-open is left behind: no keys in the store, the sealed
     // adapter closed again, the vault locked. The rehydrated (secret-free)
@@ -373,6 +378,9 @@ describe('web unlock flow', () => {
     expect(after.some(w => w.phrase || w.coins?.some(c => c.privateKey))).toBe(
       false,
     );
+    await vault.unlockWithPassword('pw');
+    await vault.saveSecrets(before);
+    vault.lock();
   });
 
   it('signs in and hides again a wallet whose hiding the saved list lost', async () => {
@@ -468,9 +476,21 @@ describe('web unlock flow', () => {
     store.dispatch(setWallets([]));
     captureError.mockClear();
 
-    await expect(
-      store.dispatch(unlockWithPassword('pw')),
-    ).rejects.toMatchObject({code: 'missing_secrets', clientIds: ['w2', 'w3']});
+    await plainKv.set('storage.schemaVersion', 2);
+
+    // The wallet that has its keys opens; the others are named.
+    await store.dispatch(unlockWithPassword('pw'));
+    expect(store.getState().auth.isVaultUnlocked).toBe(true);
+    // The old storage stays: it can hold their keys.
+    expect(await plainKv.get('storage.schemaVersion')).toBe(2);
+    expect(store.getState().wallets.allWallets[0].phrase).toBe(MNEMONIC);
+    const {showToast} = require('utils/toast');
+    expect(showToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Wallet keys are missing',
+        message: expect.stringContaining('"Ghost", "Imported"'),
+      }),
+    );
 
     expect(captureError).toHaveBeenCalledWith(
       expect.objectContaining({

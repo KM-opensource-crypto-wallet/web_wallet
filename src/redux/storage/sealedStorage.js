@@ -103,6 +103,15 @@ const inOrder = (key, write) => {
   return current;
 };
 
+// key -> how often its started saves were dropped.
+const drops = new Map();
+/**
+ * A save of `key` that has started and is not on disk yet is dropped: another
+ * tab has saved a newer value, and this one would land on top of it.
+ */
+export const dropStartedSaves = key =>
+  drops.set(key, (drops.get(key) ?? 0) + 1);
+
 // The key is captured before the await: a sealStorage() that lands while the
 // bootstrap promise settles must not turn an in-flight call into a read or
 // write with a null key. The captured key is still the right one for whatever
@@ -126,9 +135,13 @@ export const sealedStorage = {
       addBreadcrumb('storage', 'sealed.write_dropped', {key}, 'debug');
       return;
     }
+    const dropsAtStart = drops.get(key);
     await inOrder(key, async () => {
       await bootstrapStorage();
-      await writeSealed(key, value, stateKey);
+      const envelope = await encryptString(stateKey, value);
+      if (drops.get(key) === dropsAtStart) {
+        await sealedKv.set(key, envelope);
+      }
     });
   },
   removeItem: async key => {
@@ -149,4 +162,5 @@ export const __resetSealedForTests = () => {
   writable = false;
   droppedWrites = 0;
   lastWrites.clear();
+  drops.clear();
 };

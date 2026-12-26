@@ -361,12 +361,16 @@ const Wallets = () => {
                                 );
                                 router.push(walletRoutes.home(item.clientId));
                               }}>
-                              <div
-                                className={s.dragHandle}
-                                {...dragHandleProps}
-                                onClick={e => e.stopPropagation()}>
-                                {icons.dragVertical}
-                              </div>
+                              {/* A search shows a part of the list, which
+                                  has no order of its own to save. */}
+                              {!searchQuery && (
+                                <div
+                                  className={s.dragHandle}
+                                  {...dragHandleProps}
+                                  onClick={e => e.stopPropagation()}>
+                                  {icons.dragVertical}
+                                </div>
+                              )}
 
                               <div className={s.avatarWrapper}>
                                 <Image

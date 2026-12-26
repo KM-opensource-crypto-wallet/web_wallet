@@ -30,6 +30,7 @@ import {wallet} from 'data/data';
 // import MaterialCommunityIcons from "react-native-vector-icons/MaterialCommunityIcons";
 // import ModalDelete from "components/ModalDelete";
 import {
+  isLastPublicWallet,
   isWalletHiddenAndLocked,
   selectCurrentWalletClientId,
   selectVisibleWalletNames,
@@ -68,6 +69,7 @@ import {
   getPrivateKey,
 } from 'dok-wallet-blockchain-networks/redux/extraData/extraSelectors';
 import {toast} from 'react-toastify';
+import {showToast} from 'utils/toast';
 import GoBackButton from '../GoBackButton';
 import {
   setChainName,
@@ -212,6 +214,15 @@ const CreateOrUpdateWallet = () => {
 
   const onPressYes = () => {
     setShowDeleteModal(false);
+    if (isLastPublicWallet(allWallets, walletClientId)) {
+      showToast({
+        type: 'warningToast',
+        title: 'Wallet not deleted',
+        message:
+          'All your other wallets are hidden or have no keys. Create or import another wallet first.',
+      });
+      return;
+    }
     router.push(walletRoutes.home(currentWalletClientId));
     setTimeout(() => {
       if (walletClientId) {

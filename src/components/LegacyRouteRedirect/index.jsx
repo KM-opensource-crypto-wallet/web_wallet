@@ -3,7 +3,7 @@ import {useEffect} from 'react';
 import {usePathname, useRouter, useSearchParams} from 'next/navigation';
 import {useSelector} from 'react-redux';
 import {
-  selectAllWallets,
+  hasVisibleWallet,
   selectCurrentCoin,
   selectCurrentWallet,
   selectCurrentWalletClientId,
@@ -24,7 +24,8 @@ import {showToast} from 'utils/toast';
 // password) hitting a payment link is sent through registration by
 // AppRouting, and CreateOrUpdateWallet replays the redirectRoute once the
 // wallet exists. A user with a password but no wallets (after a reset) is
-// sent to login, which continues to create/import.
+// sent to login, which continues to create/import. So is one whose wallets are
+// all hidden: the wallet pages would send them back here.
 // `fallbackToHome`: for paths the resolver does not recognise (the 404 page),
 // go to the wallet Home instead of staying on the spinner.
 const LegacyRouteRedirect = ({fallbackToHome = false}) => {
@@ -33,7 +34,7 @@ const LegacyRouteRedirect = ({fallbackToHome = false}) => {
   const searchParams = useSearchParams();
   const isStoreLoaded = useSelector(isReduxStoreLoaded);
   const clientId = useSelector(selectCurrentWalletClientId);
-  const hasWallets = useSelector(selectAllWallets)?.length > 0;
+  const hasWallets = useSelector(hasVisibleWallet);
   const hasPassword = useSelector(getHasAccount);
   const currentWallet = useSelector(selectCurrentWallet);
   const currentCoin = useSelector(selectCurrentCoin);

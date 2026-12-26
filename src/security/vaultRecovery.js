@@ -35,6 +35,7 @@ import {
   vaultUnlocked,
 } from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
 import {getHasAccount} from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
+import {selectVisibleWallets} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {extractVaultPayload} from 'dok-wallet-blockchain-networks/redux/wallets/walletSecrets';
 import {parsePersistEnvelope} from 'dok-wallet-blockchain-networks/redux/storage/legacyRootMigration';
 import {addBreadcrumb, captureError, logger} from 'services/logger';
@@ -54,6 +55,7 @@ import {
 } from './unlockFlow';
 import {setRestoringFromVault} from './restoreState';
 import {loadSealedWallets} from 'dok-wallet-blockchain-networks/security/hiddenWalletVault';
+import {buildRestorePlan} from 'dok-wallet-blockchain-networks/security/vaultOnlyWallets';
 
 // The plain slices a restore may find blocked (see store.js guardFailedRehydrate).
 const RESTORED_PERSIST_KEYS = ['persist:auth', 'persist:settings'];
@@ -150,50 +152,6 @@ export class RestoreFailedError extends Error {
 export const canRestoreFromVault = () => async (dispatch, getState) =>
   !getHasAccount(getState()) && vault.hasVault();
 
-// The chain of a private-key wallet: the chain_existing entry or coin whose
-// key is the wallet's own (coin keys are `<chain_name>_<SYMBOL>`).
-const chainOfPrivateKey = entry => {
-  for (const [chain, value] of Object.entries(entry.chainExisting || {})) {
-    if (value?.privateKey === entry.privateKey) {
-      return chain;
-    }
-  }
-  for (const [coinKey, value] of Object.entries(entry.coins || {})) {
-    if (value?.privateKey === entry.privateKey) {
-      return coinKey.slice(0, coinKey.lastIndexOf('_'));
-    }
-  }
-  return null;
-};
-
-/**
- * One import per vault wallet, in the original order: `{phrase}` for a
- * recovery-phrase wallet, `{privateKey, chain_name}` for a private-key one.
- * Entries with neither (nothing to sign with) are counted as skipped.
- */
-export const buildRestorePlan = payload => {
-  const plan = [];
-  let skipped = 0;
-  for (const [clientId, entry] of Object.entries(payload?.wallets || {})) {
-    // A hidden wallet sealed with its code comes back hidden, never from a
-    // plain copy (one written while it was revealed): only its code opens it.
-    if (payload?.sealed?.[clientId]) {
-      continue;
-    }
-    if (entry?.phrase) {
-      plan.push({phrase: entry.phrase});
-      continue;
-    }
-    const chain_name = entry?.privateKey ? chainOfPrivateKey(entry) : null;
-    if (chain_name) {
-      plan.push({privateKey: entry.privateKey, chain_name});
-    } else {
-      skipped += 1;
-    }
-  }
-  return {plan, skipped};
-};
-
 // Every recovered phrase / private key must be in the rebuilt wallets before
 // the vault is rewritten with them.
 const findMissingAfterRestore = (plan, payload) => {
@@ -218,7 +176,7 @@ const entryHasKeys = entry =>
  *   {status: 'unreadable', raw}         does not decrypt or parse
  *   {status: 'unmatched', raw}          readable, but empty or a wallet in it
  *                                       has no keys in the vault
- *   {status: 'usable', count}           the normal unlock restores it
+ *   {status: 'usable'}                  the normal unlock restores it
  */
 export const inspectSealedWallets = async (stateKey, payload) => {
   const raw = await sealedKv.get(SEALED_WALLETS_KEY);
@@ -241,9 +199,7 @@ export const inspectSealedWallets = async (stateKey, payload) => {
         // Hidden with a code: its keys are in its own sealed entry.
         Boolean(payload?.sealed?.[w?.clientId]),
     );
-  return usable
-    ? {status: 'usable', count: wallets.length}
-    : {status: 'unmatched', raw};
+  return usable ? {status: 'usable'} : {status: 'unmatched', raw};
 };
 
 // Kept, never deleted: the rebuild writes a new copy under the live key.
@@ -271,8 +227,8 @@ const restoreByUnlock = async (dispatch, getState, payload) => {
 };
 
 const restoreByRebuild = async (dispatch, getState, password, payload) => {
-  const {plan, skipped} = buildRestorePlan(payload);
-  if (!plan.length) {
+  const {plan, hidden, skipped} = buildRestorePlan(payload);
+  if (!plan.length && !hidden.length) {
     vault.lock();
     throw new NothingToRestoreError();
   }
@@ -287,27 +243,23 @@ const restoreByRebuild = async (dispatch, getState, password, payload) => {
   let saving = false;
   try {
     await clearWallets(dispatch);
-    for (const [index, item] of plan.entries()) {
-      await dispatch(
-        createWallet({walletName: `Restored wallet ${index + 1}`, ...item}),
-      ).unwrap();
+    // A wallet that has a code but is not sealed with it stays hidden, and is
+    // neither numbered nor counted: nothing here says that it exists.
+    let shown = 0;
+    for (const item of plan) {
+      const walletName = item.staysHidden
+        ? 'Restored wallet'
+        : `Restored wallet ${++shown}`;
+      await dispatch(createWallet({walletName, ...item})).unwrap();
     }
     // Hidden wallets whose keys are sealed with their code cannot be
     // rebuilt without it: they come back hidden, with their code's check
     // values, and their sealed keys are kept. Their code reveals them.
-    const sealedIds = Object.keys(payload?.sealed || {});
-    if (sealedIds.length) {
-      dispatch(
-        addHiddenWalletPlaceholders({
-          wallets: sealedIds.map(clientId => ({
-            clientId,
-            hideSettings: payload.wallets?.[clientId]?.hideSettings,
-          })),
-        }),
-      );
+    if (hidden.length) {
+      dispatch(addHiddenWalletPlaceholders({wallets: hidden}));
     }
     const rebuilt = extractVaultPayload(getState().wallets?.allWallets);
-    if (sealedIds.length) {
+    if (payload.sealed) {
       rebuilt.sealed = {...payload.sealed};
     }
     if (findMissingAfterRestore(plan, rebuilt)) {
@@ -357,7 +309,7 @@ const restoreByRebuild = async (dispatch, getState, password, payload) => {
   dispatch(resetCoinsToDefaultAddressForPrivacyMode());
   dispatch(reassignCurrentWalletIfHidden());
   dispatch(vaultUnlocked());
-  return {wallets: plan.length, skipped};
+  return {wallets: plan.filter(item => !item.staysHidden).length, skipped};
 };
 
 export const restoreFromVault = password => async (dispatch, getState) => {
@@ -388,7 +340,8 @@ export const restoreFromVault = password => async (dispatch, getState) => {
   let counts;
   if (sealed.status === 'usable') {
     await restoreByUnlock(dispatch, getState, payload);
-    counts = {wallets: sealed.count, skipped: 0, via: 'unlock'};
+    const wallets = selectVisibleWallets(getState()).length;
+    counts = {wallets, skipped: 0, via: 'unlock'};
   } else {
     if (sealed.status !== 'missing') {
       try {

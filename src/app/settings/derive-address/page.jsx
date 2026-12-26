@@ -8,7 +8,7 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {
   addEVMAndTronDeriveAddresses,
-  removeEVMDeriveAddresses,
+  switchOffExtraAddresses,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import Image from 'next/image';
 import s from './DeriveAddress.module.css';
@@ -17,7 +17,7 @@ import GoBackButton from 'components/GoBackButton';
 import {getAppIcon} from 'whitelabel/whiteLabelInfo';
 
 const DeriveAddress = () => {
-  const currentWalletName = useSelector(selectCurrentWallet)?.walletName;
+  const currentWalletId = useSelector(selectCurrentWallet)?.clientId;
   // Private-key imports have no recovery phrase to derive from (mobile hides
   // them the same way).
   const derivableWallets = useSelector(selectDerivableWallets);
@@ -44,7 +44,7 @@ const DeriveAddress = () => {
                       src={getAppIcon()}
                     />
 
-                    {item?.walletName === currentWalletName && (
+                    {item?.clientId === currentWalletId && (
                       <span className={s.badge}>&#10004;</span>
                     )}
                   </div>
@@ -67,7 +67,7 @@ const DeriveAddress = () => {
                       );
                     } else {
                       dispatch(
-                        removeEVMDeriveAddresses({clientId: item.clientId}),
+                        switchOffExtraAddresses({clientId: item.clientId}),
                       );
                     }
                   }}

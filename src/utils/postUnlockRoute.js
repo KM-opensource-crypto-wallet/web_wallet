@@ -1,5 +1,5 @@
 import {
-  selectAllWallets,
+  hasVisibleWallet,
   selectCurrentWalletClientId,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {walletRoutes} from 'utils/routes';
@@ -36,10 +36,12 @@ export const sameOriginUrl = raw => {
  * The sealed wallets slice only rehydrates during that unlock, so selector
  * values captured at render time (before the click) always say "no wallets"
  * on a fresh page load and would send an existing account to reset-wallet.
+ *
+ * Someone who has hidden wallets only creates or imports one first, too: the
+ * home page would open a hidden one.
  */
 export const resolvePostUnlockRoute = (state, searchParams) => {
-  const allWallets = selectAllWallets(state);
-  if (!allWallets?.length) {
+  if (!hasVisibleWallet(state)) {
     return {route: RESET_WALLET_ROUTE, hasWallet: false, replayed: false};
   }
   // Re-serialised, never interpolated: the values are decoded, so a `&`, `=`

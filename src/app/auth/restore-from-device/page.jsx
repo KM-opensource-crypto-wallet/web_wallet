@@ -24,6 +24,9 @@ import {setLastActiveTime} from 'utils/localStorageData';
 import {showToast} from 'utils/toast';
 
 const restoredMessage = ({wallets, skipped, via}) => {
+  if (!wallets) {
+    return 'Create or import a wallet to go on. A wallet you have hidden opens with its secret code.';
+  }
   if (via === 'unlock') {
     return `Restored ${wallets} wallets.`;
   }

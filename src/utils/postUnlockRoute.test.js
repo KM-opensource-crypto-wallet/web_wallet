@@ -35,6 +35,27 @@ describe('resolvePostUnlockRoute', () => {
     });
   });
 
+  it('goes to reset-wallet when every wallet is hidden with a code', () => {
+    const hidden = {clientId: 'h', hideSettings: {isHidden: true}};
+    expect(
+      resolvePostUnlockRoute(
+        state([hidden], 'h'),
+        params('redirectRoute=%2Fwallet%2Fh%2Fhome'),
+      ),
+    ).toEqual({route: RESET_WALLET_ROUTE, hasWallet: false, replayed: false});
+    // A revealed one, or any other wallet, opens as before.
+    expect(
+      resolvePostUnlockRoute(
+        state([{clientId: 'h', hideSettings: {isHidden: false}}], 'h'),
+        params(''),
+      ).route,
+    ).toBe('/wallet/h/home');
+    expect(
+      resolvePostUnlockRoute(state([hidden, {clientId: 'w1'}]), params(''))
+        .route,
+    ).toBe('/wallet/w1/home');
+  });
+
   it('replays redirectRoute and forwards the other query params', () => {
     expect(
       resolvePostUnlockRoute(

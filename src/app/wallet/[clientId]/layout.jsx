@@ -4,6 +4,7 @@ import React, {useEffect} from 'react';
 import {useParams, usePathname, useRouter} from 'next/navigation';
 import {useDispatch, useSelector} from 'react-redux';
 import {
+  hasVisibleWallet,
   isWalletHiddenAndLocked,
   selectAllWallets,
   selectCurrentWalletClientId,
@@ -31,16 +32,17 @@ export default function WalletScopedLayout({children}) {
   const allWallets = useSelector(selectAllWallets);
   const currentWalletClientId = useSelector(selectCurrentWalletClientId);
   const hasPassword = useSelector(getHasAccount);
+  const hasWallets = useSelector(hasVisibleWallet);
 
   useEffect(() => {
     if (!isStoreLoaded) {
       return;
     }
-    // No wallets at all (reset, or the last one deleted) while still on a
-    // wallet page: the /home forwarder has nothing to resolve to, so go to
-    // login, which continues to create/import. Without a password AppRouting
-    // owns the onboarding redirect.
-    if (!allWallets?.length) {
+    // No wallets at all (reset, or the last one deleted), or only hidden ones,
+    // while still on a wallet page: the /home forwarder has nothing to resolve
+    // to, so go to login, which continues to create/import. Without a password
+    // AppRouting owns the onboarding redirect.
+    if (!hasWallets) {
       if (hasPassword) {
         router.replace(authRoutes.login);
       }
@@ -67,6 +69,7 @@ export default function WalletScopedLayout({children}) {
     clientId,
     pathname,
     allWallets,
+    hasWallets,
     currentWalletClientId,
     hasPassword,
     isStoreLoaded,
