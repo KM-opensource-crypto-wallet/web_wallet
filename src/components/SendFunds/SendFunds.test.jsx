@@ -8,7 +8,7 @@
  *   npx jest src/components/SendFunds
  */
 import React from 'react';
-import {act, fireEvent, render, screen} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {
   calculateEstimateFee,
   updateCurrentTransferData,
@@ -321,6 +321,32 @@ describe('a coin with a part that must stay in the account', () => {
     await open({address: 'rTo'});
     expect(screen.queryAllByText('0').length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toContain('-0.2');
+  });
+
+  // The network removes a rest below 0.01 DOT, unless staked DOT stays too.
+  it('lets a small rest go only when nothing else stays (Polkadot)', async () => {
+    showToast.mockClear();
+    mockCoin = {
+      ...xrp('10', '6'),
+      chain_name: 'polkadot',
+      symbol: 'DOT',
+      decimal: 10,
+    };
+    await open({address: '1To'});
+    await type('3.995');
+    expect((await next()).amount).toBe('3.995');
+    expect(showToast).not.toHaveBeenCalled();
+
+    cleanup();
+    updateCurrentTransferData.mockClear();
+    mockCoin = {...mockCoin, totalAmount: '4', minimumBalance: '0'};
+    await open({address: '1To'});
+    await type('3.995');
+    await settle(() => fireEvent.click(screen.getByText('Next')));
+    expect(updateCurrentTransferData).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(
+      expect.objectContaining({title: 'Polkadot warning'}),
+    );
   });
 
   it('says nothing for a coin that can be sent whole', async () => {

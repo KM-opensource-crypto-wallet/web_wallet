@@ -4,6 +4,7 @@ import {
   XRP_TAG_ERROR,
 } from 'dok-wallet-blockchain-networks/helper/xrpTag';
 import {
+  getInvalidAddressMessage,
   leavesTooLittleDot,
   POLKADOT_KEEP_MESSAGE,
 } from 'dok-wallet-blockchain-networks/helper/polkadotMinimum';
@@ -297,7 +298,11 @@ const SendFunds = () => {
       const amount = new BigNumber(values.amount);
       if (
         currentCoin.chain_name === 'polkadot' &&
-        leavesTooLittleDot({balance: availableAmountBN, amount})
+        leavesTooLittleDot({
+          balance: availableAmountBN,
+          amount,
+          kept: currentCoin?.minimumBalance,
+        })
       ) {
         showToast({
           type: 'errorToast',
@@ -399,7 +404,10 @@ const SendFunds = () => {
         router.push(routes.coin.transfer());
       });
     } else {
-      formikRef?.current?.setFieldError('send', 'address is not valid');
+      formikRef?.current?.setFieldError(
+        'send',
+        getInvalidAddressMessage(currentCoin?.chain_name),
+      );
     }
   };
 
@@ -441,7 +449,10 @@ const SendFunds = () => {
         );
       });
     } else {
-      formikRef?.current?.setFieldError('send', 'address is not valid');
+      formikRef?.current?.setFieldError(
+        'send',
+        getInvalidAddressMessage(currentCoin?.chain_name),
+      );
     }
   }, [
     validateRecipientAddress,
