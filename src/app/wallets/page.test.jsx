@@ -1,0 +1,84 @@
+/**
+ * @jest-environment jsdom
+ *
+ * Opening a wallet from the list refreshes that wallet, not the one that was
+ * open before: its rates can be gone (the currency changed while it was
+ * hidden, or its refresh failed).
+ *
+ *   npx jest src/app/wallets/page.test.jsx
+ */
+import React from 'react';
+import {act, fireEvent, render, screen} from '@testing-library/react';
+import Wallets from './page';
+
+const mockWallets = [
+  {clientId: 'a', walletName: 'Main', coins: []},
+  {clientId: 'b', walletName: 'Savings', coins: []},
+];
+const mockDispatched = [];
+const mockPush = jest.fn();
+jest.mock('react-redux', () => ({
+  useSelector: selector => selector(),
+  useDispatch: () => action => {
+    mockDispatched.push(action);
+  },
+}));
+jest.mock('next/navigation', () => ({useRouter: () => ({push: mockPush})}));
+jest.mock('next/image', () => () => null);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
+  () => ({
+    isWalletHiddenAndLocked: () => false,
+    selectAllWallets: () => mockWallets,
+    selectCurrentWallet: () => mockWallets[0],
+    selectRefreshingWalletClientId: () => null,
+  }),
+);
+jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
+  refreshCoins: payload => ['refresh', payload],
+  setCurrentWalletClientId: clientId => ['open', clientId],
+}));
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/settings/settingsSelectors',
+  () => ({
+    getLocalCurrency: () => 'USD',
+    getWalletsSortOption: () => 'default',
+  }),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/settings/settingsSlice',
+  () => ({
+    resetPaymentUrl: () => 'reset link',
+    setWalletsSortOption: jest.fn(),
+  }),
+);
+jest.mock('data/currency', () => ({currencySymbol: {}}));
+jest.mock('redux/store', () => ({store: {}}));
+jest.mock('utils/hideWallet', () => ({}));
+jest.mock('theme/ThemeContext', () => ({
+  ThemeContext: require('react').createContext({themeType: 'light'}),
+}));
+jest.mock('assets/images/icons/pngIcon', () => ({getPngIcons: () => ({})}));
+jest.mock('src/assets/images/icons', () => ({}));
+jest.mock('whitelabel/whiteLabelInfo', () => ({getAppIcon: () => ''}));
+jest.mock('components/SortMenu', () => () => null);
+jest.mock('components/ModalCreateWallet', () => () => null);
+jest.mock('components/RefreshWalletsButton', () => () => null);
+jest.mock('components/PageTitle', () => () => null);
+jest.mock(
+  'components/Sortable/sortable',
+  () =>
+    function Item({children}) {
+      return typeof children === 'function' ? children({}) : children;
+    },
+);
+
+it('refreshes the wallet it opens', async () => {
+  render(<Wallets />);
+  await act(async () => fireEvent.click(screen.getByText('Savings')));
+  expect(mockPush).toHaveBeenCalled();
+  expect(mockDispatched).toContainEqual(['open', 'b']);
+  expect(mockDispatched.filter(([type]) => type === 'refresh')).toEqual([
+    ['refresh', {walletClientId: 'b'}],
+  ]);
+});

@@ -263,14 +263,11 @@ const CreateOrUpdateWallet = () => {
           // on the new wallet's home.
           const redirectUrl = sameOriginUrl(searchParams?.get('redirectRoute'));
           const redirectRoute = redirectUrl ? redirectUrl.pathname : null;
-          let searchParamsString = '';
-          for (const key of searchParams.keys()) {
-            if (key !== 'redirectRoute') {
-              searchParamsString += `${encodeURIComponent(
-                key,
-              )}=${encodeURIComponent(searchParams.get(key))}&`;
-            }
-          }
+          // Every value of the link goes on as it is: one that repeats a
+          // field is refused by the page it opens.
+          const forwarded = new URLSearchParams(searchParams);
+          forwarded.delete('redirectRoute');
+          const searchParamsString = forwarded.toString();
           if (redirectRoute) {
             // Same as login: an unknown deep link reloads into the 404 page.
             skipLockOnNextLoad({ttlMs: 10000});

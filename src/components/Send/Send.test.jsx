@@ -1,0 +1,106 @@
+/**
+ * @jest-environment jsdom
+ *
+ * Lightning deposits that wait to be claimed. The window opens by itself only
+ * for one that is worth claiming; the button opens it for any, because the
+ * window is the only place that shows a small deposit.
+ *
+ *   npx jest src/components/Send/Send.test.jsx
+ */
+import React from 'react';
+import {act, fireEvent, render, screen} from '@testing-library/react';
+import SendScreen from '.';
+
+let mockDeposits;
+jest.mock('react-redux', () => ({
+  useSelector: selector => selector(),
+  useDispatch: () => () => ({unwrap: async () => {}}),
+}));
+jest.mock('next/navigation', () => ({useRouter: () => ({push: jest.fn()})}));
+jest.mock('next/image', () => () => null);
+jest.mock('next/link', () => () => null);
+jest.mock('src/hooks/useAppRoutes', () => ({
+  useAppRoutes: () => ({
+    coin: {sendFunds: () => '/send', receiveFunds: () => '/receive'},
+  }),
+}));
+jest.mock('utils/thunkErrors', () => ({reportThunkRejection: jest.fn()}));
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
+  () => ({
+    getCurrentWalletIsAddMoreAddressPopupHidden: () => true,
+    isImportWalletWithPrivateKey: () => false,
+    selectCurrentCoin: () => ({
+      _id: 'ln',
+      name: 'Lightning',
+      symbol: 'BTC',
+      chain_name: 'bitcoin_lightning',
+      address: 'user@spark',
+      listOfUnClaimedDeposits: mockDeposits,
+    }),
+  }),
+);
+jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
+  refreshCurrentCoin: jest.fn(),
+}));
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/settings/settingsSelectors',
+  () => ({getLocalCurrency: () => 'USD'}),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice',
+  () => ({clearSelectedUTXOs: jest.fn()}),
+);
+jest.mock('dok-wallet-blockchain-networks/service/bitcoinHdAddress', () => ({
+  getVisibleDeriveAddresses: () => [],
+}));
+jest.mock('data/currency', () => ({currencySymbol: {}}));
+jest.mock('assets/images/send', () => ({__esModule: true, default: {}}));
+jest.mock('assets/images/icons', () => ({__esModule: true, default: {}}));
+jest.mock('utils/copySecret', () => ({}));
+jest.mock('components/GoBackButton', () => () => null);
+jest.mock('components/Loading', () => () => null);
+jest.mock('components/ModalConfirmTransaction', () => () => null);
+jest.mock('components/AddressSelectorSheet', () => () => null);
+jest.mock('components/AddressSelectorTrigger', () => () => null);
+jest.mock('components/AddressTypeBadge', () => () => null);
+jest.mock('components/SendPopOver', () => () => null);
+jest.mock(
+  'components/ModalUnclaimedDeposit',
+  () =>
+    function Window({visible, hideModal}) {
+      return visible ? <button onClick={hideModal}>close window</button> : null;
+    },
+);
+
+const open = async receivedAmounts => {
+  mockDeposits = receivedAmounts.map((receivedAmount, vout) => ({
+    txid: 'a',
+    vout,
+    receivedAmount,
+  }));
+  await act(async () => render(<SendScreen />));
+};
+const button = () => screen.queryByText(/^DEPOSITS WAITING/);
+const isWindowOpen = () => !!screen.queryByText('close window');
+
+it('opens the window by hand for a deposit smaller than its fee', async () => {
+  await open(['-0.000001']);
+  expect(isWindowOpen()).toBe(false);
+  fireEvent.click(button());
+  expect(isWindowOpen()).toBe(true);
+});
+
+it('keeps the button after the window opened by itself', async () => {
+  await open(['0.0001', '0']);
+  expect(isWindowOpen()).toBe(true);
+  fireEvent.click(screen.getByText('close window'));
+  expect(isWindowOpen()).toBe(false);
+  expect(button().textContent).toBe('DEPOSITS WAITING (2)');
+});
+
+it('shows no button without deposits', async () => {
+  await open([]);
+  expect(button()).toBeNull();
+  expect(isWindowOpen()).toBe(false);
+});

@@ -7,6 +7,7 @@ import {disconnectAllWalletConnectSessions} from 'dok-wallet-blockchain-networks
 import {wipeAllLocalData} from 'redux/storage/wipe';
 import {persistor} from 'redux/store';
 import {TAB_MESSAGES, tellOtherTabs} from 'security/tabSync';
+import {withWipeLock} from 'security/wipeLock';
 import {captureError} from 'services/logger';
 
 const WALLET_CONNECT_TIMEOUT_MS = 3000;
@@ -24,7 +25,10 @@ const signOutOfGoogle = () =>
  * the vault and every local trace go (seed phrase or nothing). Ends on the
  * registration page.
  */
-export const deleteAllData = () => async dispatch => {
+export const deleteAllData = () => dispatch =>
+  withWipeLock(() => runWipe(dispatch));
+
+const runWipe = async dispatch => {
   // Other open tabs stop writing and let go of the databases first.
   tellOtherTabs(TAB_MESSAGES.WIPING);
   // Connected sites are told the wallet is gone, and the Google session used

@@ -261,6 +261,18 @@
   opacity: 0.9;
 }
 
+.buttonPrimary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.tooSmallText {
+  color: var(--gray);
+  font-size: 13px;
+  line-height: 18px;
+  margin: 0 0 12px;
+}
+
 .buttonPrimaryText {
   color: var(--title);
   font-size: 15px;

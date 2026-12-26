@@ -1,11 +1,15 @@
 import {findCoinByCurrency, findCoinBySlug, getCoinSlug} from 'utils/common';
 import {coinRoutes, stripTrailingSlash, walletRoutes} from 'utils/routes';
+import {
+  hasConflictingPaymentFields,
+  PAYMENT_LINK_CONFLICT_TOAST,
+} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 
 // Maps every pre-/wallet/{clientId} URL (and the wallet-agnostic payment link)
 // onto its current equivalent. Pure: the caller supplies the active wallet and
 // coin, and performs the navigation.
 //
-// Returns {path, query, toast?} or null when the pathname is not a legacy
+// Returns {path, query, toast?, toastTitle?} or null when the pathname is not a legacy
 // route at all.
 
 export const CURRENCY_NOT_FOUND_TOAST =
@@ -94,6 +98,14 @@ const resolveHome = ({
 
     const leaf = rest.join('/');
     if (leaf === 'send-funds' && searchParams?.get('currency')) {
+      // Two currencies (or addresses, amounts): the coin is not clear.
+      if (hasConflictingPaymentFields(searchParams.toString())) {
+        return {
+          path: walletRoutes.home(clientId),
+          toast: PAYMENT_LINK_CONFLICT_TOAST.message,
+          toastTitle: PAYMENT_LINK_CONFLICT_TOAST.title,
+        };
+      }
       const coin = findCoinByCurrency(coins, searchParams.get('currency'));
       const strippedQuery = cleanQuery(searchParams, ['currency']);
       if (!coin) {

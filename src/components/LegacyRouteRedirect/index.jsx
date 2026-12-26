@@ -69,7 +69,7 @@ const LegacyRouteRedirect = ({fallbackToHome = false}) => {
     if (resolved.toast) {
       showToast({
         type: 'errorToast',
-        title: 'Currency not found',
+        title: resolved.toastTitle ?? 'Currency not found',
         message: resolved.toast,
       });
     }

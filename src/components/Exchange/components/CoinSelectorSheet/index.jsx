@@ -117,6 +117,11 @@ const CoinSelectorSheet = forwardRef(({options, onSelect}, ref) => {
                         {item.options.chain_display_name}
                       </p>
                     )}
+                    {!!item?.options?.contract_label && (
+                      <p className={s.optionChain}>
+                        {item.options.contract_label}
+                      </p>
+                    )}
                   </div>
                   <p className={s.optionSymbol}>
                     {item?.options?.symbol?.toUpperCase()}
