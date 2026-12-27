@@ -57,6 +57,7 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import icons from 'assets/images/icons';
 import ValidatorItem from 'components/ValidatorItem';
+import {setTransferDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {getSellCryptoRequestDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
 import BatchTransactionItem from 'components/BatchTransactionItem';
 import {BATCH_PERMISSION_NOTE} from 'dok-wallet-blockchain-networks/helper/evmTxReview';
@@ -439,6 +440,10 @@ const CommonTransfer = () => {
   }, [estimateStatus]);
 
   const submitTransferData = useCallback(async () => {
+    if (isSellCryptoScreen) {
+      // Paid from here on: a lock must not bring this order back.
+      dispatch(setTransferDetails(null));
+    }
     await dispatch(
       sendFunds({
         to: transferData.toAddress,

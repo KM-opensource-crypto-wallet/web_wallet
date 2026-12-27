@@ -219,6 +219,7 @@ const persistFlush = createListenerMiddleware();
 persistFlush.startListening({
   predicate: action =>
     IMMEDIATE_VAULT_WRITE_ACTIONS.includes(action?.type) ||
+    action?.type === 'auth/setWipeDue' ||
     action?.type === 'wallets/resetWallet',
   effect: async () => {
     await persistor.flush();

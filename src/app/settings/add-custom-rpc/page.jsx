@@ -28,21 +28,24 @@ const AddCustomRpc = () => {
   // the form with someone else's node.
   const allCustomRpc = useSelector(selectAllCustomRpc);
   const requestedChain = searchParams.get('chain_name');
-  const savedEntries = useMemo(
-    () =>
-      requestedChain
-        ? Object.values(allCustomRpc || {}).filter(
-            entry => entry?.chain_name === requestedChain,
-          )
-        : [],
-    [allCustomRpc, requestedChain],
-  );
+  const requestedWallet = searchParams.get('wallet');
+  // The wallets that use the same server as the one asked for. Hidden wallets
+  // are left out: their server is not shown, and stays as it is.
+  const savedEntries = useMemo(() => {
+    const visibleIds = new Set((allWallets || []).map(item => item.clientId));
+    const entries = Object.values(allCustomRpc || {}).filter(
+      entry =>
+        entry?.chain_name === requestedChain &&
+        visibleIds.has(entry.walletClientId),
+    );
+    const opened =
+      entries.find(entry => entry.walletClientId === requestedWallet) ||
+      entries[0];
+    return entries.filter(entry => entry.customRpcUrl === opened.customRpcUrl);
+  }, [allCustomRpc, allWallets, requestedChain, requestedWallet]);
   const isEdit = savedEntries.length > 0;
   const editChainName = isEdit ? requestedChain : null;
 
-  // The existing association may include hidden (locked) wallets. The picker
-  // only lists visible wallets, so remember the original set to carry those
-  // unpickable ids forward on save (otherwise updateCustomRpc drops them).
   const previousWallets = useMemo(
     () => savedEntries.map(entry => entry.walletClientId).filter(Boolean),
     [savedEntries],
@@ -134,26 +137,22 @@ const AddCustomRpc = () => {
     }
 
     const chainEntry = CustomRPCList.find(c => c.value === selectedChain);
-    // Carry forward any hidden wallets' ids that aren't in the (visible-only)
-    // picker so their association isn't silently dropped on update.
-    const pickerClientIds = new Set(allWallets.map(w => w.clientId));
-    const preservedClientIds = previousWallets.filter(
-      id => !pickerClientIds.has(id),
-    );
     const payload = {
       chain_name: selectedChain,
       chain_display_name: chainEntry?.label || selectedChain,
       customRpcUrl: rpcUrl.trim(),
-      wallets: Array.from(
-        new Set([
-          ...selectedWallets.filter(id => pickerClientIds.has(id)),
-          ...preservedClientIds,
-        ]),
+      wallets: selectedWallets.filter(id =>
+        allWallets.some(wallet => wallet.clientId === id),
       ),
     };
 
     if (isEdit) {
-      dispatch(updateCustomRpc(payload));
+      dispatch(
+        updateCustomRpc({
+          ...payload,
+          edited: {chain_name: editChainName, wallets: previousWallets},
+        }),
+      );
     } else {
       dispatch(addCustomRpc(payload));
     }
@@ -164,6 +163,7 @@ const AddCustomRpc = () => {
     rpcUrl,
     selectedWallets,
     isEdit,
+    editChainName,
     dispatch,
     router,
     allWallets,

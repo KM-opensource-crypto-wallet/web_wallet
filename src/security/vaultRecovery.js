@@ -73,13 +73,14 @@ export const RESTORE_ERROR_CODES = Object.freeze({
 // prevent; guessing is slowed down instead.
 export const RESTORE_ATTEMPT_KEYS = Object.freeze({
   failures: 'restore.failures',
+  // No longer written; removed with the count.
   lockedUntil: 'restore.lockedUntil',
 });
 export const RESTORE_FREE_ATTEMPTS = 5;
 const RESTORE_BASE_DELAY_MS = 30 * 1000;
-const RESTORE_MAX_DELAY_MS = 60 * 60 * 1000;
+const RESTORE_MAX_DELAY_MS = 5 * 60 * 1000;
 
-/** Wait after `failures` wrong passwords: none for the first five, then 30 s doubling to 1 h. */
+/** Wait after `failures` wrong passwords: none for the first five, then 30 s doubling to 5 min (as secretAccess). */
 export const restoreDelayMs = failures =>
   failures < RESTORE_FREE_ATTEMPTS
     ? 0
@@ -94,7 +95,7 @@ export class TooManyAttemptsError extends Error {
     super(
       `Too many wrong passwords. Try again in ${minutes} minute${
         minutes === 1 ? '' : 's'
-      }.`,
+      }. The time only counts while this page is open.`,
     );
     this.name = 'TooManyAttemptsError';
     this.code = RESTORE_ERROR_CODES.TOO_MANY_ATTEMPTS;
@@ -104,23 +105,35 @@ export class TooManyAttemptsError extends Error {
 
 const readNumber = async key => Number((await secureStore.get(key)) || 0) || 0;
 
-const assertNotLockedOut = async now => {
-  const lockedUntil = await readNumber(RESTORE_ATTEMPT_KEYS.lockedUntil);
-  if (lockedUntil > now) {
-    throw new TooManyAttemptsError(lockedUntil - now);
+// The wait runs on a clock the device settings cannot change (as in
+// secretAccess). That clock says nothing about the time before a restart, so
+// after one the wait starts again: only the count is kept.
+const monotonicNow = () =>
+  typeof globalThis.performance?.now === 'function'
+    ? globalThis.performance.now()
+    : Date.now();
+let waitingSince = monotonicNow();
+// The count this tab saw last: another tab can have added to it, and its wrong
+// password starts the wait here, too.
+let seenFailures = 0;
+
+const assertNotLockedOut = async () => {
+  const failures = await readNumber(RESTORE_ATTEMPT_KEYS.failures);
+  if (failures !== seenFailures) {
+    seenFailures = failures;
+    waitingSince = monotonicNow();
+  }
+  const left = waitingSince + restoreDelayMs(failures) - monotonicNow();
+  if (left > 0) {
+    throw new TooManyAttemptsError(left);
   }
 };
 
-const recordWrongPassword = async now => {
+const recordWrongPassword = async () => {
   const failures = (await readNumber(RESTORE_ATTEMPT_KEYS.failures)) + 1;
   await secureStore.set(RESTORE_ATTEMPT_KEYS.failures, String(failures));
-  const delay = restoreDelayMs(failures);
-  if (delay) {
-    await secureStore.set(
-      RESTORE_ATTEMPT_KEYS.lockedUntil,
-      String(now + delay),
-    );
-  }
+  seenFailures = failures;
+  waitingSince = monotonicNow();
   logger.warn('vault.restore_wrong_password', {failures});
 };
 
@@ -316,15 +329,14 @@ export const restoreFromVault = password => async (dispatch, getState) => {
   if (getHasAccount(getState())) {
     throw new AccountExistsError();
   }
-  const now = Date.now();
-  await assertNotLockedOut(now);
+  await assertNotLockedOut();
   // Throws INVALID_PASSWORD for a wrong password; nothing else changes.
   let payload;
   try {
     payload = await vault.unlockWithPassword(password);
   } catch (error) {
     if (error?.code === VAULT_ERROR_CODES.INVALID_PASSWORD) {
-      await recordWrongPassword(now);
+      await recordWrongPassword();
     }
     throw error;
   }

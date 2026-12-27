@@ -14,6 +14,11 @@ describe('isProtectedPath', () => {
     '/contact-us',
     '/wallets',
     '/authors',
+    '/auth/reset-wallet',
+    '/auth/create-wallet',
+    '/auth/create-wallet/',
+    '/auth/import-wallet',
+    '/auth/import-wallet-by-private-key',
   ])('%s needs the vault unlocked', pathname => {
     expect(isProtectedPath(pathname)).toBe(true);
   });

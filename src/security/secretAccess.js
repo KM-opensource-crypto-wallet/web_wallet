@@ -34,14 +34,20 @@ export const getSecretAccessWaitSeconds = () =>
 /**
  * {ok: true} for the right password. Otherwise {ok: false, waitSeconds}:
  * waitSeconds > 0 means the password was not checked, or that this wrong
- * password started a wait.
+ * password started a wait. With `error` it could not be checked (storage
+ * unavailable): that is no wrong password.
  */
 export const verifySecretAccessPassword = async password => {
   const waiting = getSecretAccessWaitSeconds();
   if (waiting > 0) {
     return {ok: false, waitSeconds: waiting};
   }
-  const ok = await vault.verifyPassword(password).catch(() => false);
+  let ok;
+  try {
+    ok = await vault.verifyPassword(password);
+  } catch (error) {
+    return {ok: false, waitSeconds: 0, error};
+  }
   if (ok) {
     reset();
     return {ok: true};

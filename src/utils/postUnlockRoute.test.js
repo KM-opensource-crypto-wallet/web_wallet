@@ -13,6 +13,7 @@ afterAll(() => {
 
 const state = (allWallets, currentWalletClientId = 'w1') => ({
   wallets: {allWallets, currentWalletClientId},
+  sellCrypto: {},
 });
 
 describe('resolvePostUnlockRoute', () => {
@@ -66,6 +67,7 @@ describe('resolvePostUnlockRoute', () => {
       route: '/wallet/w1/swap?aid=abc',
       hasWallet: true,
       replayed: true,
+      resumesSale: false,
     });
   });
 
@@ -94,6 +96,7 @@ describe('resolvePostUnlockRoute', () => {
       route: '/wallet/w1/swap?from=eth&next=a%26b%3Dc%23d&tag=x&tag=y',
       hasWallet: true,
       replayed: true,
+      resumesSale: false,
     });
   });
 
@@ -121,7 +124,7 @@ describe('resolvePostUnlockRoute', () => {
         state([{clientId: 'w1'}]),
         params({redirectRoute: `${ORIGIN}/wallet/w1/swap`}),
       ),
-    ).toEqual({route: '/wallet/w1/swap', hasWallet: true, replayed: true});
+    ).toMatchObject({route: '/wallet/w1/swap', replayed: true});
   });
 
   it('tolerates a missing searchParams', () => {
@@ -130,6 +133,63 @@ describe('resolvePostUnlockRoute', () => {
       hasWallet: true,
       replayed: false,
     });
+  });
+
+  it('goes back to the confirm page of a sale the provider is waiting for', () => {
+    const sale = (depositAddress, selectedFromWallet = {clientId: 'w1'}) =>
+      resolvePostUnlockRoute(
+        {
+          ...state([{clientId: 'w1'}]),
+          sellCrypto: {
+            transferDetails: depositAddress ? {depositAddress} : null,
+            requestDetails: {selectedFromWallet},
+          },
+        },
+        params({redirectRoute: '/wallet/w1/sell-crypto/confirm/'}),
+      );
+    expect(sale('0xdeposit')).toMatchObject({
+      route: '/wallet/w1/sell-crypto/confirm/',
+      resumesSale: true,
+    });
+    // Paid already, or never finished at the provider.
+    for (const other of [sale(null), sale('0xdeposit', null)]) {
+      expect(other).toMatchObject({
+        route: '/wallet/w1/sell-crypto',
+        resumesSale: false,
+      });
+    }
+  });
+
+  // Their data is gone after a lock or a reload.
+  it.each([
+    ['/wallet/w1/swap/confirm', '/wallet/w1/swap'],
+    ['/wallet/w1/swap/confirm/', '/wallet/w1/swap'],
+    ['/wallet/w1/sell-crypto/confirm', '/wallet/w1/sell-crypto'],
+    ['/wallet/w1/home/confirm-batch', '/wallet/w1/home'],
+    [
+      '/wallet/w1/home/send/eth/confirm-staking',
+      '/wallet/w1/home/send/eth/staking-list',
+    ],
+    [
+      '/wallet/w1/home/send/eth/create-staking',
+      '/wallet/w1/home/send/eth/create-staking',
+    ],
+    [
+      '/wallet/w1/home/send/eth/send-funds/transfer',
+      '/wallet/w1/home/send/eth/send-funds',
+    ],
+    [
+      '/wallet/w1/home/send/eth/transactions/update-transaction',
+      '/wallet/w1/home/send/eth/transactions',
+    ],
+    ['/wallet/w1/swap', '/wallet/w1/swap'],
+  ])('%s comes back to %s', (from, to) => {
+    expect(
+      resolvePostUnlockRoute(
+        state([{clientId: 'w1'}]),
+        params({redirectRoute: from}),
+      ).route,
+    ).toBe(to);
   });
 });
 

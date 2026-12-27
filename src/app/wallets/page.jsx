@@ -462,9 +462,11 @@ const Wallets = () => {
                                   ) {
                                     return;
                                   }
-                                  const walletName = item?.walletName;
+                                  // By id only: the address stays in the
+                                  // browser history, also for a wallet that is
+                                  // hidden again.
                                   router.push(
-                                    `/wallets/create-wallet?walletName=${encodeURIComponent(walletName)}&walletClientId=${item?.clientId}`,
+                                    `/wallets/create-wallet?walletClientId=${item?.clientId}`,
                                   );
                                 }}>
                                 <Image

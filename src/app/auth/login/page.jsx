@@ -1,5 +1,5 @@
 'use client';
-import React, {useState, useCallback, useRef} from 'react';
+import React, {useState, useCallback, useEffect, useRef} from 'react';
 import {Formik} from 'formik';
 import styles from './LoginScreen.module.css';
 import FormControl from '@mui/material/FormControl';
@@ -22,6 +22,7 @@ import {
 import {useDispatch, useSelector} from 'react-redux';
 import {
   getAttempts,
+  getIsWipeDue,
   getLastAttempt,
   getMaxAttempt,
 } from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
@@ -34,6 +35,9 @@ import {deleteAllData} from 'security/deleteAllData';
 import {captureError} from 'services/logger';
 import {store} from 'redux/store';
 import {resolvePostUnlockRoute} from 'utils/postUnlockRoute';
+import {setCurrentTransferSuccess} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import {setRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
+import {initiateSellCryptoTransfer} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {refreshCoins} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {getAppSubTitle} from 'whitelabel/whiteLabelInfo';
 import {isWalletReset} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
@@ -55,6 +59,9 @@ const LoginScreen = () => {
   const [blocked, setBlocked] = useState(null);
   const router = useRouter();
   const buttonRef = useRef();
+  // One password at a time: with "Wallet Reset on Failure" every wrong one
+  // counts, and one typo must not count as many as Enter was pressed.
+  const isChecking = useRef(false);
   const dispatch = useDispatch();
   const rateLimitCheck = useSelector(isWalletReset);
   const lastAttempt = useSelector(getLastAttempt);
@@ -63,11 +70,25 @@ const LoginScreen = () => {
   const attempts = useSelector(getAttempts);
   const MAX_ATTEMPT = useSelector(getMaxAttempt);
 
+  // Too many wrong passwords, now or before the page was closed during the wipe:
+  // no other guess. Ends with a new load of the registration page.
+  const isWipeDue = useSelector(getIsWipeDue);
+  const isWiping = useRef(false);
+  useEffect(() => {
+    if (isWipeDue && !isWiping.current) {
+      isWiping.current = true;
+      setBlocked(
+        'Too many wrong passwords. The wallets are being deleted from this device.',
+      );
+      dispatch(deleteAllData());
+    }
+  }, [dispatch, isWipeDue]);
+
   const handleReset = useCallback(() => {
     setShowResetModal(true);
   }, []);
 
-  const onClickLogin = useCallback(
+  const checkPassword = useCallback(
     async values => {
       let unlocked = false;
       try {
@@ -97,25 +118,26 @@ const LoginScreen = () => {
         }
         // Read the store now, not the selector values from render: the sealed
         // wallets slice was empty until the unlock above rehydrated it.
-        const {route, hasWallet, replayed} = resolvePostUnlockRoute(
-          store.getState(),
-          searchParams,
-        );
+        const {route, hasWallet, replayed, resumesSale} =
+          resolvePostUnlockRoute(store.getState(), searchParams);
         if (replayed) {
           // An unknown deep link loads the 404 page as a new document, which
           // would lock again immediately and loop back here.
           skipLockOnNextLoad({ttlMs: REPLAY_SKIP_LOCK_TTL_MS});
+        }
+        if (resumesSale) {
+          // With the keys that are back now.
+          dispatch(setCurrentTransferSuccess(false));
+          dispatch(initiateSellCryptoTransfer());
+          dispatch(setRouteStateData({transfer: {fromScreen: 'SellCrypto'}}));
         }
         router.replace(route);
         if (hasWallet) {
           dispatch(refreshCoins());
         }
       } else if (rateLimitCheck) {
-        // After too many wrong passwords this resets the store; the vault and
-        // everything sealed with it has to go too.
         const {payload} = await dispatch(handleAttempts());
-        if (payload?.successful_deleted) {
-          await dispatch(deleteAllData());
+        if (payload?.isWipeDue) {
           return;
         }
         setWrong(true);
@@ -126,6 +148,20 @@ const LoginScreen = () => {
       }
     },
     [dispatch, rateLimitCheck, router, searchParams],
+  );
+  const onClickLogin = useCallback(
+    async values => {
+      if (isChecking.current || isWipeDue) {
+        return;
+      }
+      isChecking.current = true;
+      try {
+        await checkPassword(values);
+      } finally {
+        isChecking.current = false;
+      }
+    },
+    [checkPassword, isWipeDue],
   );
 
   const onKeyDown = useCallback(e => {

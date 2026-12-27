@@ -450,11 +450,11 @@ describe('restore password attempts', () => {
     vault.unlockWithPassword.mockResolvedValue(OLD);
   });
 
-  it('waits 30 s after the fifth wrong password, doubling up to an hour', () => {
+  it('waits 30 s after the fifth wrong password, doubling up to 5 minutes', () => {
     expect(restoreDelayMs(RESTORE_FREE_ATTEMPTS - 1)).toBe(0);
     expect(restoreDelayMs(RESTORE_FREE_ATTEMPTS)).toBe(30000);
     expect(restoreDelayMs(RESTORE_FREE_ATTEMPTS + 1)).toBe(60000);
-    expect(restoreDelayMs(50)).toBe(60 * 60 * 1000);
+    expect(restoreDelayMs(50)).toBe(5 * 60 * 1000);
   });
 
   it('locks out after five wrong passwords without trying the vault', async () => {
@@ -471,6 +471,59 @@ describe('restore password attempts', () => {
     ).rejects.toMatchObject({code: RESTORE_ERROR_CODES.TOO_MANY_ATTEMPTS});
     expect(vault.unlockWithPassword).not.toHaveBeenCalled();
     expect(mockSecure.get(RESTORE_ATTEMPT_KEYS.failures)).toBe('5');
+  });
+
+  it('setting the device clock forward does not end the wait', async () => {
+    const store = makeStore();
+    for (let i = 0; i < RESTORE_FREE_ATTEMPTS; i++) {
+      wrong();
+      await expect(store.dispatch(restoreFromVault('x'))).rejects.toBeTruthy();
+    }
+    const now = Date.now();
+    const running = performance.now();
+    const clock = jest.spyOn(Date, 'now');
+    const timer = jest.spyOn(performance, 'now');
+    try {
+      clock.mockReturnValue(now + 24 * 60 * 60 * 1000);
+      timer.mockReturnValue(running + 20 * 1000);
+      await expect(
+        store.dispatch(restoreFromVault('old-pw')),
+      ).rejects.toMatchObject({code: RESTORE_ERROR_CODES.TOO_MANY_ATTEMPTS});
+      // The time really passed; the clock of the device was set back.
+      clock.mockReturnValue(now - 24 * 60 * 60 * 1000);
+      timer.mockReturnValue(running + 31 * 1000);
+      await store.dispatch(restoreFromVault('old-pw'));
+      expect(mockSecure.has(RESTORE_ATTEMPT_KEYS.failures)).toBe(false);
+    } finally {
+      clock.mockRestore();
+      timer.mockRestore();
+    }
+  });
+
+  it('a wrong password in another tab starts the wait here, too', async () => {
+    const store = makeStore();
+    const running = performance.now();
+    const timer = jest.spyOn(performance, 'now');
+    try {
+      // Open for an hour, and nothing typed here.
+      timer.mockReturnValue(running + 60 * 60 * 1000);
+      mockSecure.set(RESTORE_ATTEMPT_KEYS.failures, '9');
+      await expect(
+        store.dispatch(restoreFromVault('old-pw')),
+      ).rejects.toMatchObject({
+        code: RESTORE_ERROR_CODES.TOO_MANY_ATTEMPTS,
+        retryInMs: 5 * 60 * 1000,
+      });
+      // Asking again does not start it again.
+      timer.mockReturnValue(running + 64 * 60 * 1000);
+      await expect(
+        store.dispatch(restoreFromVault('old-pw')),
+      ).rejects.toMatchObject({retryInMs: 60 * 1000});
+      timer.mockReturnValue(running + 66 * 60 * 1000);
+      await store.dispatch(restoreFromVault('old-pw'));
+    } finally {
+      timer.mockRestore();
+    }
   });
 
   it('a right password clears the counter', async () => {

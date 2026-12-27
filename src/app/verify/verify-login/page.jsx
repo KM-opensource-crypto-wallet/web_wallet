@@ -127,13 +127,20 @@ const VerifyLoginScreen = () => {
   //     }
   //   }, [dispatch, fingerprint, navigation, hasWallet]);
 
+  // One password at a time: one typo must not count as often as it was sent.
+  const isChecking = useRef(false);
   const onClickLogin = useCallback(
     async values => {
+      if (isChecking.current) {
+        return;
+      }
+      isChecking.current = true;
       // Verified by unwrapping the vault key, not by comparing a stored value.
       // Wrong passwords in a row make the next try wait.
       const {ok, waitSeconds} = await verifySecretAccessPassword(
         values.password,
       );
+      isChecking.current = false;
       setWaitMessage(
         !ok && waitSeconds > 0 ? secretAccessWaitMessage(waitSeconds) : null,
       );
