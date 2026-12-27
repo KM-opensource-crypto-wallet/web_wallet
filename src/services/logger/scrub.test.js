@@ -1,3 +1,8 @@
+import {
+  addresses,
+  keys,
+  phrases,
+} from 'dok-wallet-blockchain-networks/helper/__fixtures__/secretForms.json';
 import {maskPathIds, scrubObject, scrubString, stripQuery} from './scrub';
 
 const MNEMONIC =
@@ -247,6 +252,109 @@ describe('scrubString', () => {
   it('passes non-strings through', () => {
     expect(scrubString(42)).toBe(42);
     expect(scrubString(null)).toBe(null);
+  });
+});
+
+// The same list as the support chat's check, see helper/secretForms.
+describe('every form of a secret', () => {
+  it.each(keys)('redacts a key: $name', ({text}) => {
+    const out = scrubString(`Error: cannot read ${text} here`);
+    expect(out).toMatch(
+      /^Error: cannot read \W*\[REDACTED_(KEY|HEX)\]\W* here$/,
+    );
+  });
+
+  it.each(phrases)('redacts a phrase written with $name', ({text}) => {
+    const out = scrubString(`Error: cannot read ${text} here`);
+    expect(out).toContain('[REDACTED_MNEMONIC]');
+    expect(out).not.toMatch(/abandon|accident/i);
+  });
+
+  it.each(addresses)('redacts an address: $name', ({text}) => {
+    const out = scrubString(`Error: no balance of ${text}, try later`);
+    expect(out).toMatch(
+      /^Error: no balance of (bitcoincash:|0:)?\[REDACTED_(ADDRESS|HEX)\], try later$/,
+    );
+  });
+
+  it('redacts call data, which has addresses in it', () => {
+    const data = `0xa9059cbb${'0'.repeat(24)}${'ab'.repeat(20)}${'0'.repeat(
+      64,
+    )}`;
+    expect(scrubString(`eth_call {"data":"${data}"} failed`)).toBe(
+      'eth_call {"data":"[REDACTED_HEX]"} failed',
+    );
+  });
+
+  it('redacts a phrase and a key given as a list', () => {
+    const bytes = Array.from({length: 64}, (_, i) => i);
+    expect(
+      scrubObject({
+        words: MNEMONIC.split(' '),
+        bytes,
+        array: Uint8Array.from(bytes),
+        chains: ['bitcoin', 'ethereum'],
+        steps: [1, 2, 3],
+      }),
+    ).toEqual({
+      words: '[REDACTED_MNEMONIC]',
+      bytes: '[REDACTED_KEY]',
+      array: '[REDACTED_KEY]',
+      chains: ['bitcoin', 'ethereum'],
+      steps: [1, 2, 3],
+    });
+  });
+
+  // So the SDK writes a Uint8Array before it asks the hooks.
+  it('redacts them as an object of numbers and words', () => {
+    const bytes = Array.from({length: 64}, (_, i) => i);
+    expect(
+      scrubObject({
+        bytes: {...bytes},
+        words: {...MNEMONIC.split(' ')},
+        few: {...[1, 2, 3]},
+      }),
+    ).toEqual({
+      bytes: '[REDACTED_KEY]',
+      words: '[REDACTED_MNEMONIC]',
+      few: {0: 1, 1: 2, 2: 3},
+    });
+  });
+
+  it('keeps the site and the page of a link, not its fields', () => {
+    expect(
+      scrubString(
+        'Failed to fetch https://app.test/send-funds/?amount=12.5&memo=rent. Falling back',
+      ),
+    ).toBe(
+      'Failed to fetch https://app.test/send-funds/?[REDACTED] Falling back',
+    );
+    expect(scrubString('{"url":"kimlwallet://send?amount=5","a":1}')).toBe(
+      '{"url":"kimlwallet://send?[REDACTED]","a":1}',
+    );
+    expect(scrubString('What is new? See https://app.test/swap')).toBe(
+      'What is new? See https://app.test/swap',
+    );
+  });
+
+  it('names the Solana program that refused a transaction', () => {
+    const program = 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4';
+    expect(scrubString(`Program ${program} failed: 0x1771`)).toBe(
+      `Program ${program} failed: 0x1771`,
+    );
+    expect(scrubString(`account ${program}`)).toBe(
+      'account [REDACTED_ADDRESS]',
+    );
+  });
+
+  it('is fast on a long text', () => {
+    const started = Date.now();
+    scrubString('a://'.repeat(25000));
+    scrubString('a.'.repeat(50000));
+    scrubString('{"n":1,2,3 , "a":"abandon Q7x"} \\"'.repeat(5000));
+    scrubString(`1${' '.repeat(100000)}`);
+    scrubString('a1'.repeat(100000));
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 });
 

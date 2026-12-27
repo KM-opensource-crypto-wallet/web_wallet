@@ -39,6 +39,7 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {currencySymbol} from 'src/data/currency';
 import {toast} from 'react-toastify';
+import {copyToClipboard} from 'utils/copyToClipboard';
 import {setCurrentTransferSuccess} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import {isHttpsLink, popupCenter} from 'src/utils/common';
 import {setRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
@@ -405,12 +406,11 @@ const SellCrypto = () => {
                   <div className={styles.rowView}>
                     <p className={styles.textStyle}>{'Wallet Address'}</p>
                     <button
-                      onClick={() => {
-                        navigator.clipboard.writeText(
-                          values?.selectedCoin?.options?.walletAddress || '',
-                        );
-                        toast.success('address copied');
-                      }}>
+                      onClick={() =>
+                        copyToClipboard(
+                          values?.selectedCoin?.options?.walletAddress,
+                        )
+                      }>
                       <div style={{fill: 'var(--background)'}}>
                         {copyIcon.copy}
                       </div>

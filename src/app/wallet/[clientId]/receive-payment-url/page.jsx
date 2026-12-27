@@ -7,6 +7,7 @@ import {
   getUserCoinsOptions,
   selectCurrentWalletClientId,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {copyToClipboard} from 'utils/copyToClipboard';
 import {Formik} from 'formik';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {getLinkContractQuery} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
@@ -138,7 +139,7 @@ const ReceivePaymentUrl = () => {
                     className={styles.copyButton}
                     // color="primary"
                     // startIcon={<CopyIcon />}
-                    onClick={() => navigator.clipboard.writeText(url)}>
+                    onClick={() => copyToClipboard(url, 'Link copied')}>
                     <CopyIcon />
                     <span>Copy</span>
                   </button>

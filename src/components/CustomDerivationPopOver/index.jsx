@@ -13,6 +13,7 @@ import {showToast} from 'utils/toast';
 import {reportThunkRejection} from 'utils/thunkErrors';
 import DokPopover from 'components/DokPopover';
 import {copySecret, SECRET_CLIPBOARD_SECONDS} from 'utils/copySecret';
+import {copyToClipboard} from 'utils/copyToClipboard';
 
 const CustomDerivationPopOver = ({selectedItem}) => {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -80,20 +81,12 @@ const CustomDerivationPopOver = ({selectedItem}) => {
 
   const onPressCopyAddress = useCallback(() => {
     popoverRef.current?.close();
-    navigator.clipboard.writeText(selectedItem?.address);
-    showToast({
-      type: 'successToast',
-      title: 'Address copied',
-    });
+    copyToClipboard(selectedItem?.address);
   }, [selectedItem?.address]);
 
   const onPressCopyDerivePath = useCallback(() => {
     popoverRef.current?.close();
-    navigator.clipboard.writeText(selectedItem?.derivePath);
-    showToast({
-      type: 'successToast',
-      title: 'Derive Path copied',
-    });
+    copyToClipboard(selectedItem?.derivePath, 'Derive Path copied');
   }, [selectedItem?.derivePath]);
 
   const onPressCopyPrivateKey = useCallback(() => {

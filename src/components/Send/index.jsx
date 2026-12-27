@@ -48,6 +48,7 @@ import SendPopOver from 'components/SendPopOver';
 import {clearSelectedUTXOs} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import ModalUnclaimedDeposit from 'components/ModalUnclaimedDeposit';
 import {copySecret, SECRET_CLIPBOARD_SECONDS} from 'utils/copySecret';
+import {copyToClipboard} from 'utils/copyToClipboard';
 import {getUnreadCoinNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
 import UnreadNote from 'components/UnreadNote';
 
@@ -313,11 +314,7 @@ const SendScreen = () => {
                   item={selectedDeriveAddressItem}
                 />
               </div>
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(currentCoin?.address || '');
-                  toast.success('address copied');
-                }}>
+              <button onClick={() => copyToClipboard(currentCoin?.address)}>
                 <div style={{fill: 'var(--background)'}}>{copyIcon.copy}</div>
               </button>
             </div>

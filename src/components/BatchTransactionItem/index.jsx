@@ -15,7 +15,7 @@ import {
   getCustomizePublicAddress,
   isBitcoinChain,
 } from 'dok-wallet-blockchain-networks/helper';
-import {showToast} from 'utils/toast';
+import {copyToClipboard} from 'utils/copyToClipboard';
 
 const BatchTransactionItem = ({
   item,
@@ -27,19 +27,7 @@ const BatchTransactionItem = ({
   const isToken = item?.type === 'token';
   const isBitcoin = isBitcoinChain(item?.chain_name);
 
-  const onCopyAddress = useCallback(async address => {
-    try {
-      navigator.clipboard.writeText(address);
-      showToast({
-        type: 'successToast',
-        title: 'Copied!',
-        message: 'Address copied',
-      });
-      console.log('i am called');
-    } catch (err) {
-      console.error('Failed to copy address:', err);
-    }
-  }, []);
+  const onCopyAddress = useCallback(address => copyToClipboard(address), []);
 
   return (
     <div

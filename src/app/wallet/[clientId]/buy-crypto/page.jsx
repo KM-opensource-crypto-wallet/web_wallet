@@ -23,6 +23,7 @@ import {amountValidation} from 'utils/validationSchema';
 import SelectInput from 'components/SelectInput';
 import OutlinedInput from '@mui/material/OutlinedInput';
 import {toast} from 'react-toastify';
+import {copyToClipboard} from 'utils/copyToClipboard';
 const copyIcon = require(`assets/images/icons`).default;
 import {currencySymbol} from 'data/currency';
 import FormControl from '@mui/material/FormControl';
@@ -387,12 +388,11 @@ const CryptoProviders = () => {
                   <div className={styles.rowView}>
                     <p className={styles.textStyle}>{'Wallet Address'}</p>
                     <button
-                      onClick={() => {
-                        navigator.clipboard.writeText(
-                          values?.selectedCoin?.options?.walletAddress || '',
-                        );
-                        toast.success('address copied');
-                      }}>
+                      onClick={() =>
+                        copyToClipboard(
+                          values?.selectedCoin?.options?.walletAddress,
+                        )
+                      }>
                       <div style={{fill: 'var(--background)'}}>
                         {copyIcon.copy}
                       </div>

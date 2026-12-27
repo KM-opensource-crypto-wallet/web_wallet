@@ -143,6 +143,82 @@ describe('beforeSend', () => {
   });
 });
 
+// The address of a page names the wallet, and in a payment link the receiver,
+// the amount and the memo.
+describe('page addresses', () => {
+  const PAGE = `/wallet/6f1c2b34-1111-4222-8333-abcdefabcdef/home/send/solana-sol/send-funds`;
+  const LINK = `${PAGE}?address=7xKX&amount=12.5&memo=rent`;
+  const ROUTE = '/wallet/:id/home/send/solana-sol/send-funds';
+  const secretsOf = value => JSON.stringify(value).match(/6f1c2b34|12\.5|rent/);
+
+  it('leaves the path out of the report of a server error', () => {
+    const event = beforeSend({
+      request: {url: LINK},
+      contexts: {
+        nextjs: {
+          request_path: LINK,
+          router_kind: 'App Router',
+          router_path: '/wallet/[clientId]/home',
+        },
+      },
+    });
+    expect(event.contexts.nextjs).toEqual({
+      router_kind: 'App Router',
+      router_path: '/wallet/[clientId]/home',
+    });
+    expect(secretsOf(event)).toBeNull();
+  });
+
+  it('keeps only the route of a script inside of the page', () => {
+    const script = 'https://app.test/_next/static/chunks/main-1a2b.js?dpl=7';
+    const onServer =
+      '/var/task/.next/server/app/wallet/[clientId]/page_client-reference-manifest.js';
+    const event = beforeSend({
+      exception: {
+        values: [
+          {
+            value: 'x',
+            stacktrace: {
+              frames: [
+                {filename: `https://app.test${LINK}`, abs_path: LINK},
+                // What the SDK makes of it before beforeSend.
+                {filename: `app://${LINK}`, abs_path: `app://${LINK}`},
+                {filename: script, abs_path: script},
+                {filename: onServer, abs_path: 'node:internal/process/task'},
+                {filename: '<anonymous>'},
+              ],
+            },
+          },
+          {value: 'no stack'},
+        ],
+      },
+    });
+    expect(event.exception.values[0].stacktrace.frames).toEqual([
+      {filename: `https://app.test${ROUTE}`, abs_path: ROUTE},
+      {filename: `app://${ROUTE}`, abs_path: `app://${ROUTE}`},
+      {filename: script, abs_path: script},
+      {filename: onServer, abs_path: 'node:internal/process/task'},
+      {filename: '<anonymous>'},
+    ]);
+  });
+
+  it('keeps only the route in the name of a request', () => {
+    expect(beforeSend({transaction: `GET ${LINK}`}).transaction).toBe(
+      `GET ${ROUTE}`,
+    );
+    const pattern = 'GET /wallet/[clientId]/home';
+    expect(beforeSend({transaction: pattern}).transaction).toBe(pattern);
+  });
+
+  it('keeps only the routes of a page change', () => {
+    const crumb = beforeBreadcrumb({
+      category: 'navigation',
+      data: {from: '/auth/login?redirectRoute=%2Fwallet', to: LINK},
+    });
+    expect(crumb.data).toEqual({from: '/auth/login', to: ROUTE});
+  });
+});
+
 describe('beforeBreadcrumb', () => {
   it('drops console breadcrumbs below info', () => {
     expect(beforeBreadcrumb({category: 'console', level: 'log'})).toBeNull();

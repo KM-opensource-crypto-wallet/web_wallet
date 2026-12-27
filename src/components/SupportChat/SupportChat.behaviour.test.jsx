@@ -256,6 +256,39 @@ describe('SupportChat behaviour', () => {
     expect(screen.getByLabelText('placeholder').value).toBe('');
   });
 
+  it('blocks a seed phrase typed in parts, also with questions between', async () => {
+    render(<SupportChat />);
+    await openChat();
+    await ask('ladder orbit');
+    await ask('how do I restore my wallet');
+    await ask('velvet copper');
+    expect(send.mock.calls.map(([{message}]) => message)).toEqual([
+      'ladder orbit',
+      'how do I restore my wallet',
+    ]);
+    expect(screen.getByText('secretBlocked')).toBeTruthy();
+    // An ordinary question still works, without the words before.
+    await ask('what is a network fee');
+    expect(send.mock.lastCall[0]).toMatchObject({
+      message: 'what is a network fee',
+      history: [],
+    });
+  });
+
+  it('sends no further word of a phrase once a part was blocked', async () => {
+    render(<SupportChat />);
+    await openChat();
+    for (const word of ['ladder', 'orbit', 'velvet', 'copper']) {
+      await ask(word);
+    }
+    // "address" and "network" alone are ordinary words, but not here.
+    await ask('address');
+    await ask('network');
+    expect(send).toHaveBeenCalledTimes(3);
+    await ask('what is a network fee');
+    expect(send).toHaveBeenCalledTimes(4);
+  });
+
   it('redacts a server-blocked message and never sends it as history', async () => {
     render(<SupportChat />);
     await openChat();
