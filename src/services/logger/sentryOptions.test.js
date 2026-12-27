@@ -118,6 +118,25 @@ describe('beforeSend', () => {
     expect(event.tags).toEqual({area: 'send'});
   });
 
+  it('leaves no amount in a report, a log line or a breadcrumb', () => {
+    const text =
+      'The swap was stopped: the provider asks for 1.25 ETH instead of 1.2 ETH. Choose another provider or enter that amount.';
+    const hidden =
+      'The swap was stopped: the provider asks for [AMOUNT] ETH instead of [AMOUNT] ETH. Choose another provider or enter that amount.';
+    const event = beforeSend({exception: {values: [{value: text}]}});
+    expect(event.exception.values[0].value).toBe(hidden);
+    expect(
+      beforeSendLog({message: `errorr in exchange Error: ${text}`}).message,
+    ).toBe(`errorr in exchange Error: ${hidden}`);
+    expect(
+      beforeBreadcrumb({
+        category: 'redux',
+        message: 'exchange/calculateExchange/rejected',
+        data: {payload: text},
+      }).data,
+    ).toEqual({payload: hidden});
+  });
+
   it('keeps only the user id and drops the request', () => {
     const event = beforeSend({
       user: {id: 'abc', ip_address: '1.2.3.4', email: 'x@y.z'},

@@ -22,6 +22,29 @@ describe('scrubString', () => {
     expect(scrubString(words)).toBe('[REDACTED_MNEMONIC]');
   });
 
+  // Our own messages name what the user has or can send. They are shown on
+  // the screen and written to the log as they are.
+  it('takes amounts out of a message', () => {
+    expect(
+      scrubString(
+        'Not enough BTC: this payment needs 0.51 BTC with its network fee, and this wallet has 0.42 BTC.',
+      ),
+    ).toBe(
+      'Not enough BTC: this payment needs [AMOUNT] BTC with its network fee, and this wallet has [AMOUNT] BTC.',
+    );
+    expect(
+      scrubObject({
+        error: 'You can send up to 1200000 now.',
+        list: ['the provider asks for 5 beam instead of 4 beam.'],
+        cause: new Error('This account can send 0.9 XLM.'),
+      }),
+    ).toEqual({
+      error: 'You can send up to [AMOUNT] now.',
+      list: ['the provider asks for [AMOUNT] beam instead of [AMOUNT] beam.'],
+      cause: 'This account can send [AMOUNT] XLM.',
+    });
+  });
+
   it('leaves ordinary sentences alone', () => {
     const msg = 'Error in fetch balance for bitcoin: request timed out';
     expect(scrubString(msg)).toBe(msg);

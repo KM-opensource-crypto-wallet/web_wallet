@@ -3,6 +3,7 @@
 // unrecoverable, so redaction errs on the side of over-matching. Public data
 // support genuinely needs (a tx hash) is re-allowed per call via `allowKeys`.
 
+import {hideAmounts} from 'dok-wallet-blockchain-networks/helper/hideAmounts';
 import {
   ADDRESS_FORM,
   KEY_FORM,
@@ -90,7 +91,7 @@ export const scrubString = value => {
     .replace(ID_RE, '[REDACTED_ID]')
     .replace(LINK_QUERY_RE, '$1[REDACTED]');
   out = hideAddresses(out).replace(MNEMONIC_RE, '[REDACTED_MNEMONIC]');
-  out = hidePhrases(out, '[REDACTED_MNEMONIC]');
+  out = hideAmounts(hidePhrases(out, '[REDACTED_MNEMONIC]'));
   if (out.length > MAX_STRING_LENGTH) {
     out = `${out.slice(0, MAX_STRING_LENGTH)}…[truncated]`;
   }
