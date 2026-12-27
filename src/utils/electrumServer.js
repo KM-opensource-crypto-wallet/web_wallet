@@ -62,12 +62,14 @@ const getClient = () => {
   return globalThis[CLIENT_KEY];
 };
 
-export const isKnownElectrumOp = op => !!ELECTRUM_QUERIES[op];
+// Only the names written in the registry count. A plain object also answers to
+// the names every object has, and those are no operations.
+export const isKnownElectrumOp = op =>
+  typeof op === 'string' && Object.hasOwn(ELECTRUM_QUERIES, op);
 
 export const runElectrumQueryOnServer = (op, payload = {}) => {
-  const query = ELECTRUM_QUERIES[op];
-  if (!query) {
+  if (!isKnownElectrumOp(op)) {
     throw new Error(`unknown electrum op: ${op}`);
   }
-  return query(getClient(), payload);
+  return ELECTRUM_QUERIES[op](getClient(), payload);
 };
