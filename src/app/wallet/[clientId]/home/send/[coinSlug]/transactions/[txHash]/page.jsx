@@ -329,7 +329,11 @@ const TransactionDetails = () => {
         <>
           <div className={s.divider} />
           <div className={s.row}>
-            <span className={s.rowLabel}>Tx Hash</span>
+            <span className={s.rowLabel}>
+              {currentCoin?.chain_name === 'bitcoin_lightning'
+                ? 'Payment ID'
+                : 'Tx Hash'}
+            </span>
             <CopyRow value={transaction.link} />
           </div>
         </>

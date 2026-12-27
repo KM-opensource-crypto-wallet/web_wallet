@@ -263,7 +263,9 @@ const restoreByRebuild = async (dispatch, getState, password, payload) => {
       const walletName = item.staysHidden
         ? 'Restored wallet'
         : `Restored wallet ${++shown}`;
-      await dispatch(createWallet({walletName, ...item})).unwrap();
+      await dispatch(
+        createWallet({walletName, ...item, isVaultRestore: true}),
+      ).unwrap();
     }
     // Hidden wallets whose keys are sealed with their code cannot be
     // rebuilt without it: they come back hidden, with their code's check

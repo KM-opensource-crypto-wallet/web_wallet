@@ -24,7 +24,10 @@ import {
   isBitcoinChain,
   isPendingTransactionSupportedChain,
 } from 'dok-wallet-blockchain-networks/helper';
-import {isSettledStatus} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
+import {
+  isHiddenAsSmall,
+  isSettledStatus,
+} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
 import {useRouter} from 'next/navigation';
 
 const ALL_TRANSACTION_TYPES = [
@@ -46,14 +49,7 @@ function computeRenderList(
 ) {
   const list = Array.isArray(transactions) ? [...transactions] : [];
   const filtered = list.filter(tx => {
-    const isRegularTx = tx?.transactionType === 'regular';
-    if (hideSmallTx && isRegularTx) {
-      const usdValue =
-        tx.totalCourse != null
-          ? parseFloat(tx.totalCourse)
-          : parseFloat(tx.amount) * (currencyRate || 0);
-      if (usdValue < 1) return false;
-    }
+    if (hideSmallTx && isHiddenAsSmall(tx, currencyRate)) return false;
     if (!filter || filter === 'None') return true;
     if (filter === 'Received')
       return mineAddress?.toUpperCase() === tx?.to?.toUpperCase();

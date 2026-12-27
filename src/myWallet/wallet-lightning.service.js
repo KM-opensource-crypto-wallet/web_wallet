@@ -456,6 +456,14 @@ export const waitForLightningConfirmation = async (phrase, txData) => {
   });
 };
 
+const PAYMENT_STATUSES = {completed: 'SUCCESS', failed: 'FAILED'};
+const readPaymentStatus = payment =>
+  PAYMENT_STATUSES[`${payment?.status ?? ''}`.toLowerCase()] ?? 'Pending';
+
+// The library names the direction here; on the phone it gives 0 (sent) or 1
+// (received), and that is what the screens of both apps read.
+const isSentPayment = payment => payment?.paymentType === 'send';
+
 export const getLightningTransactions = async phrase => {
   try {
     const sdk = await connectToSdk(phrase);
@@ -476,20 +484,16 @@ export const getLightningTransactions = async phrase => {
 
     if (Array.isArray(transactions)) {
       return transactions.map(item => {
-        // `details` is a flat `{type, ...}` union in the WASM binding -- the
-        // `.inner` hop is mobile's uniffi shape and is always undefined here,
-        // so every row silently fell back to the payment id.
-        const txHash = item?.details?.txId || item?.id || 'N/A';
         return {
           amount: item.amount,
-          link: txHash?.substring(0, 13) + '...',
-          status:
-            item?.status.toLowerCase() !== 'completed' ? 'Pending' : 'SUCCESS',
+          // The page asks for the payment by this id.
+          link: item.id,
+          status: readPaymentStatus(item),
           date: Number(item?.timestamp) * 1000,
-          from: item.paymentType === 'send' ? address : null,
-          to: item.paymentType === 'send' ? null : address,
+          from: isSentPayment(item) ? address : null,
+          to: isSentPayment(item) ? null : address,
           totalCourse: '0$',
-          paymentType: item.paymentType,
+          paymentType: isSentPayment(item) ? 0 : 1,
         };
       });
     }
@@ -508,9 +512,7 @@ export const getLightningTransaction = async (phrase, txHash) => {
     const item = response?.payment;
     if (!item) return null;
 
-    // Flat union, not mobile's `.inner` -- see getLightningTransactions.
-    const hash = item?.details?.txId || item?.id || 'N/A';
-    const isSend = item.paymentType === 'send' || item.paymentType === 1;
+    const isSend = isSentPayment(item);
 
     // Same endpoint semantics as the list mapping above: the wallet's own
     // spark address sits on its side of the payment, the unknown
@@ -528,16 +530,13 @@ export const getLightningTransaction = async (phrase, txHash) => {
     return {
       data: {
         amount: item.amount,
-        link: hash,
+        link: txHash,
         url: null,
-        status:
-          `${item?.status ?? ''}`.toLowerCase() !== 'completed'
-            ? 'Pending'
-            : 'SUCCESS',
+        status: readPaymentStatus(item),
         date: Number(item?.timestamp) * 1000,
         from: isSend ? address : null,
         to: isSend ? null : address,
-        paymentType: item.paymentType,
+        paymentType: isSend ? 0 : 1,
         totalCourse: '0$',
       },
     };
