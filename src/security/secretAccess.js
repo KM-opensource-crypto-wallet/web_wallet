@@ -67,5 +67,16 @@ export const verifySecretAccessPassword = async password => {
 export const secretAccessWaitMessage = seconds =>
   `Too many wrong passwords. Try again in ${seconds} seconds.`;
 
+/**
+ * What to say about an answer of verifySecretAccessPassword that is not ok, or
+ * null when the password was simply wrong.
+ */
+export const secretAccessMessage = ({waitSeconds, error}) => {
+  if (error) {
+    return 'Your password could not be checked. Please try again.';
+  }
+  return waitSeconds > 0 ? secretAccessWaitMessage(waitSeconds) : null;
+};
+
 // Test hook only.
 export const __resetSecretAccessForTests = reset;

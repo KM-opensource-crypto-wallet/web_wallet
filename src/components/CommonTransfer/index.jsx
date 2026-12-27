@@ -754,9 +754,7 @@ const CommonTransfer = () => {
           {!!transferData?.validName && (
             <div className={s.itemView}>
               <p className={s.title}>{'DNS'}</p>
-              <p className={s.boxBalance} style={{textTransform: 'none'}}>
-                {transferData?.validName}
-              </p>
+              <p className={s.boxBalance}>{transferData?.validName}</p>
             </div>
           )}
           {!!transferData?.memo && (
@@ -836,9 +834,7 @@ const CommonTransfer = () => {
           {!!transferData?.validName && (
             <div className={s.itemView}>
               <p className={s.title}>{'DNS'}</p>
-              <p className={s.boxBalance} style={{textTransform: 'none'}}>
-                {transferData?.validName}
-              </p>
+              <p className={s.boxBalance}>{transferData?.validName}</p>
             </div>
           )}
           {!!transferData?.memo && (

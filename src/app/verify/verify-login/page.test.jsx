@@ -34,8 +34,10 @@ jest.mock('whitelabel/whiteLabelInfo', () => ({getAppSubTitle: () => 'App'}));
 jest.mock('theme/ThemeContext', () => ({
   ThemeContext: require('react').createContext({}),
 }));
+jest.mock('dok-wallet-blockchain-networks/security/vault', () => ({}));
 jest.mock('security/secretAccess', () => ({
-  secretAccessWaitMessage: seconds => `Wait ${seconds} seconds.`,
+  secretAccessMessage: jest.requireActual('security/secretAccess')
+    .secretAccessMessage,
   verifySecretAccessPassword: jest.fn(),
 }));
 jest.mock('security/phraseAccess', () => ({allowPhraseAccess: jest.fn()}));
@@ -62,5 +64,15 @@ it('Enter pressed several times counts one wrong password, and the next is check
     expect(verifySecretAccessPassword).toHaveBeenCalledTimes(2),
   );
   await act(async () => answer({ok: false, waitSeconds: 30}));
-  expect(screen.getByText(/Wait 30 seconds/)).toBeTruthy();
+  expect(screen.getByText(/Try again in 30 seconds/)).toBeTruthy();
+  // Storage unavailable: that is no wrong password.
+  fireEvent.submit(form);
+  await waitFor(() =>
+    expect(verifySecretAccessPassword).toHaveBeenCalledTimes(3),
+  );
+  await act(async () =>
+    answer({ok: false, waitSeconds: 0, error: new Error('x')}),
+  );
+  expect(screen.getByText(/could not be checked/)).toBeTruthy();
+  expect(screen.queryByText(/invalid password/)).toBeNull();
 });

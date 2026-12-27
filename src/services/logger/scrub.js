@@ -10,6 +10,7 @@ import {
   XPRV_FORM,
   createFormFilter,
   hidePhrases,
+  isPhrase,
 } from 'dok-wallet-blockchain-networks/helper/secretForms';
 
 export const MAX_STRING_LENGTH = 1024;
@@ -109,9 +110,23 @@ const isByteList = list =>
   list.length >= 32 &&
   list.every(item => Number.isInteger(item) && item >= 0 && item <= 255);
 
-const isPhraseList = list => {
-  const words = list.filter(item => typeof item === 'string').join(' ');
-  return hidePhrases(words, '') !== words;
+const isWord = item => typeof item === 'string' && /^\s*\S+\s*$/.test(item);
+
+// The words of a phrase in a list or an object: ['…', …], also with a few words
+// in each entry, {word1: '…', …} or one in each entry, as in
+// [{word: '…', id: 1}, …]. Longer texts are filtered on their own.
+const wordsOf = value => {
+  const isList = toList(value).length > 0;
+  return Object.values(value).flatMap(item => {
+    if (typeof item === 'string') {
+      return isList || isWord(item) ? [item] : [];
+    }
+    if (!item || typeof item !== 'object') {
+      return [];
+    }
+    const words = Object.values(item).filter(isWord);
+    return words.length === 1 ? words : [];
+  });
 };
 
 export const scrubObject = (value, options = {}, depth = 0) => {
@@ -131,8 +146,8 @@ export const scrubObject = (value, options = {}, depth = 0) => {
   if (ArrayBuffer.isView(value) || isByteList(toList(value))) {
     return '[REDACTED_KEY]';
   }
-  // A phrase as a list of words: no single word gives it away.
-  if (isPhraseList(toList(value))) {
+  // A phrase as single words: none of them gives it away alone.
+  if (isPhrase(wordsOf(value))) {
     return '[REDACTED_MNEMONIC]';
   }
   if (Array.isArray(value)) {

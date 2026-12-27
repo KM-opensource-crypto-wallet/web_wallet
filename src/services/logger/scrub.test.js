@@ -291,6 +291,11 @@ describe('every form of a secret', () => {
     expect(
       scrubObject({
         words: MNEMONIC.split(' '),
+        parts: [0, 3, 6, 9].map(from =>
+          MNEMONIC.split(' ')
+            .slice(from, from + 3)
+            .join(' '),
+        ),
         bytes,
         array: Uint8Array.from(bytes),
         chains: ['bitcoin', 'ethereum'],
@@ -298,6 +303,7 @@ describe('every form of a secret', () => {
       }),
     ).toEqual({
       words: '[REDACTED_MNEMONIC]',
+      parts: '[REDACTED_MNEMONIC]',
       bytes: '[REDACTED_KEY]',
       array: '[REDACTED_KEY]',
       chains: ['bitcoin', 'ethereum'],
@@ -319,6 +325,28 @@ describe('every form of a secret', () => {
       words: '[REDACTED_MNEMONIC]',
       few: {0: 1, 1: 2, 2: 3},
     });
+  });
+
+  it('redacts a phrase as single words in objects', () => {
+    const words = MNEMONIC.split(' ');
+    const extra = {
+      list: words.map((word, id) => ({word, id})),
+      fields: Object.fromEntries(words.map((word, i) => [`w${i}`, word])),
+    };
+    expect(scrubObject(extra)).toEqual({
+      list: '[REDACTED_MNEMONIC]',
+      fields: '[REDACTED_MNEMONIC]',
+    });
+    const usual = {
+      chain_name: 'ethereum',
+      symbol: 'ETH',
+      step: 'verify',
+      reason: 'The server did not answer in time',
+      list: [{state: 'open'}, {state: 'closed'}],
+      rows: Array.from({length: 12}, (_, id) => ({id, status: 'success'})),
+      kinds: Array(12).fill('coin'),
+    };
+    expect(scrubObject(usual)).toEqual(usual);
   });
 
   it('keeps the site and the page of a link, not its fields', () => {
