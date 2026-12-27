@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import {GET} from './route';
 
 // `Request` does not let a test set the host header, so a plain one is used.
@@ -15,14 +17,18 @@ afterEach(() => jest.restoreAllMocks());
 
 describe('GET /.well-known/*', () => {
   it.each([
-    ['app.kimlwallet.com', 'assetlinks.json'],
-    ['app.kimlwallet.com', 'apple-app-site-association'],
-    ['app.dokwallet.com', 'assetlinks.json'],
-    ['app.dokwallet.com', 'apple-app-site-association'],
-  ])('serves %s %s', async (host, file) => {
+    ['app.kimlwallet.com', 'assetlinks.json', 'kimlwallet'],
+    ['app.kimlwallet.com', 'apple-app-site-association', 'kimlwallet'],
+    ['app.dokwallet.com', 'assetlinks.json', 'dokwallet'],
+    ['app.dokwallet.com', 'apple-app-site-association', 'dokwallet'],
+  ])('serves %s %s from the folder %s', async (host, file, folder) => {
     const res = await get(host, file);
+    const expected = fs.readFileSync(
+      path.join(process.cwd(), 'src/config/whitelabels', folder, file),
+      'utf8',
+    );
     expect(res.status).toBe(200);
-    expect(await res.json()).toBeTruthy();
+    expect(await res.json()).toEqual(JSON.parse(expected));
   });
 
   it.each([

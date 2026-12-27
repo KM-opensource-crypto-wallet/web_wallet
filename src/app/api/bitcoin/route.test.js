@@ -40,7 +40,11 @@ describe('POST /api/bitcoin', () => {
     const query = jest
       .spyOn(ELECTRUM_QUERIES, op)
       .mockResolvedValue({asked: op});
-    const payload = {isSandbox: false, txHex: '00'};
+    const payload = {
+      isSandbox: false,
+      txHex: '00',
+      transactionId: 'ab'.repeat(32),
+    };
     const res = await post({op, payload});
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ok: true, result: {asked: op}});
@@ -59,6 +63,9 @@ describe('POST /api/bitcoin', () => {
     [null],
     [undefined],
     [7],
+    [{}],
+    [{toString: null}],
+    [{toString: 1, valueOf: 1}],
   ])('refuses %p with a plain error', async op => {
     jest.spyOn(ELECTRUM_QUERIES, 'balances').mockResolvedValue({});
     await post({op: 'balances'});
@@ -81,13 +88,13 @@ describe('POST /api/bitcoin', () => {
     [true],
     [null],
     [undefined],
-  ])('refuses a transaction that is not text: %p', async txHex => {
+  ])('refuses a transaction that is not hex: %p', async txHex => {
     const query = jest.spyOn(ELECTRUM_QUERIES, 'broadcast');
     const res = await post({op: 'broadcast', payload: {txHex}});
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
       ok: false,
-      error: 'txHex must be text',
+      error: 'txHex must be hex',
     });
     expect(query).not.toHaveBeenCalled();
   });
@@ -100,6 +107,31 @@ describe('POST /api/bitcoin', () => {
       expect(query).not.toHaveBeenCalled();
     },
   );
+
+  it('refuses a payload before it reaches the client', async () => {
+    const query = jest.spyOn(ELECTRUM_QUERIES, 'addressusage');
+    const res = await post({
+      op: 'addressusage',
+      payload: {addresses: ['1'.repeat(1000)]},
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      ok: false,
+      error: 'addresses is not valid',
+    });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('refuses an operation of many lists in each other', async () => {
+    const res = await POST(
+      new Request('http://localhost/api/bitcoin', {
+        method: 'POST',
+        body: `{"op":${'['.repeat(20000)}${']'.repeat(20000)}}`,
+      }),
+    );
+    expect(res.status).toBeLessThan(503);
+    expect((await res.json()).ok).toBe(false);
+  });
 
   it('takes the largest standard transaction', async () => {
     const query = jest
