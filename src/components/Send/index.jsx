@@ -48,6 +48,8 @@ import SendPopOver from 'components/SendPopOver';
 import {clearSelectedUTXOs} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import ModalUnclaimedDeposit from 'components/ModalUnclaimedDeposit';
 import {copySecret, SECRET_CLIPBOARD_SECONDS} from 'utils/copySecret';
+import {getUnreadCoinNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
+import UnreadNote from 'components/UnreadNote';
 
 const SendScreen = () => {
   const router = useRouter();
@@ -229,6 +231,7 @@ const SendScreen = () => {
                 </IconButton>
               </div>
             )}
+          <UnreadNote text={getUnreadCoinNote(currentCoin)} />
           <div className={s.box}>
             <div className={s.coinList}>
               <div className={s.coinIcon}>

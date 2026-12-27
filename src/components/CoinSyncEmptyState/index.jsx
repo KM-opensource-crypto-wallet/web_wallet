@@ -25,16 +25,20 @@ const EMPTY_STATE_CONFIG = {
   },
 };
 
-const CoinSyncEmptyState = ({status}) => {
+const CoinSyncEmptyState = ({status, uncheckedNote}) => {
   const config = useMemo(() => {
     if (status === 'fetching') return EMPTY_STATE_CONFIG.fetching;
     if (status === 'creating_wallets')
       return EMPTY_STATE_CONFIG.creating_wallets;
     if (status === 'syncing') return EMPTY_STATE_CONFIG.syncing;
     if (status === 'idle') return EMPTY_STATE_CONFIG.idle;
-    if (status === 'completed') return EMPTY_STATE_CONFIG.completed;
+    if (status === 'completed') {
+      return uncheckedNote
+        ? {title: 'No coins found so far', subtitle: uncheckedNote}
+        : EMPTY_STATE_CONFIG.completed;
+    }
     return null;
-  }, [status]);
+  }, [status, uncheckedNote]);
 
   if (!config) return null;
 

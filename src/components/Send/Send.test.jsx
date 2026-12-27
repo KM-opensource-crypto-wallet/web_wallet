@@ -12,6 +12,7 @@ import {act, fireEvent, render, screen} from '@testing-library/react';
 import SendScreen from '.';
 
 let mockDeposits;
+let mockMarks;
 jest.mock('react-redux', () => ({
   useSelector: selector => selector(),
   useDispatch: () => () => ({unwrap: async () => {}}),
@@ -37,6 +38,7 @@ jest.mock(
       chain_name: 'bitcoin_lightning',
       address: 'user@spark',
       listOfUnClaimedDeposits: mockDeposits,
+      ...mockMarks,
     }),
   }),
 );
@@ -103,4 +105,18 @@ it('shows no button without deposits', async () => {
   await open([]);
   expect(button()).toBeNull();
   expect(isWindowOpen()).toBe(false);
+});
+
+it('says that the balance could not be read', async () => {
+  mockMarks = {isBalanceUnread: true};
+  await open([]);
+  expect(screen.getByRole('status').textContent).toBe(
+    'The balance could not be updated. The amount shown may be wrong.',
+  );
+});
+
+it('says nothing after a refresh that worked', async () => {
+  mockMarks = {isBalanceUnread: false, isPriceUnread: false};
+  await open([]);
+  expect(screen.queryByRole('status')).toBeNull();
 });

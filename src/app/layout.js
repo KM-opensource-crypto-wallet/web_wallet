@@ -7,11 +7,11 @@ import ThemeProvider from 'theme/ThemeContext';
 import React from 'react';
 import {NextIntlClientProvider} from 'next-intl';
 import {getLocale, getMessages} from 'next-intl/server';
-import {getWhiteLabelInfo} from 'dok-wallet-blockchain-networks/service/dokApi';
 import {headers} from 'next/headers';
 import {isLocaleSet} from 'utils/updateLocale';
 import AuthProvider from 'components/AuthProvider';
 import {captureError, setWhiteLabelContext} from 'services/logger';
+import {loadWhiteLabel} from 'whitelabel/loadWhiteLabel';
 import {rememberWhiteLabelForHost} from 'whitelabel/serverWhiteLabel';
 
 // Next signals "this route must render per request" by throwing from
@@ -37,8 +37,7 @@ export default async function RootLayout({children}) {
     const headersList = await headers();
     const host = headersList.get('x-forwarded-host') ?? headersList.get('host');
     firstHost = host.split(':')[0];
-    const resp = await getWhiteLabelInfo(firstHost);
-    wlData = resp?.data;
+    wlData = await loadWhiteLabel(firstHost);
   } catch (error) {
     // `headers()` throws Next's internal bail-out while a page is being
     // prerendered at build time; that is not a defect to report.
@@ -98,7 +97,12 @@ export default async function RootLayout({children}) {
         </ThemeProvider>
       ) : (
         <body>
-          <h3 style={{textAlign: 'center', flex: 1}}>Something went wrong</h3>
+          <div style={{textAlign: 'center', flex: 1}}>
+            <h3>The wallet could not be loaded</h3>
+            <p>Our server did not answer. Your wallets are safe.</p>
+            {/* An empty address is this page itself. */}
+            <a href=''>Try again</a>
+          </div>
         </body>
       )}
     </html>

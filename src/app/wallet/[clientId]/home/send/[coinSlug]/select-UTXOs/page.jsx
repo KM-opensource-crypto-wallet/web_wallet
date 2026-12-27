@@ -161,6 +161,13 @@ const SelectUTXOs = () => {
         ) : (
           <div className={s.container}>
             <div className={s.subContainer}>
+              {!allUTXOs.length && (
+                <p className={s.text}>
+                  {currentCoin?.isUTXOsUnread
+                    ? 'The UTXOs could not be loaded. Go back and try again.'
+                    : 'No UTXOs available'}
+                </p>
+              )}
               {allUTXOs.map((item, index) => (
                 <div
                   className={s.item}

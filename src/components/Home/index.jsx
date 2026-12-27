@@ -13,6 +13,8 @@ import WalletConnectRequestModal from 'components/WalletConnectRequestModal';
 import WalletConnectTransactionModal from 'components/WalletConnectTransactionModal';
 import {shallowEqual, useDispatch, useSelector} from 'react-redux';
 import SortMenu from 'components/SortMenu';
+import {getUnreadCoinsNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
+import UnreadNote from 'components/UnreadNote';
 import {selectCurrentWalletSortOption} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {sortCurrentWalletCoins} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 
@@ -395,6 +397,7 @@ const Home = () => {
               title='Sort Coins'
             />
           </div>
+          <UnreadNote text={getUnreadCoinsNote(userCoins)} />
           <CryptoList number={number} list={list} />
         </div>
         <WalletConnectStatus />
