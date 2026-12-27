@@ -31,7 +31,7 @@ export async function GET(request, props) {
   console.log(`[Well-Known] Request: ${host}/.well-known/${fileName}`);
 
   // Only handle specific mobile app files - reject others immediately
-  if (!SUPPORTED_FILES[fileName]) {
+  if (!Object.hasOwn(SUPPORTED_FILES, fileName)) {
     console.log(`[Well-Known] File ${fileName} not handled by this API route`);
     return NextResponse.json(
       {
@@ -45,7 +45,9 @@ export async function GET(request, props) {
   }
 
   // Get whitelabel folder based on domain
-  const whitelabelFolder = DOMAIN_MAPPING[host];
+  const whitelabelFolder = Object.hasOwn(DOMAIN_MAPPING, host)
+    ? DOMAIN_MAPPING[host]
+    : null;
 
   // If domain is not in mapping, it means this whitelabel doesn't have a mobile app
   if (!whitelabelFolder) {
