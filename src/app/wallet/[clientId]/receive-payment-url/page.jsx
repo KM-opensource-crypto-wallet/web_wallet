@@ -1,21 +1,15 @@
 'use client';
 import styles from './ReceivePaymentUrl.module.css';
-import React, {useCallback, useRef} from 'react';
+import React from 'react';
 import SelectInputExchange from 'components/SelectInputExchange';
-import {shallowEqual, useDispatch, useSelector} from 'react-redux';
-import {getUserCoinsOptions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {shallowEqual, useSelector} from 'react-redux';
+import {
+  getUserCoinsOptions,
+  selectCurrentWalletClientId,
+} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {Formik} from 'formik';
-import {
-  setPaymentUrlAmount,
-  setPaymentUrlCoin,
-  setPaymentUrlCurrencyAmount,
-} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
-import {
-  getLocalCurrency,
-  getPaymentUrlAmount,
-  getPaymentUrlCoin,
-  getPaymentUrlCurrencyAmount,
-} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
+import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
+import {getLinkContractQuery} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 import CopyIcon from '@mui/icons-material/FileCopyOutlined';
 import {getDesktopWalletUrl} from 'whitelabel/whiteLabelInfo';
 import {getCoinSlug} from 'utils/common';
@@ -24,59 +18,56 @@ import {
   multiplyBNWithFixed,
   validateNumberInInput,
 } from 'dok-wallet-blockchain-networks/helper';
-import {getCoinAmountFromFiat} from 'dok-wallet-blockchain-networks/helper/fiatAmount';
+import {
+  getAmountsForCoin,
+  getCoinAmountFromFiat,
+} from 'dok-wallet-blockchain-networks/helper/fiatAmount';
 
 const ReceivePaymentUrl = () => {
   const coinOptions = useSelector(getUserCoinsOptions, shallowEqual);
-  const paymentUrlCoin = useSelector(getPaymentUrlCoin);
-  const paymentUrlAmount = useSelector(getPaymentUrlAmount);
-  const paymentUrlCurrencyAmount = useSelector(getPaymentUrlCurrencyAmount);
-  const dispatch = useDispatch();
-  const formikRef = useRef();
+  const walletClientId = useSelector(selectCurrentWalletClientId);
   const localCurrency = useSelector(getLocalCurrency);
-
-  const onChangeCryptoCoin = useCallback(
-    event => {
-      const value = event.target.value;
-
-      const foundItem = coinOptions.find(item => item.value === value);
-      if (foundItem) {
-        dispatch(setPaymentUrlCoin(foundItem));
-        formikRef?.current?.setFieldValue('coin', foundItem);
-      }
-    },
-    [coinOptions, dispatch],
-  );
 
   return (
     <div className={styles.container}>
+      {/* Another wallet or currency starts with an empty form. */}
       <Formik
-        enableReinitialize={true}
-        initialValues={{
-          coin: paymentUrlCoin,
-          amount: paymentUrlAmount || '',
-          currencyAmount: paymentUrlCurrencyAmount || '',
-        }}
-        innerRef={formikRef}
+        key={`${walletClientId} ${localCurrency}`}
+        initialValues={{coin: '', amount: '', currencyAmount: ''}}
         onSubmit={() => {}}>
-        {({handleBlur, values, errors, setFieldValue}) => {
+        {({handleBlur, values, errors, setFieldValue, setValues}) => {
+          const findCoin = value =>
+            coinOptions.find(item => item.value === value)?.options;
           // Wallet-agnostic on purpose: the payer opens this on their own
           // wallet, and the /wallet/home forwarder resolves the coin from the
           // slug in the path.
-          const selectedCoin = values?.coin?.options;
+          const selectedCoin = findCoin(values.coin);
           const url = `${getDesktopWalletUrl()}${paymentLinkPath(
             getCoinSlug(selectedCoin),
           )}?address=${encodeURIComponent(
             selectedCoin?.walletAddress ?? '',
-          )}&amount=${encodeURIComponent(values?.amount ?? '')}`;
+          )}&amount=${encodeURIComponent(
+            values?.amount ?? '',
+          )}${getLinkContractQuery(selectedCoin)}`;
           return (
             <>
               <p className={styles.listTitle}>{'Select Crypto'}</p>
               <div className={styles.dropdownContainer}>
                 <SelectInputExchange
                   listData={coinOptions}
-                  onValueChange={onChangeCryptoCoin}
-                  selectedValue={values.coin.value}
+                  onValueChange={({target: {value}}) => {
+                    if (value !== values.coin) {
+                      setValues({
+                        coin: value,
+                        ...getAmountsForCoin(
+                          values.currencyAmount,
+                          findCoin(value),
+                          values.coin ? '' : values.amount,
+                        ),
+                      });
+                    }
+                  }}
+                  selectedValue={values.coin}
                   placeholder={'Select Crypto'}
                 />
               </div>
@@ -92,18 +83,15 @@ const ReceivePaymentUrl = () => {
                   onChange={e => {
                     const tempValues = validateNumberInInput(
                       e.target.value,
-                      values?.coin?.options?.decimal,
+                      selectedCoin?.decimal,
                     );
-                    setFieldValue('amount', tempValues);
-                    dispatch(setPaymentUrlAmount(tempValues));
                     const tempAmount = multiplyBNWithFixed(
                       tempValues,
-                      values?.coin?.options?.currencyRate,
+                      selectedCoin?.currencyRate,
                       2,
                     );
                     setFieldValue('amount', tempValues);
                     setFieldValue('currencyAmount', tempAmount);
-                    dispatch(setPaymentUrlCurrencyAmount(tempAmount));
                   }}
                   onBlur={handleBlur('amount')}
                   value={values.amount}
@@ -125,13 +113,11 @@ const ReceivePaymentUrl = () => {
                   onChange={e => {
                     const tempValues = validateNumberInInput(e.target.value, 2);
                     setFieldValue('currencyAmount', tempValues);
-                    dispatch(setPaymentUrlCurrencyAmount(tempValues));
                     const tempAmount = getCoinAmountFromFiat(
                       tempValues,
-                      values?.coin?.options?.currencyRate,
-                      values?.coin?.options?.decimal,
+                      selectedCoin?.currencyRate,
+                      selectedCoin?.decimal,
                     );
-                    dispatch(setPaymentUrlAmount(tempAmount));
                     setFieldValue('amount', tempAmount);
                   }}
                   onBlur={handleBlur('currencyAmount')}
@@ -142,7 +128,7 @@ const ReceivePaymentUrl = () => {
                   <p className={styles.textConfirm}>{errors.currencyAmount}</p>
                 )}
               </div>
-              {values?.amount && values?.coin?.options?.chain_name && (
+              {Number(values.amount) > 0 && selectedCoin?.walletAddress && (
                 <div className={styles.rowView}>
                   <div className={styles.flexView}>
                     <p className={styles.url}>{url}</p>

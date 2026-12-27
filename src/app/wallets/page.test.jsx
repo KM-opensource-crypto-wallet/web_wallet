@@ -55,7 +55,6 @@ jest.mock(
 jest.mock(
   'dok-wallet-blockchain-networks/redux/settings/settingsSlice',
   () => ({
-    resetPaymentUrl: () => 'reset link',
     setWalletsSortOption: jest.fn(),
   }),
 );

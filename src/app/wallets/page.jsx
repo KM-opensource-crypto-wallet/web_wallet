@@ -22,10 +22,7 @@ import {
   getLocalCurrency,
   getWalletsSortOption,
 } from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
-import {
-  resetPaymentUrl,
-  setWalletsSortOption,
-} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
+import {setWalletsSortOption} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
 import SortMenu from 'components/SortMenu';
 import Image from 'next/image';
 import s from './Wallets.module.css';
@@ -350,7 +347,6 @@ const Wallets = () => {
                                 ) {
                                   return;
                                 }
-                                dispatch(resetPaymentUrl());
                                 dispatch(
                                   setCurrentWalletClientId(item?.clientId),
                                 );
