@@ -40,12 +40,11 @@ describe('POST /api/bitcoin', () => {
     const query = jest
       .spyOn(ELECTRUM_QUERIES, op)
       .mockResolvedValue({asked: op});
-    const res = await post({op, payload: {isSandbox: false}});
+    const payload = {isSandbox: false, txHex: '00'};
+    const res = await post({op, payload});
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ok: true, result: {asked: op}});
-    expect(query).toHaveBeenCalledWith(globalThis[CLIENT_KEY], {
-      isSandbox: false,
-    });
+    expect(query).toHaveBeenCalledWith(globalThis[CLIENT_KEY], payload);
   });
 
   it.each([
@@ -71,6 +70,116 @@ describe('POST /api/bitcoin', () => {
     expect(Object.keys(JSON.parse(text)).sort()).toEqual(['error', 'ok']);
     expect(text).not.toContain('inner state');
     expect(text).not.toContain('servers');
+  });
+
+  it.each([
+    [{length: 10}],
+    [{type: 'Buffer', data: [0]}],
+    [['00']],
+    [[0, 1]],
+    [7],
+    [true],
+    [null],
+    [undefined],
+  ])('refuses a transaction that is not text: %p', async txHex => {
+    const query = jest.spyOn(ELECTRUM_QUERIES, 'broadcast');
+    const res = await post({op: 'broadcast', payload: {txHex}});
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      ok: false,
+      error: 'txHex must be text',
+    });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it.each([[null], [undefined], ['00'], [[]]])(
+    'refuses a broadcast with the payload %p',
+    async payload => {
+      const query = jest.spyOn(ELECTRUM_QUERIES, 'broadcast');
+      expect((await post({op: 'broadcast', payload})).status).toBe(400);
+      expect(query).not.toHaveBeenCalled();
+    },
+  );
+
+  it('takes the largest standard transaction', async () => {
+    const query = jest
+      .spyOn(ELECTRUM_QUERIES, 'broadcast')
+      .mockResolvedValue('id');
+    const txHex = 'ab'.repeat(400000);
+    const res = await post({op: 'broadcast', payload: {txHex}});
+    expect(res.status).toBe(200);
+    expect(query.mock.calls[0][1].txHex).toBe(txHex);
+  });
+
+  describe('size of a request', () => {
+    const LIMIT = 1024 * 1024;
+    const bodyOf = size => {
+      const empty = JSON.stringify({op: 'feerate', payload: {x: ''}});
+      return JSON.stringify({
+        op: 'feerate',
+        payload: {x: 'a'.repeat(size - empty.length)},
+      });
+    };
+    const postText = (body, headers = {}) =>
+      POST(
+        new Request('http://localhost/api/bitcoin', {
+          method: 'POST',
+          body,
+          headers,
+          duplex: 'half',
+        }),
+      );
+    let query;
+    beforeEach(() => {
+      query = jest.spyOn(ELECTRUM_QUERIES, 'feerate').mockResolvedValue(3);
+    });
+
+    it('takes a request of exactly the limit', async () => {
+      expect((await postText(bodyOf(LIMIT))).status).toBe(200);
+      expect(query).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses one byte more', async () => {
+      const res = await postText(bodyOf(LIMIT + 1));
+      expect(res.status).toBe(413);
+      expect(res.headers.get('connection')).toBe('close');
+      expect(await res.json()).toEqual({
+        ok: false,
+        error: 'request too large',
+      });
+      expect(query).not.toHaveBeenCalled();
+    });
+
+    it('refuses a declared size without reading the request', async () => {
+      const res = await postText(bodyOf(100), {
+        'content-length': String(LIMIT + 1),
+      });
+      expect(res.status).toBe(413);
+      expect(query).not.toHaveBeenCalled();
+    });
+
+    it('stops reading a long request without a declared size', async () => {
+      let sent = 0;
+      const long = new ReadableStream({
+        pull(controller) {
+          if (sent >= 8 * LIMIT) {
+            controller.close();
+            return;
+          }
+          sent += 65536;
+          controller.enqueue(new Uint8Array(65536).fill(97));
+        },
+      });
+      expect((await postText(long)).status).toBe(413);
+      expect(sent).toBeLessThan(2 * LIMIT);
+    });
+
+    it.each([['{'], ['']])('answers %p with an error as before', async body => {
+      const res = await postText(body);
+      expect(res.status).toBe(502);
+      expect((await res.json()).ok).toBe(false);
+      expect(query).not.toHaveBeenCalled();
+    });
   });
 
   // The browser matches on the server's own wording after a broadcast.

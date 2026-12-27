@@ -4,6 +4,7 @@ import {
   runElectrumQueryOnServer,
 } from 'utils/electrumServer';
 import {logger} from 'services/logger';
+import {readBodyWithLimit} from 'services/logger/tunnel';
 import {tagRequestScope} from 'whitelabel/serverWhiteLabel';
 
 // Bitcoin data for the web wallet: browsers cannot open raw TCP sockets, so the
@@ -13,19 +14,36 @@ import {tagRequestScope} from 'whitelabel/serverWhiteLabel';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+// Room for the largest standard transaction: 400 KB, twice that as hex. A
+// refused request goes to the backend providers too.
+const MAX_BODY_BYTES = 1024 * 1024;
+
+const refuse = (error, status, headers) =>
+  NextResponse.json({ok: false, error}, {status, headers});
+
 export async function POST(req) {
   tagRequestScope(req);
   let op;
   try {
-    const body = await req.json();
+    // The declared length can be absent or wrong, so the stream is capped too.
+    const bytes =
+      Number(req.headers.get('content-length')) > MAX_BODY_BYTES
+        ? null
+        : await readBodyWithLimit(req.body, MAX_BODY_BYTES);
+    if (!bytes) {
+      // What is left of the request stays unread, so nothing may follow it on
+      // the same connection.
+      return refuse('request too large', 413, {Connection: 'close'});
+    }
+    const body = JSON.parse(new TextDecoder().decode(bytes));
     op = body?.op;
     if (!isKnownElectrumOp(op)) {
-      return NextResponse.json(
-        {ok: false, error: `unknown op: ${op}`},
-        {status: 400},
-      );
+      return refuse(`unknown op: ${op}`, 400);
     }
-    const result = await runElectrumQueryOnServer(op, body?.payload || {});
+    if (op === 'broadcast' && typeof body.payload?.txHex !== 'string') {
+      return refuse('txHex must be text', 400);
+    }
+    const result = await runElectrumQueryOnServer(op, body.payload || {});
     return NextResponse.json({ok: true, result});
   } catch (e) {
     // The browser falls back to the backend providers, so this is a warning
