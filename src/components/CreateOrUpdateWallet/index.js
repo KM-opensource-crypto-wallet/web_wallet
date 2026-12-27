@@ -113,6 +113,10 @@ const CreateOrUpdateWallet = () => {
   const editingWallet =
     allWallets.find(item => item?.clientId === walletClientId) || null;
   const walletName = isEditing ? (editingWallet?.walletName ?? '') : null;
+  // Whether the user confirmed the phrase of this wallet, or typed it in.
+  const isBackedUp = !!editingWallet?.isBackedup;
+  // A wallet made from a private key has no phrase to back up.
+  const hasPhrase = !editingWallet?.isImportWalletWithPrivateKey;
   // The other wallets' names, captured once at mount (the schema below is
   // rebuilt every render, so this must not be a ref read during render).
   const [finalAllWallets] = useState(() =>
@@ -417,7 +421,7 @@ const CreateOrUpdateWallet = () => {
                       * Choose a different wallet name
                     </p>
                   )}
-                  {walletName ? (
+                  {walletName && hasPhrase ? (
                     <div>
                       <p className={s.listTitle}>Secret phrase backups</p>
                       {wallet.map((item, index) => (
@@ -438,10 +442,8 @@ const CreateOrUpdateWallet = () => {
                             <p className={s.itemName}>{item.title}</p>
                             <p
                               className={s.itemText}
-                              style={{
-                                color: item.body === 'Active' ? 'green' : 'red',
-                              }}>
-                              {item.body}
+                              style={{color: isBackedUp ? 'green' : 'red'}}>
+                              {isBackedUp ? 'Active' : 'Not active'}
                             </p>
                           </div>
                         </button>

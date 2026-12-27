@@ -94,3 +94,17 @@ it('a link with the id of a hidden wallet does not open its server', async () =>
   render(<AddCustomRpc />);
   expect(screen.getByDisplayValue('https://one.example')).toBeTruthy();
 });
+
+it('keeps the choice of wallets when the wallets are refreshed', () => {
+  mockQuery = '';
+  const page = render(<AddCustomRpc />);
+  const ticks = () =>
+    screen.getAllByRole('checkbox').map(({checked}) => checked);
+  // The first one stands for all wallets.
+  expect(ticks()).toEqual([true, true, true]);
+  fireEvent.click(screen.getAllByRole('checkbox')[2]);
+  // A refresh gives every wallet a new object.
+  mockWallets.splice(0, 2, ...mockWallets.map(wallet => ({...wallet})));
+  page.rerender(<AddCustomRpc />);
+  expect(ticks()).toEqual([false, true, false]);
+});

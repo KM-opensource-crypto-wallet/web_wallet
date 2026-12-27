@@ -1,6 +1,7 @@
 'use client';
 import {walletRoutes} from 'utils/routes';
 import React, {useState, useEffect, useCallback, useMemo, useRef} from 'react';
+import {filterCoinsByText} from 'utils/common';
 import {currencySymbol} from 'data/currency';
 import CryptoList from 'components/CryptoList';
 import classNames from './Home.module.css';
@@ -103,7 +104,6 @@ const Home = () => {
   const searchParams = useSearchParams();
   const walletConnect = searchParams.get('connect');
   const [number, setNumber] = useState(1);
-  const [list, setList] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMenuVisible, setSortMenuVisible] = useState(false);
   const filterButtonRef = useRef(null);
@@ -122,6 +122,11 @@ const Home = () => {
   );
   // const [number, setNumber] = useState(1);
   const userCoins = useSelector(selectUserCoins, shallowEqual);
+  // Worked out from both, so a refresh does not end the search.
+  const list = useMemo(
+    () => filterCoinsByText(userCoins, searchQuery),
+    [userCoins, searchQuery],
+  );
   const localCurrency = useSelector(getLocalCurrency);
   const totalAssets = useSelector(countTotalAssets);
   const allNewCoins = useSelector(selectAllNewCoins);
@@ -168,14 +173,6 @@ const Home = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    // Anonymous function: the react-hooks compiler lint flags setState calls
-    // made directly in an effect body; the same update here is accepted.
-    (() => {
-      setList(userCoins);
-    })();
-  }, [userCoins]);
 
   // Page load, wallet or Ethereum address switch, tab back in view and network
   // recovery. The thunk throttles (10 min per wallet address; a failed read
@@ -243,26 +240,9 @@ const Home = () => {
     dispatch(syncCoinsWithServer());
   }, [dispatch]);
 
-  const handleSearch = event => {
-    let query = event.target.value;
-    setSearchQuery(query);
-    if (query) {
-      const newList = userCoins?.filter(item => {
-        return (
-          item?.name?.toLowerCase()?.includes(query?.toLowerCase()) ||
-          item?.symbol?.toUpperCase()?.includes(query?.toUpperCase())
-        );
-      });
-      setList(newList);
-    } else {
-      setList(userCoins);
-    }
-  };
+  const handleSearch = event => setSearchQuery(event.target.value);
 
-  const clearSearch = () => {
-    setSearchQuery('');
-    setList(userCoins);
-  };
+  const clearSearch = () => setSearchQuery('');
 
   return (
     <>

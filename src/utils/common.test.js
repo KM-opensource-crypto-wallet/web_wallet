@@ -1,4 +1,6 @@
 import {
+  arrayToCsv,
+  filterCoinsByText,
   findCoinsByCurrency,
   findCoinBySlug,
   getCoinSlug,
@@ -187,5 +189,51 @@ describe('provider links', () => {
     if (global.window) {
       global.window.open = savedOpen;
     }
+  });
+});
+
+describe('arrayToCsv', () => {
+  it('keeps every value in its own cell', () => {
+    expect(
+      arrayToCsv([
+        {label: 'one, two', note: 'say "hi" now'},
+        // Another order, and one value missing.
+        {note: 'two\nlines', label: undefined},
+      ]),
+    ).toBe('label,note\n"one, two","say ""hi"" now"\n,"two\nlines"');
+  });
+
+  it('never makes a formula of a text', () => {
+    expect(arrayToCsv([{a: '=1+1', b: '@x', c: '0x1'}])).toBe(
+      "a,b,c\n'=1+1,'@x,0x1",
+    );
+  });
+
+  it.each([[[]], [undefined]])('makes an empty table of %j', data => {
+    expect(arrayToCsv(data)).toBe('');
+  });
+});
+
+describe('filterCoinsByText', () => {
+  const list = [
+    {name: 'Bitcoin', symbol: 'BTC'},
+    {name: 'Ethereum', symbol: 'ETH'},
+    {name: 'Tether', symbol: 'USDT'},
+    {},
+  ];
+  it.each([
+    ['', 4],
+    [undefined, 4],
+    [' ', 4],
+    ['btc ', 1],
+    ['btc', 1],
+    ['ETHER', 2],
+    ['none', 0],
+  ])('"%s" gives %i', (text, count) => {
+    expect(filterCoinsByText(list, text)).toHaveLength(count);
+  });
+
+  it('gives an empty list without coins', () => {
+    expect(filterCoinsByText(undefined, 'btc')).toEqual([]);
   });
 });

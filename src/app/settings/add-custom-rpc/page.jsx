@@ -1,5 +1,5 @@
 'use client';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useMemo, useState} from 'react';
 import {useDispatch, useSelector} from 'react-redux';
 import {useRouter, useSearchParams} from 'next/navigation';
 import {Checkbox, FormControlLabel, TextField} from '@mui/material';
@@ -53,21 +53,14 @@ const AddCustomRpc = () => {
 
   const [selectedChain, setSelectedChain] = useState(editChainName || '');
   const [rpcUrl, setRpcUrl] = useState(savedEntries[0]?.customRpcUrl || '');
-  const [selectedWallets, setSelectedWallets] = useState([]);
+  // Filled once: a refresh of the wallets must not tick them again.
+  const [selectedWallets, setSelectedWallets] = useState(() =>
+    previousWallets.length
+      ? previousWallets
+      : (allWallets || []).map(wallet => wallet.clientId),
+  );
   const [error, setError] = useState('');
   const [validating, setValidating] = useState(false);
-
-  useEffect(() => {
-    // Anonymous function: the react-hooks compiler lint flags setState calls
-    // made directly in an effect body; the same update here is accepted.
-    (() => {
-      if (previousWallets.length) {
-        setSelectedWallets(previousWallets);
-      } else if (allWallets?.length) {
-        setSelectedWallets(allWallets.map(w => w.clientId));
-      }
-    })();
-  }, [previousWallets, allWallets]);
 
   const defaultRpcUrl = useMemo(() => {
     return selectedChain ? getRPCUrl(selectedChain) : '';

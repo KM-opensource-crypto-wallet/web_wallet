@@ -47,6 +47,7 @@ import Loading from 'components/Loading';
 import {useRouter} from 'next/navigation';
 import styles from './CreateStaking.module.css';
 import PageTitle from 'components/PageTitle';
+import {showToast} from 'utils/toast';
 import {setRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {setExchangeSuccess} from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
 
@@ -215,6 +216,11 @@ const CreateStaking = () => {
           }
         } catch (e) {
           console.warn('[CreateStaking] allowance fetch failed:', e?.message);
+          showToast({
+            type: 'errorToast',
+            title: 'Could not check the approval',
+            message: 'Please check your connection and try again.',
+          });
         }
         return;
       }

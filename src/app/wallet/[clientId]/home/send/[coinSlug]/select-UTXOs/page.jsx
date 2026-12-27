@@ -24,7 +24,7 @@ const SelectUTXOs = () => {
   const dispatch = useDispatch();
   const currentCoin = useSelector(selectCurrentCoin);
   const [allUTXOs, setAllUTXOs] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!!currentCoin?.address);
   const router = useRouter();
   const routes = useAppRoutes();
 
@@ -179,7 +179,7 @@ const SelectUTXOs = () => {
                     />
                     <p className={s.textBold} title={item.label}>
                       {getCustomizePublicAddress(item.label)} (
-                      {item.data.reduce((acc, e) => (acc += e.value), 0)})
+                      {sumUtxoValues(item.data)})
                     </p>
                     <AddressTypeBadge
                       chain_name={currentCoin?.chain_name}
@@ -190,16 +190,16 @@ const SelectUTXOs = () => {
                     {item.data.map(items => (
                       <div
                         className={s.box}
-                        key={`sub-utxos-address-${items?.txid?.toString()}`}>
+                        key={`sub-utxos-address-${items?.txid}:${items?.vout}`}>
                         <Checkbox
                           checked={items.isSelected}
                           onChange={() =>
                             onSelectChange(item.label, items.txid, items.vout)
                           }
                         />
-                        <p className={s.text} title={items.fromAddress}>
-                          {getCustomizePublicAddress(items.fromAddress)} (
-                          {items.value})
+                        <p className={s.text} title={items.txid}>
+                          {items.vout}. {getCustomizePublicAddress(items.txid)}{' '}
+                          ({items.value})
                         </p>
                       </div>
                     ))}

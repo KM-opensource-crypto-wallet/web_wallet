@@ -1,7 +1,14 @@
 'use client';
 
 import {walletRoutes} from 'utils/routes';
-import React, {useCallback, useContext, useMemo, useRef, useState} from 'react';
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {useDispatch, useSelector} from 'react-redux';
 import {
   isWalletHiddenAndLocked,
@@ -122,6 +129,14 @@ const Wallets = () => {
   // Set by refreshAllWalletsCoins while it works through the wallets, so the
   // card being updated shows a spinner next to its balance (as on mobile).
   const refreshingWalletClientId = useSelector(selectRefreshingWalletClientId);
+
+  // The values and names may have changed since the option was chosen.
+  useEffect(() => {
+    if (walletsSortOption && walletsSortOption !== 'default') {
+      dispatch(sortWallets({sortOption: walletsSortOption}));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSortSelect = useCallback(
     option => {

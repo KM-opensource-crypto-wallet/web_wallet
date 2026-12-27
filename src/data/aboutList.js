@@ -7,12 +7,13 @@ export const aboutList = [
     page: 'Terms & Conditions',
     icon: icons.tc,
     route: '/about/terms-conditions',
-    url: getTermsUrl(),
+    // Asked when it is opened: this file loads before the brand is known.
+    getUrl: getTermsUrl,
   },
   {
     page: 'Privacy Policy',
     icon: icons.privacyPolicy,
     route: '/about/privacy-policy',
-    url: getPrivacyUrl(),
+    getUrl: getPrivacyUrl,
   },
 ];

@@ -5,6 +5,7 @@ import React, {useState, useEffect, useCallback, useMemo, useRef} from 'react';
 import {useSelector, useDispatch} from 'react-redux';
 import {currencySymbol} from 'data/currency';
 import {
+  checkIsNativeCoinAvailable,
   getCurrentWalletIsAddMoreAddressPopupHidden,
   isImportWalletWithPrivateKey,
   selectCurrentCoin,
@@ -47,7 +48,12 @@ import AddressTypeBadge from 'components/AddressTypeBadge';
 import SendPopOver from 'components/SendPopOver';
 import {clearSelectedUTXOs} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import ModalUnclaimedDeposit from 'components/ModalUnclaimedDeposit';
-import {copySecret, SECRET_CLIPBOARD_SECONDS} from 'utils/copySecret';
+import {
+  copySecret,
+  SECRET_CLIPBOARD_SECONDS,
+  SECRET_NOT_COPIED_TOAST,
+} from 'utils/copySecret';
+import {showToast} from 'utils/toast';
 import {copyToClipboard} from 'utils/copyToClipboard';
 import {getUnreadCoinNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
 import UnreadNote from 'components/UnreadNote';
@@ -57,6 +63,7 @@ const SendScreen = () => {
   const routes = useAppRoutes();
   const localCurrency = useSelector(getLocalCurrency);
   const currentCoin = useSelector(selectCurrentCoin);
+  const isNativeCoinAvailable = useSelector(checkIsNativeCoinAvailable);
   const isAddMoreAddressPopupHide = useSelector(
     getCurrentWalletIsAddMoreAddressPopupHidden,
   );
@@ -122,6 +129,8 @@ const SendScreen = () => {
       dispatch(
         refreshCurrentCoin({
           isFetchUnclaimDeposit: true,
+          // Shows "Remove Delegation" on the send page, as on the phone.
+          isFetchDelegation: true,
         }),
       )
         .unwrap()
@@ -172,7 +181,13 @@ const SendScreen = () => {
       // with the key that belongs to the new address. Building the coin here
       // from the render-time closure paired the new address with the old key
       // whenever the entry had none ("transaction from mismatch").
-      await dispatch(refreshCurrentCoin({isFetchUnclaimDeposit: true}))
+      // The delegation belongs to the address, so it is asked again too.
+      await dispatch(
+        refreshCurrentCoin({
+          isFetchUnclaimDeposit: true,
+          isFetchDelegation: true,
+        }),
+      )
         .unwrap()
         .catch(reportThunkRejection({area: 'coin', op: 'refresh_address'}));
     },
@@ -181,12 +196,21 @@ const SendScreen = () => {
 
   const onSuccessOfPrivateKey = useCallback(async () => {
     setShowConfirmModal(false);
-    if (await copySecret(currentCoin?.privateKey)) {
+    if (!currentCoin?.privateKey) {
+      // Keys are stripped from memory while locked.
+      showToast({
+        type: 'errorToast',
+        title: 'Private key unavailable',
+        message: 'Please log in again.',
+      });
+    } else if (await copySecret(currentCoin.privateKey)) {
       toast.success(
         `Private key copied. The clipboard is cleared after ${SECRET_CLIPBOARD_SECONDS} seconds.`,
       );
+    } else {
+      showToast(SECRET_NOT_COPIED_TOAST);
     }
-  }, [currentCoin?.privateKey]);
+  }, [currentCoin]);
 
   return (
     <>
@@ -271,7 +295,20 @@ const SendScreen = () => {
                 href={routes.coin.sendFunds()}
                 className={`${s.btn} ${s.shadow}`}
                 style={{marginRight: 20}}
-                onClick={() => dispatch(clearSelectedUTXOs())}>
+                onClick={event => {
+                  if (!isNativeCoinAvailable) {
+                    // Its balance pays the fee; the confirm screen would only
+                    // say that it is not enough.
+                    event.preventDefault();
+                    showToast({
+                      type: 'errorToast',
+                      title: `Require ${currentCoin?.chain_display_name} chain`,
+                      message: `You need to add ${currentCoin?.chain_display_name} to send ${currentCoin?.name}`,
+                    });
+                    return;
+                  }
+                  dispatch(clearSelectedUTXOs());
+                }}>
                 <div className={s.icon}>{icons.send}</div>
                 <p className={s.btnText}>Send</p>
               </Link>

@@ -12,7 +12,11 @@ import {delay} from 'dok-wallet-blockchain-networks/helper';
 import {showToast} from 'utils/toast';
 import {reportThunkRejection} from 'utils/thunkErrors';
 import DokPopover from 'components/DokPopover';
-import {copySecret, SECRET_CLIPBOARD_SECONDS} from 'utils/copySecret';
+import {
+  copySecret,
+  SECRET_CLIPBOARD_SECONDS,
+  SECRET_NOT_COPIED_TOAST,
+} from 'utils/copySecret';
 import {copyToClipboard} from 'utils/copyToClipboard';
 
 const CustomDerivationPopOver = ({selectedItem}) => {
@@ -45,13 +49,15 @@ const CustomDerivationPopOver = ({selectedItem}) => {
       });
     } else {
       copySecret(selectedItem?.privateKey).then(copied => {
-        if (copied) {
-          showToast({
-            type: 'successToast',
-            title: 'Private Key copied',
-            message: `The clipboard is cleared after ${SECRET_CLIPBOARD_SECONDS} seconds.`,
-          });
-        }
+        showToast(
+          copied
+            ? {
+                type: 'successToast',
+                title: 'Private Key copied',
+                message: `The clipboard is cleared after ${SECRET_CLIPBOARD_SECONDS} seconds.`,
+              }
+            : SECRET_NOT_COPIED_TOAST,
+        );
       });
     }
   }, [

@@ -21,6 +21,7 @@ const mockReplace = jest.fn();
 let mockCreateError = null;
 let mockLink;
 let mockPhrase;
+let mockWallets = [];
 jest.mock('react-redux', () => ({
   useSelector: selector => selector(),
   useDispatch: () => action => ({
@@ -43,7 +44,7 @@ jest.mock(
     isWalletHiddenAndLocked: () => false,
     selectCurrentWalletClientId: () => null,
     selectVisibleWalletNames: () => [],
-    selectAllWallets: () => [],
+    selectAllWallets: () => mockWallets,
     selectCurrentWallet: () => null,
   }),
 );
@@ -81,7 +82,7 @@ jest.mock('utils/postUnlockRoute', () => ({
 }));
 jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 jest.mock('utils/lockScreen', () => ({skipLockOnNextLoad: jest.fn()}));
-jest.mock('data/data', () => ({wallet: []}));
+jest.mock('data/data', () => ({wallet: [{title: 'Manual Backup'}]}));
 jest.mock('data/tmpAllWallets', () => []);
 jest.mock('assets/images/icons', () => ({__esModule: true, default: {}}));
 jest.mock('components/ModalDelete', () => () => null);
@@ -211,4 +212,32 @@ describe('when the wallet cannot be created', () => {
     await pressCreate('');
     expect(toast.error).toHaveBeenCalledWith('Something went wrong');
   });
+});
+
+it.each([
+  [true, 'Active'],
+  [false, 'Not active'],
+])(
+  'a wallet whose phrase was confirmed: %s shows "%s"',
+  async (isBackedup, text) => {
+    mockWallets = [{clientId: 'w', walletName: 'Old', isBackedup}];
+    mockLink = new URLSearchParams('walletClientId=w');
+    render(<CreateOrUpdateWallet />);
+    await act(async () => jest.advanceTimersByTimeAsync(200));
+    mockWallets = [];
+    expect(screen.getByText('Manual Backup').parentElement.textContent).toBe(
+      `Manual Backup${text}`,
+    );
+  },
+);
+
+it('offers no phrase backup for a wallet made from a private key', async () => {
+  mockWallets = [
+    {clientId: 'w', walletName: 'Old', isImportWalletWithPrivateKey: true},
+  ];
+  mockLink = new URLSearchParams('walletClientId=w');
+  render(<CreateOrUpdateWallet />);
+  await act(async () => jest.advanceTimersByTimeAsync(200));
+  mockWallets = [];
+  expect(screen.queryByText('Manual Backup')).toBeNull();
 });
