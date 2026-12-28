@@ -542,6 +542,108 @@ describe('sendLightning', () => {
     ).toMatchObject({to: 'invoice-1', amount: 100000n});
   });
 
+  // Another wallet deleted or hidden, or the app locked: all connections close.
+  it.each(['before', 'after'])(
+    'is still the same payment when the connections close %s its answer is lost',
+    async when => {
+      const {prepareLightning, sendLightning, disconnectAllLightning, sdks} =
+        loadSend();
+      await prepareLightning('wallet-a', 'invoice-1', '0.001');
+      const {sendPayment, prepareSendPayment} = sdks['wallet-a'];
+      sendPayment.mockImplementationOnce(async () => {
+        if (when === 'before') {
+          await disconnectAllLightning();
+        }
+        throw new Error('timeout');
+      });
+      await expect(
+        sendLightning('wallet-a', 'invoice-1', '0.001'),
+      ).rejects.toThrow('timeout');
+      if (when === 'after') {
+        await disconnectAllLightning();
+      }
+      // Priced again by the new connection, whether the form asked or not.
+      await expect(
+        sendLightning('wallet-a', 'invoice-1', '0.001'),
+      ).resolves.toBe('paid-wallet-a');
+      expect(prepareSendPayment).toHaveBeenCalledTimes(2);
+      const [first, second] = sendPayment.mock.calls.map(([sent]) => sent);
+      expect(second.idempotencyKey).toBe(first.idempotencyKey);
+      expect(second.prepareResponse).toMatchObject({to: 'invoice-1'});
+      // It went through: the next one is a new payment.
+      await sendLightning('wallet-a', 'invoice-1', '0.001');
+      expect(sendPayment.mock.calls[2][0].idempotencyKey).not.toBe(
+        first.idempotencyKey,
+      );
+    },
+  );
+
+  it('says "Already sent" when a repeat only finds the earlier payment', async () => {
+    const {prepareLightning, sendLightning, disconnectAllLightning, sdks} =
+      loadSend();
+    await prepareLightning('wallet-a', 'invoice-1', '0.001');
+    const {sendPayment} = sdks['wallet-a'];
+    const listPayments = jest.fn(async () => ({payments: [{id: 'earlier'}]}));
+    sdks['wallet-a'].listPayments = listPayments;
+    sendPayment
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce({payment: {id: 'earlier'}});
+    await expect(
+      sendLightning('wallet-a', 'invoice-1', '0.001'),
+    ).rejects.toThrow('timeout');
+    // Nothing to compare with at a first try.
+    expect(listPayments).not.toHaveBeenCalled();
+    await disconnectAllLightning();
+    await expect(
+      sendLightning('wallet-a', 'invoice-1', '0.001'),
+    ).rejects.toMatchObject({userTitle: 'Already sent', sentHash: 'earlier'});
+    // Pressed once more: a new payment.
+    await expect(sendLightning('wallet-a', 'invoice-1', '0.001')).resolves.toBe(
+      'paid-wallet-a',
+    );
+    const keys = sendPayment.mock.calls.map(([sent]) => sent.idempotencyKey);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it('a refusal while an earlier try has no answer yet is not called "failed"', async () => {
+    const {prepareLightning, sendLightning, disconnectAllLightning, sdks} =
+      loadSend();
+    await prepareLightning('wallet-a', 'invoice-1', '0.001');
+    let answer;
+    sdks['wallet-a'].sendPayment
+      .mockReturnValueOnce(new Promise(resolve => (answer = resolve)))
+      .mockRejectedValueOnce(new Error('Insufficient funds'));
+    const first = sendLightning('wallet-a', 'invoice-1', '0.001');
+    await new Promise(resolve => setImmediate(resolve));
+    await disconnectAllLightning();
+    await expect(
+      sendLightning('wallet-a', 'invoice-1', '0.001'),
+    ).rejects.toMatchObject({maybeSent: true});
+    answer({payment: {id: 'first'}});
+    await expect(first).resolves.toBe('first');
+  });
+
+  it('does not use a price that arrives after its connection was closed', async () => {
+    const {prepareLightning, sendLightning, disconnectAllLightning, sdks} =
+      loadSend();
+    await prepareLightning('wallet-a', 'invoice-9', '1');
+    const {prepareSendPayment, sendPayment} = sdks['wallet-a'];
+    const usual = prepareSendPayment.getMockImplementation();
+    let answer;
+    prepareSendPayment.mockReturnValueOnce(
+      new Promise(resolve => (answer = resolve)),
+    );
+    const late = prepareLightning('wallet-a', 'invoice-1', '0.001');
+    await new Promise(resolve => setImmediate(resolve));
+    await disconnectAllLightning();
+    const request = prepareSendPayment.mock.calls[1][0];
+    answer({...(await usual(request)), isLate: true});
+    await late;
+    await sendLightning('wallet-a', 'invoice-1', '0.001');
+    expect(sendPayment.mock.calls[0][0].prepareResponse.isLate).toBeUndefined();
+  });
+
   it('uses the same repeat-safe key when the payment is sent again after a failure', async () => {
     const {prepareLightning, sendLightning, sdks} = loadSend();
     await prepareLightning('wallet-a', 'invoice-1', '0.001');
@@ -679,5 +781,64 @@ describe('waitForLightningConfirmation', () => {
   it('reports a payment that failed as an answer', async () => {
     const getPayment = jest.fn().mockResolvedValue(payment('failed'));
     await expect(run(getPayment)).resolves.toEqual({status: 'failed'});
+  });
+});
+
+// What the history shows of the library's own words for direction and outcome.
+describe('Lightning history', () => {
+  const payment = extra => ({
+    id: 'payment',
+    amount: 5000,
+    timestamp: 1700000000,
+    status: 'completed',
+    paymentType: 'receive',
+    details: {},
+    ...extra,
+  });
+  const read = async item => {
+    jest.resetModules();
+    const service = require('myWallet/wallet-lightning.service');
+    build.mockReset();
+    build.mockImplementation(async () => ({
+      listPayments: async () => ({payments: [item]}),
+      getPayment: async () => ({payment: item}),
+      receivePayment: async () => ({paymentRequest: 'spark1own'}),
+    }));
+    const [row] = await service.getLightningTransactions('wallet-a');
+    const {data} = await service.getLightningTransaction('wallet-a', 'payment');
+    return [row, data];
+  };
+
+  it.each([
+    ['done', 'completed', 'SUCCESS'],
+    ['waiting', 'pending', 'Pending'],
+    ['failed', 'failed', 'FAILED'],
+  ])('says that a payment is %s', async (_, status, expected) => {
+    const [row, data] = await read(payment({status}));
+    expect(row.status).toBe(expected);
+    expect(data.status).toBe(expected);
+  });
+
+  // The page takes an answer only when it names the payment as the list does.
+  it('names a payment the same way on the list and on its page', async () => {
+    const [row, data] = await read(
+      payment({
+        details: {txId: 'network id', inner: {paymentHash: 'network id'}},
+      }),
+    );
+    expect(row.link).toBe('payment');
+    expect(data.link).toBe('payment');
+  });
+
+  // The screens take 1 as received.
+  it.each([
+    ['received', 'receive', 1],
+    ['sent', 'send', 0],
+  ])('says that a payment was %s', async (_, paymentType, expected) => {
+    const [row, data] = await read(payment({paymentType}));
+    expect(row.paymentType).toBe(expected);
+    expect(data.paymentType).toBe(expected);
+    expect(row[expected ? 'to' : 'from']).toBe('spark1own');
+    expect(row[expected ? 'from' : 'to']).toBeNull();
   });
 });

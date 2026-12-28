@@ -145,7 +145,15 @@ const PLAIN_PERSIST_CONFIGS = {
   [authSlice.name]: makePersistConfig(authSlice, plainStorage, {
     blacklist: AUTH_PERSIST_BLACKLIST,
   }),
-  [settingsSlice.name]: makePersistConfig(settingsSlice, plainStorage),
+  // What older versions kept of the payment request page: an address, readable
+  // without the password.
+  [settingsSlice.name]: makePersistConfig(settingsSlice, plainStorage, {
+    blacklist: [
+      'paymentUrlCoin',
+      'paymentUrlAmount',
+      'paymentUrlCurrencyAmount',
+    ],
+  }),
 };
 
 const SLICES_BY_NAME = Object.fromEntries(
@@ -219,6 +227,7 @@ const persistFlush = createListenerMiddleware();
 persistFlush.startListening({
   predicate: action =>
     IMMEDIATE_VAULT_WRITE_ACTIONS.includes(action?.type) ||
+    action?.type === 'auth/setWipeDue' ||
     action?.type === 'wallets/resetWallet',
   effect: async () => {
     await persistor.flush();

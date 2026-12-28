@@ -57,8 +57,10 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import icons from 'assets/images/icons';
 import ValidatorItem from 'components/ValidatorItem';
+import {setTransferDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {getSellCryptoRequestDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
 import BatchTransactionItem from 'components/BatchTransactionItem';
+import {BATCH_PERMISSION_NOTE} from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import dayjs from 'dayjs';
 import DuplicateTransactionModal from 'components/DuplicateTransactionModal';
 import AdvancedFeesSheet from 'components/AdvancedFeesSheet';
@@ -438,6 +440,10 @@ const CommonTransfer = () => {
   }, [estimateStatus]);
 
   const submitTransferData = useCallback(async () => {
+    if (isSellCryptoScreen) {
+      // Paid from here on: a lock must not bring this order back.
+      dispatch(setTransferDetails(null));
+    }
     await dispatch(
       sendFunds({
         to: transferData.toAddress,
@@ -748,9 +754,7 @@ const CommonTransfer = () => {
           {!!transferData?.validName && (
             <div className={s.itemView}>
               <p className={s.title}>{'DNS'}</p>
-              <p className={s.boxBalance} style={{textTransform: 'none'}}>
-                {transferData?.validName}
-              </p>
+              <p className={s.boxBalance}>{transferData?.validName}</p>
             </div>
           )}
           {!!transferData?.memo && (
@@ -830,9 +834,7 @@ const CommonTransfer = () => {
           {!!transferData?.validName && (
             <div className={s.itemView}>
               <p className={s.title}>{'DNS'}</p>
-              <p className={s.boxBalance} style={{textTransform: 'none'}}>
-                {transferData?.validName}
-              </p>
+              <p className={s.boxBalance}>{transferData?.validName}</p>
             </div>
           )}
           {!!transferData?.memo && (
@@ -1038,6 +1040,7 @@ const CommonTransfer = () => {
             localCurrency={localCurrency}
           />
         ))}
+        <p className={s.title}>{BATCH_PERMISSION_NOTE}</p>
         <FeeSummaryBox {...feeSummaryProps} />
       </div>
     );

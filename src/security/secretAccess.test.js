@@ -56,4 +56,16 @@ describe('secret access (web)', () => {
     expect(await verifySecretAccessPassword('right')).toEqual({ok: true});
     expect((await verifySecretAccessPassword('wrong')).waitSeconds).toBe(0);
   });
+
+  it('a password that could not be checked is no wrong one', async () => {
+    const broken = new Error('storage');
+    vault.verifyPassword.mockRejectedValue(broken);
+    for (let i = 0; i < 6; i++) {
+      expect(await verifySecretAccessPassword('right')).toEqual({
+        ok: false,
+        waitSeconds: 0,
+        error: broken,
+      });
+    }
+  });
 });

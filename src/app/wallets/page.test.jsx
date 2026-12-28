@@ -23,6 +23,7 @@ const mockWallets = [
   {clientId: 'b', walletName: 'Savings', coins: []},
 ];
 const mockDispatched = [];
+let mockSortOption = 'default';
 const mockPush = jest.fn();
 jest.mock('react-redux', () => ({
   useSelector: selector => selector(),
@@ -44,18 +45,18 @@ jest.mock(
 jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
   refreshCoins: payload => ['refresh', payload],
   setCurrentWalletClientId: clientId => ['open', clientId],
+  sortWallets: payload => ['sort', payload],
 }));
 jest.mock(
   'dok-wallet-blockchain-networks/redux/settings/settingsSelectors',
   () => ({
     getLocalCurrency: () => 'USD',
-    getWalletsSortOption: () => 'default',
+    getWalletsSortOption: () => mockSortOption,
   }),
 );
 jest.mock(
   'dok-wallet-blockchain-networks/redux/settings/settingsSlice',
   () => ({
-    resetPaymentUrl: () => 'reset link',
     setWalletsSortOption: jest.fn(),
   }),
 );
@@ -93,4 +94,14 @@ it('refreshes the wallet it opens', async () => {
 it('counts what is staked in the total of a wallet', () => {
   render(<Wallets />);
   screen.getByText('105.00', {exact: false});
+});
+
+it.each([
+  ['value_desc', [['sort', {sortOption: 'value_desc'}]]],
+  ['default', []],
+])('sorted by %s it is put in order when it opens', (option, expected) => {
+  mockSortOption = option;
+  mockDispatched.length = 0;
+  render(<Wallets />);
+  expect(mockDispatched).toEqual(expected);
 });

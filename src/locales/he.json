@@ -38,7 +38,7 @@
     "stillWorking": "Thanks for waiting, this is taking a little longer than usual.",
     "notCovered": "Sorry, I couldn't find an answer to that in our help articles.",
     "safetyLine": "Support will never ask for your recovery phrase or keys, and cannot recover funds.",
-    "secretBlocked": "That looks like a recovery phrase or private key, so it wasn't sent. Never share it with anyone, including support.",
+    "secretBlocked": "That looks like a recovery phrase or private key, so it wasn't sent. Never share it with anyone, including support. If it was a transaction ID, write the word \"transaction\" in front of it.",
     "contactTitle": "You can contact support:",
     "contactEmail": "Email:",
     "contactTelegram": "Telegram",

@@ -1,8 +1,12 @@
-import {findCoinByCurrency, findCoinBySlug, getCoinSlug} from 'utils/common';
+import {findCoinsByCurrency, getCoinSlug} from 'utils/common';
 import {coinRoutes, stripTrailingSlash, walletRoutes} from 'utils/routes';
 import {
   hasConflictingPaymentFields,
+  isCoinOfLink,
+  isSameSlug,
+  OTHER_TOKEN_TOAST,
   PAYMENT_LINK_CONFLICT_TOAST,
+  UNCLEAR_COIN_TOAST,
 } from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 
 // Maps every pre-/wallet/{clientId} URL (and the wallet-agnostic payment link)
@@ -74,6 +78,20 @@ const cleanQuery = (searchParams, dropKeys = []) => {
 const joinRest = (base, rest) =>
   rest.length ? `${base}/${rest.join('/')}` : base;
 
+// The one coin a payment link asks for, or the reason why there is none.
+const findLinkCoin = (coins, contract) => {
+  if (!coins.length) {
+    return {toast: CURRENCY_NOT_FOUND_TOAST};
+  }
+  const asked = coins.filter(coin => isCoinOfLink(coin, contract));
+  const refusal =
+    (!asked.length && OTHER_TOKEN_TOAST) ||
+    (asked.length > 1 && UNCLEAR_COIN_TOAST);
+  return refusal
+    ? {toast: refusal.message, toastTitle: refusal.title}
+    : {coin: asked[0], hasTwin: coins.length > 1};
+};
+
 const resolveHome = ({
   segments,
   searchParams,
@@ -97,7 +115,9 @@ const resolveHome = ({
     }
 
     const leaf = rest.join('/');
-    if (leaf === 'send-funds' && searchParams?.get('currency')) {
+    const currency = searchParams?.get('currency');
+    const contract = searchParams?.get('contract');
+    if (leaf === 'send-funds' && (currency || searchParams?.get('address'))) {
       // Two currencies (or addresses, amounts): the coin is not clear.
       if (hasConflictingPaymentFields(searchParams.toString())) {
         return {
@@ -106,18 +126,20 @@ const resolveHome = ({
           toastTitle: PAYMENT_LINK_CONFLICT_TOAST.title,
         };
       }
-      const coin = findCoinByCurrency(coins, searchParams.get('currency'));
-      const strippedQuery = cleanQuery(searchParams, ['currency']);
-      if (!coin) {
-        return {
-          path: walletRoutes.home(clientId),
-          toast: CURRENCY_NOT_FOUND_TOAST,
-        };
-      }
-      return {
-        path: coinRoutes.sendFunds(clientId, getCoinSlug(coin)),
-        query: strippedQuery,
-      };
+      // Without a coin it could be any of them, not the one opened last.
+      const {coin, hasTwin, ...refusal} = findLinkCoin(
+        currency ? findCoinsByCurrency(coins, currency) : (coins ?? []),
+        contract,
+      );
+      return coin
+        ? {
+            path: coinRoutes.sendFunds(clientId, getCoinSlug(coin)),
+            query: cleanQuery(searchParams, ['currency']),
+            // Two coins with this name in the address: the page takes the
+            // one that is open.
+            ...(hasTwin ? {openCoin: coin} : {}),
+          }
+        : {path: walletRoutes.home(clientId), ...refusal};
     }
 
     if (SEND_LEAF_ROUTES[leaf]) {
@@ -131,11 +153,22 @@ const resolveHome = ({
     const [slug, ...slugRest] = rest;
     // The coin guard layout would bounce an unknown slug to Home silently.
     // Payment links land here, so say why - same as the `currency=` branch.
-    if (coins?.length && !findCoinBySlug(coins, slug)) {
-      return {
-        path: walletRoutes.home(clientId),
-        toast: CURRENCY_NOT_FOUND_TOAST,
-      };
+    const isPayment = slugRest[0] === 'send-funds';
+    let openCoin;
+    if (coins?.length) {
+      const named = coins.filter(coin => isSameSlug(getCoinSlug(coin), slug));
+      // Any of two coins with this name opens one of the other pages.
+      const {coin, hasTwin, ...refusal} = isPayment
+        ? findLinkCoin(
+            // A link can also name another coin in its fields.
+            currency ? findCoinsByCurrency(named, currency) : named,
+            contract,
+          )
+        : findLinkCoin(named.slice(0, 1));
+      if (!coin) {
+        return {path: walletRoutes.home(clientId), ...refusal};
+      }
+      openCoin = hasTwin ? coin : undefined;
     }
     const knownRest = !slugRest.length || COIN_PAGE_SEGMENTS.has(slugRest[0]);
     return {
@@ -144,6 +177,7 @@ const resolveHome = ({
         knownRest ? slugRest : [],
       ),
       query,
+      ...(openCoin ? {openCoin} : {}),
     };
   }
 

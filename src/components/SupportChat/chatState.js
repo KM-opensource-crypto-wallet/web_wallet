@@ -6,6 +6,8 @@ export const initialState = {
   messages: [],
   // Earlier user turns that were answered; sent as `history`, newest last.
   turns: [],
+  // Words of a phrase were typed: the rest of it must not follow.
+  isPhraseSeen: false,
   // {requestId, type:'text'|'chip', message?, entryId?, history, turn} or null.
   pending: null,
   stillWorking: false,
@@ -86,9 +88,12 @@ export function chatReducer(state, action) {
         entryId: action.id,
       });
     case 'clientSecret':
-      // Nothing was sent: no user bubble, no turn.
+      // Nothing was sent: no user bubble, no turn. Earlier turns can hold the
+      // first words of the phrase, so they are not sent again.
       return {
         ...state,
+        turns: [],
+        isPhraseSeen: state.isPhraseSeen || action.kind === 'mnemonic',
         ...addMessage(state, {role: 'bot', kind: 'secretBlocked'}),
       };
     case 'answer': {
@@ -103,6 +108,7 @@ export function chatReducer(state, action) {
         );
         return {
           ...base,
+          turns: [],
           messages,
           ...addMessage(
             {...base, messages},

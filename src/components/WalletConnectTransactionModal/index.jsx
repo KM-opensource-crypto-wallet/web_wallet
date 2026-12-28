@@ -6,7 +6,6 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import {currencySymbol} from 'data/currency';
 import {
   convertHexToUtf8IfPossible,
-  decodeSolMessage,
   parseBalance,
   safelyJsonParse,
   safelyJsonStringify,
@@ -24,6 +23,7 @@ import {
 import {walletConnect} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
   selectIsRequestFromStoredSession,
+  selectWalletConnectCustomRpcUrl,
   WALLET_CONNECT_WRONG_ACCOUNT_MESSAGE,
 } from 'dok-wallet-blockchain-networks/helper/walletConnectSessionOwner';
 import {
@@ -85,7 +85,7 @@ import {
   reviewEvmSignMessage,
 } from 'dok-wallet-blockchain-networks/helper/evmSignReview';
 import {
-  decodeTezosSignMessage,
+  readSignMessageText,
   reviewNonEvmSignMessage,
 } from 'dok-wallet-blockchain-networks/helper/signMessageReview';
 import {reviewWalletConnectRequest} from 'dok-wallet-blockchain-networks/helper/walletConnectRequestReview';
@@ -142,27 +142,20 @@ const getMessageData = (method, message) => {
     case 'personal_sign':
     case 'eth_sign':
       return {type: 'text', value: convertHexToUtf8IfPossible(message)};
-    case 'solana_signMessage':
-      return {type: 'text', value: decodeSolMessage(message)};
     case 'solana_signTransaction':
     case 'solana_signAndSendTransaction':
     case 'solana_signAllTransactions':
       return {type: 'json', value: parseSolanaSignTransaction(message)};
+    case 'solana_signMessage':
     case 'polkadot_signMessage':
-      return {
-        type: 'text',
-        value: convertHexToUtf8IfPossible(message?.message ?? message),
-      };
-    // Signed as the site wrote it, also when it looks like hex.
+    case 'tron_signMessage':
     case 'xrpl_signMessage':
     case 'stellar_signMessage':
-      return {type: 'text', value: message};
     case 'hedera_signMessage':
-      return {type: 'text', value: message?.message ?? ''};
-    case 'tezos_sign': {
-      // The text the payload carries; a payload that is not text is shown as
-      // sent.
-      const text = decodeTezosSignMessage(message);
+    case 'tezos_sign':
+    case 'signMessage': {
+      // The text that is signed; what is not text is shown as sent.
+      const text = readSignMessageText(method, message);
       return text === null
         ? {type: 'json', value: message}
         : {type: 'text', value: text};
@@ -217,9 +210,7 @@ const MessageCard = ({method, signTypeData}) => {
           <MessageNode value={messageData.value} depth={0} />
         ) : (
           <p className={styles.messageStyle}>
-            {messageData.type === 'text'
-              ? messageData.value
-              : stringifyPrimitive(messageData.value)}
+            {stringifyPrimitive(messageData.value)}
           </p>
         )}
       </div>
@@ -267,6 +258,10 @@ const WalletConnectTransactionModal = props => {
     const finalChains = Array.isArray(sessionChains) ? sessionChains : [];
     return finalChains.find(item => item.key === chainId);
   }, [chainId, sessionChains]);
+  // The own node that wallet has set for this network, if any.
+  const customRpcUrl = useSelector(
+    selectWalletConnectCustomRpcUrl(sessionId, walletData?.chain_name),
+  );
   // Bitcoin: every address of the connected type this wallet can sign for, the
   // connected one first. No keys; the thunk finds the same ones for signing.
   const bitcoinAddresses = useMemo(
@@ -292,13 +287,14 @@ const WalletConnectTransactionModal = props => {
 
   // This wallet's own tokens on the request's chain: the only contracts whose
   // approve / transfer number is known to be an amount and not an NFT's ID.
-  // Keyed by the addresses, so a balance refresh does not redo the review.
+  // Keyed by the addresses, so a balance refresh does not redo the review. One
+  // per line: an Aptos token's name can hold commas.
   const knownTokensKey = getKnownTokenContracts(
     signerCoins,
     walletData?.chain_name,
-  ).join(',');
+  ).join('\n');
   const knownTokens = useMemo(
-    () => knownTokensKey.split(','),
+    () => knownTokensKey.split('\n'),
     [knownTokensKey],
   );
   // Canonical allow-listed tx + decoded calldata + risk for EVM transactions.
@@ -326,6 +322,7 @@ const WalletConnectTransactionModal = props => {
     fetchEvmWalletConnectFeeEstimate({
       chain_name: chainName,
       tx: evmReview.tx,
+      customRpcUrl,
     }).then(estimate => {
       if (active) {
         setFeeEstimate(estimate);
@@ -334,7 +331,7 @@ const WalletConnectTransactionModal = props => {
     return () => {
       active = false;
     };
-  }, [feeSetBySite, evmReview, chainName]);
+  }, [feeSetBySite, evmReview, chainName, customRpcUrl]);
   const feeCheckPending = feeSetBySite && feeEstimate === undefined;
   // The review with the fee check folded into its risk; same tx and digest.
   const checkedEvmReview = useMemo(
@@ -352,6 +349,7 @@ const WalletConnectTransactionModal = props => {
     tx: evmReview?.tx,
     chainName: walletData?.chain_name,
     enabled: !!evmReview?.tx && !evmReview?.error,
+    customRpcUrl,
   });
   // wallet_sendCalls: the canonical batch, each call reviewed like a single tx.
   const batchReview = useMemo(
@@ -451,17 +449,18 @@ const WalletConnectTransactionModal = props => {
   const approvalRequest = useMemo(
     () => ({
       method,
-      tx: evmReview ? transactionData?.params?.[0] : undefined,
+      tx: evmReview?.tx,
       signTypeData: requestSignTypeData,
       tronTx: requestSignTypeData,
     }),
-    [method, evmReview, transactionData, requestSignTypeData],
+    [method, evmReview, requestSignTypeData],
   );
   const approval = useWalletConnectApprovalEdit({
     requestId: id,
     request: approvalRequest,
     chainName: walletData?.chain_name?.toLowerCase(),
     coins: signerCoins,
+    customRpcUrl,
   });
   const editedSignTypeData = evmReview ? null : approval.edited;
   const shownSignTypeData = editedSignTypeData ?? requestSignTypeData;
@@ -558,6 +557,7 @@ const WalletConnectTransactionModal = props => {
       signTypeData: requestSignTypeData,
       account: simulationAccount,
       knownContracts,
+      customRpcUrl,
     }).then(result => {
       if (active) {
         setSimulation(result);
@@ -592,6 +592,7 @@ const WalletConnectTransactionModal = props => {
       evmBatch: batchReview?.batch,
       account: simulationAccount,
       bitcoinAddresses,
+      customRpcUrl,
     }).then(answer => {
       if (active) {
         setNetworkFee(answer);
@@ -789,7 +790,7 @@ const WalletConnectTransactionModal = props => {
   // Network fee card (view.networkFee): the fee in the chain's coin and fiat.
   const feeView = view.networkFee;
   const feeFiatBN = BigNumber(feeView?.native || '0').multipliedBy(
-    BigNumber(walletData?.currencyRate || '0'),
+    BigNumber(view.nativeRate || '0'),
   );
   const feeFiat =
     !feeFiatBN.isFinite() || feeFiatBN.lte(0)

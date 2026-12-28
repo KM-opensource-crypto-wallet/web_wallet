@@ -6,6 +6,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import {getSdkError} from '@walletconnect/utils';
 import {useDispatch, useSelector} from 'react-redux';
 import {
+  getConnectErrorMessage,
   getWalletConnect,
   reconcileWalletConnectSessions,
 } from 'dok-wallet-blockchain-networks/service/walletconnect';
@@ -226,19 +227,28 @@ const WalletConnectRequestModal = props => {
       // disconnected by the reconcile below.
       sessionId && dispatch(removeWalletConnectSession(sessionId));
       dispatch(
-        setWalletConnect({
-          [sessionId]: session,
-        }),
+        setWalletConnect({[sessionId]: session}, currentWallet?.clientId),
       );
       dispatch(setWalletConnectConnection(true));
 
       // The per-session walletData is what the transaction modal and the
       // signer check read back, keyed by CAIP-2 id.
       sessionId &&
-        dispatch(setWalletConnectWalletData({[sessionId]: sessionChainData}));
+        dispatch(
+          setWalletConnectWalletData(
+            {[sessionId]: sessionChainData},
+            currentWallet?.clientId,
+          ),
+        );
       reconcileWalletConnectSessions({disconnectUnknown: true});
     } catch (e) {
       console.error('Error in approve request', e);
+      // The window is closed already.
+      showToast({
+        type: 'errorToast',
+        title: 'Could not connect',
+        message: getConnectErrorMessage(e),
+      });
     }
   };
 

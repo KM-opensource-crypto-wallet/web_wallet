@@ -1,5 +1,6 @@
 import React from 'react';
 import {Box, Modal} from '@mui/material';
+import BarChartOutlined from '@mui/icons-material/BarChartOutlined';
 import BugReportOutlined from '@mui/icons-material/BugReportOutlined';
 import ErrorOutline from '@mui/icons-material/ErrorOutline';
 import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
@@ -17,7 +18,14 @@ const POINTS = [
   },
   {
     Icon: DescriptionOutlined,
-    text: 'It includes the error, recent app activity, app version, your browser and a random Support ID.',
+    text: 'It includes the error, recent app activity, the transaction ID of a failed payment, app version, your browser and a random Support ID.',
+  },
+  // Follows the same choice (AppRouting). Named on every site: whether this one
+  // uses it is known only after an answer of the server, which can come later
+  // than the user's.
+  {
+    Icon: BarChartOutlined,
+    text: 'Where this site uses Google Analytics, it is turned on too. It sees which pages you open, without wallet IDs, addresses or amounts.',
   },
   {
     Icon: LockOutlined,
@@ -42,7 +50,7 @@ const ModalErrorReporting = ({visible, onChoose}) => (
           <BugReportOutlined className={s.badgeIcon} />
         </div>
         <p className={s.title} id='error-reporting-title'>
-          Send error reports?
+          Send error reports and usage statistics?
         </p>
         <div className={s.bulletList}>
           {POINTS.map(({Icon, text}) => (

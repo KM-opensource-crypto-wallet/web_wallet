@@ -9,6 +9,7 @@ import {
   openSupportTelegram,
 } from 'utils/contactSupport';
 import {getSupportId} from 'services/logger';
+import {getContactUsEmail} from 'whitelabel/whiteLabelInfo';
 
 const DisabledView = () => {
   const message = useSelector(getDisableMessage);
@@ -22,24 +23,32 @@ const DisabledView = () => {
     (() => setSupportId(getSupportId()))();
   }, []);
 
+  // Not every brand has a mail address or a Telegram account.
+  const hasEmail = !!getContactUsEmail();
+  const hasTelegram = !!getSupportTelegramUrl();
+
   return (
     <div className={styles.container}>
       <div className={styles.subContainer}>
         <p className={styles.messageText}>{message}</p>
       </div>
       <div className={styles.bottomView}>
-        <p className={styles.contactText}>
-          For more information. Please contact us on via{' '}
-          <button
-            className={styles.buttonContactText}
-            onClick={openSupportEmail}
-            onKeyUp={openSupportEmail}
-            tabIndex={0}>
-            {'Email'}
-          </button>{' '}
-          {!!getSupportTelegramUrl() && (
-            <>
+        {(hasEmail || hasTelegram) && (
+          <p className={styles.contactText}>
+            For more information. Please contact us on via{' '}
+            {hasEmail && (
+              <button
+                className={styles.buttonContactText}
+                onClick={openSupportEmail}
+                onKeyUp={openSupportEmail}
+                tabIndex={0}>
+                {'Email'}
+              </button>
+            )}{' '}
+            {hasEmail && hasTelegram && (
               <span className={styles.contactText}>or </span>
+            )}
+            {hasTelegram && (
               <button
                 className={styles.buttonContactText}
                 onClick={openSupportTelegram}
@@ -47,10 +56,10 @@ const DisabledView = () => {
                 tabIndex={1}>
                 {'Telegram'}
               </button>
-            </>
-          )}{' '}
-          for additional support.
-        </p>
+            )}{' '}
+            for additional support.
+          </p>
+        )}
         {!!supportId && (
           <p className={styles.supportIdText}>{`Support ID: ${supportId}`}</p>
         )}

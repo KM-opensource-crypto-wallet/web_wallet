@@ -11,6 +11,7 @@ import {useSelector} from 'react-redux';
 import {walletConnect} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {fetchEvmWalletConnectFeeEstimate} from 'dok-wallet-blockchain-networks/service/walletConnectFee';
 import {fetchWalletConnectNetworkFee} from 'dok-wallet-blockchain-networks/service/walletConnectNetworkFee';
+import {fetchWalletConnectSimulation} from 'dok-wallet-blockchain-networks/service/walletConnectSimulation';
 import {rejectSessionRequest} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import WalletConnectTransactionModal from '.';
 
@@ -154,6 +155,132 @@ it('signs nothing when the warning comes while the password is asked', async () 
   fireEvent.click(tick());
   await act(async () => mockConfirmPassword());
   expect(walletConnect).toHaveBeenCalledTimes(1);
+});
+
+it.each(['data', 'input', 'both'])(
+  'keeps an approval with a changed amount readable with the call in %s',
+  async place => {
+    cleanup();
+    const token = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+    const call = `0x095ea7b3${'11'
+      .repeat(20)
+      .padStart(64, '0')}${(5000000).toString(16).padStart(64, '0')}`;
+    const [wallet] = state.wallets.allWallets;
+    const approval = {
+      ...state,
+      walletConnect: {
+        transactionRequestData: {
+          ...state.walletConnect.transactionRequestData,
+          params: [
+            {
+              from: OWNER,
+              to: token,
+              ...(place !== 'input' && {data: call}),
+              ...(place !== 'data' && {input: call}),
+            },
+          ],
+        },
+      },
+      wallets: {
+        ...state.wallets,
+        allWallets: [
+          {
+            ...wallet,
+            coins: [
+              ethereum,
+              {
+                ...ethereum,
+                type: 'token',
+                symbol: 'USDC',
+                contractAddress: token,
+                decimal: 6,
+                totalAmount: '50',
+              },
+            ],
+          },
+        ],
+      },
+    };
+    useSelector.mockImplementation(selector => selector(approval));
+    await act(async () => {
+      render(
+        <WalletConnectTransactionModal visible={true} onClose={onClose} />,
+      );
+    });
+    expect(document.body.textContent).toMatch(/5 USDC/);
+    fireEvent.click(screen.getByRole('button', {name: /edit/i}));
+    fireEvent.click(screen.getByText('Custom amount'));
+    fireEvent.change(screen.getByPlaceholderText('Enter amount'), {
+      target: {value: '1'},
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', {name: 'Save'}));
+    });
+    const shown = document.body.textContent;
+    expect(shown).toMatch(/1 USDC/);
+    expect(shown).toMatch(/0x1111/);
+    expect(shown).not.toMatch(/Invalid data|5 USDC/);
+  },
+);
+
+describe('the wallet the session belongs to', () => {
+  const url = 'https://my-node.test';
+  const showWith = async coins => {
+    cleanup();
+    jest.clearAllMocks();
+    const [wallet] = state.wallets.allWallets;
+    const other = {
+      ...state,
+      customRpc: {
+        customRpcList: {
+          ethereum_c1: {customRpcUrl: url},
+          ethereum_c2: {customRpcUrl: 'https://other-node.test'},
+        },
+      },
+      wallets: {
+        allWallets: [
+          {
+            ...wallet,
+            coins,
+            // Saved with the session: the rate of the day it was made.
+            walletData: {session: [{...ethereum, currencyRate: '1000'}]},
+          },
+          {clientId: 'c2', walletName: 'Open wallet', coins: []},
+        ],
+        currentWalletClientId: 'c2',
+      },
+    };
+    useSelector.mockImplementation(selector => selector(other));
+    await act(async () => {
+      render(
+        <WalletConnectTransactionModal visible={true} onClose={onClose} />,
+      );
+    });
+    return document.body.textContent;
+  };
+
+  it("shows the fee with today's price, not the one of the session", async () => {
+    // 21000 x 400 gwei = 0.0084 ETH
+    expect(await showWith([{...ethereum, currencyRate: '3000'}])).toMatch(
+      /\$25\.20/,
+    );
+    const without = await showWith([]);
+    expect(without).toMatch(/0\.0084/);
+    expect(without).not.toMatch(/\$8\.40/);
+  });
+
+  it('asks its own node every question about the request', async () => {
+    await showWith([ethereum]);
+    for (const question of [
+      fetchWalletConnectNetworkFee,
+      fetchWalletConnectSimulation,
+      fetchEvmWalletConnectFeeEstimate,
+    ]) {
+      expect(question).toHaveBeenCalledWith(
+        expect.objectContaining({customRpcUrl: url}),
+      );
+    }
+  });
 });
 
 it('signs nothing for another session on the same pairing', async () => {
@@ -308,6 +435,37 @@ it('shows the text a Tezos message carries', async () => {
   });
   expect(screen.getByText(TEXT)).toBeTruthy();
   expect(screen.queryByText(micheline)).toBeNull();
+});
+
+it('shows the bytes of a message that is not text, and does not sign it', async () => {
+  const tron = {
+    key: 'tron:0x2b6653dc',
+    chain_name: 'tron',
+    chain_symbol: 'TRX',
+    symbol: 'TRX',
+    type: 'coin',
+    decimal: 6,
+    address: 'TPMg1b8FY4gcSKmJjt5wfZj33xU6kJE76n',
+  };
+  await openFor(tron, 'tron_signMessage', {message: [72, 105]});
+  expect(document.body.textContent).toMatch(/72/);
+  expect(screen.getByRole('button', {name: 'Confirm'}).disabled).toBe(true);
+});
+
+it('names the characters of a message that nobody can see', async () => {
+  const tron = {
+    key: 'tron:0x2b6653dc',
+    chain_name: 'tron',
+    chain_symbol: 'TRX',
+    symbol: 'TRX',
+    type: 'coin',
+    decimal: 6,
+    address: 'TPMg1b8FY4gcSKmJjt5wfZj33xU6kJE76n',
+  };
+  await openFor(tron, 'tron_signMessage', {
+    message: 'pay 12\u200b34 \u202eyes',
+  });
+  expect(document.body.textContent).toContain('pay 12[U+200B]34 [U+202E]yes');
 });
 
 // The wallet signs the text as the site wrote it, so that is what is shown.

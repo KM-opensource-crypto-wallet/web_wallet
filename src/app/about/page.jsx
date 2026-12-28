@@ -23,8 +23,9 @@ const AboutScreen = () => {
           key={index}
           className={s.list}
           onClick={() => {
-            if (item.url) {
-              window.open(item.url, '_blank', 'noopener,noreferrer');
+            const url = item.getUrl();
+            if (url) {
+              window.open(url, '_blank', 'noopener,noreferrer');
             } else {
               router.push(item.route);
             }

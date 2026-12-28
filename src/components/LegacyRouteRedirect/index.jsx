@@ -1,13 +1,17 @@
 'use client';
 import {useEffect} from 'react';
 import {usePathname, useRouter, useSearchParams} from 'next/navigation';
-import {useSelector} from 'react-redux';
+import {useDispatch, useSelector} from 'react-redux';
 import {
   hasVisibleWallet,
   selectCurrentCoin,
   selectCurrentWallet,
   selectCurrentWalletClientId,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {
+  refreshCurrentCoin,
+  setCurrentCoin,
+} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {isReduxStoreLoaded} from 'dok-wallet-blockchain-networks/redux/walletConnect/walletConnectSelectors';
 import {getHasAccount} from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import Loading from 'components/Loading';
@@ -30,6 +34,7 @@ import {showToast} from 'utils/toast';
 // go to the wallet Home instead of staying on the spinner.
 const LegacyRouteRedirect = ({fallbackToHome = false}) => {
   const router = useRouter();
+  const dispatch = useDispatch();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const isStoreLoaded = useSelector(isReduxStoreLoaded);
@@ -74,6 +79,11 @@ const LegacyRouteRedirect = ({fallbackToHome = false}) => {
         message: resolved.toast,
       });
     }
+    const {openCoin} = resolved;
+    if (openCoin && openCoin._id !== currentCoin?._id) {
+      dispatch(setCurrentCoin(openCoin._id));
+      dispatch(refreshCurrentCoin({currentCoin: openCoin}));
+    }
     router.replace(
       resolved.query ? `${resolved.path}?${resolved.query}` : resolved.path,
     );
@@ -88,6 +98,7 @@ const LegacyRouteRedirect = ({fallbackToHome = false}) => {
     pathname,
     searchParams,
     router,
+    dispatch,
   ]);
 
   return <Loading />;

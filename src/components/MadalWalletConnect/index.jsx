@@ -3,12 +3,14 @@ import styles from './MadalWalletConnect.module.css';
 import Modal from '@mui/material/Modal';
 import Box from '@mui/material/Box';
 
-const icons = require(`assets/images/connect`).default;
 import Chip from '@mui/material/Chip';
 import FormControl from '@mui/material/FormControl';
 import OutlinedInput from '@mui/material/OutlinedInput';
 import walletConnect from 'data/walletConnect';
-import {createWalletConnection} from 'dok-wallet-blockchain-networks/service/walletconnect';
+import {
+  createWalletConnection,
+  getConnectErrorMessage,
+} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import {parseUri} from '@walletconnect/utils';
 
 const isValidWalletConnectUri = value => {
@@ -32,7 +34,6 @@ const style = {
   bgcolor: 'var(--secondaryBackgroundColor)',
   borderRadius: '10px',
   overflow: 'hidden',
-  minHeight: '80vh',
   '@media (min-width: 768px)': {
     width: '50%',
   },
@@ -65,13 +66,7 @@ const MadalWalletConnect = ({visible, onClose}) => {
       onClose(false);
     } catch (e) {
       console.error('WalletConnect pairing failed:', e);
-      setErrorMessage(
-        e?.message?.includes('not initialised')
-          ? 'WalletConnect is still starting. Try again in a moment.'
-          : e?.message?.includes('Pairing already exists')
-            ? 'This URI was already used. Get a fresh connection link from the dApp.'
-            : 'Failed to connect. Get a fresh connection link from the dApp and try again.',
-      );
+      setErrorMessage(`Could not connect. ${getConnectErrorMessage(e)}`);
     } finally {
       setIsConnecting(false);
     }
@@ -87,11 +82,10 @@ const MadalWalletConnect = ({visible, onClose}) => {
         <div className={styles.container}>
           <p className={styles.header}>WalletConnect</p>
           <div className={styles.borderView} />
-          <div className={styles.codeBox}>
-            <div className={styles.iconBox}>{icons.qr_icon}</div>
-            <button className={styles.button}>{'Scan QR code'}</button>
-          </div>
-          <p className={styles.info}>or use walletconnect uri</p>
+          <p className={styles.info}>
+            On the site, choose WalletConnect, copy the connection link and
+            paste it here.
+          </p>
 
           <div className={styles.formInput}>
             <FormControl sx={{m: 1}} variant='outlined'>

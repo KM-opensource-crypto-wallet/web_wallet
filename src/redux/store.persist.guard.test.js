@@ -112,8 +112,25 @@ describe('web store persistence guard', () => {
     resetBootstrap();
     __resetSealedForTests();
     vault.__resetForTests();
+    // The payment request page of an older version.
+    await plainKv.set(
+      'persist:settings',
+      JSON.stringify({
+        localCurrency: '"EUR"',
+        paymentUrlCoin: '{"walletAddress":"0xMe"}',
+        paymentUrlAmount: '"5"',
+        _persist: '{"version":1,"rehydrated":true}',
+      }),
+    );
     ({store, persistor, vaultSync} = require('redux/store'));
     await waitFor(() => persistor.getState().bootstrapped);
+  });
+
+  it('drops what older versions kept of the payment request page', async () => {
+    await persistor.flush();
+    const saved = await plainKv.get('persist:settings');
+    expect(parsePersistEnvelope(saved).localCurrency).toBe('EUR');
+    expect(saved).not.toMatch(/paymentUrl|0xMe/);
   });
 
   it('plain slices persist before unlock; sealed writes are dropped', async () => {

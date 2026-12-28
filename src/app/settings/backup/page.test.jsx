@@ -8,8 +8,13 @@
  *   npx jest src/app/settings/backup/page.test.jsx
  */
 import React from 'react';
-import {fireEvent, render, screen} from '@testing-library/react';
+import {fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {backupWalletsToDrive} from 'utils/googleDriveBackup';
+import {showToast} from 'utils/toast';
 import BackupPage from './page';
+
+const mockMain = {clientId: 'w1', walletName: 'Main', phrase: 'a b'};
+let mockWallets = [mockMain];
 
 jest.mock('react-redux', () => ({
   useSelector: selector => selector(),
@@ -17,7 +22,7 @@ jest.mock('react-redux', () => ({
 jest.mock(
   'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
   () => ({
-    selectVisibleWallets: () => [{clientId: 'w1', walletName: 'Main'}],
+    selectVisibleWallets: () => mockWallets,
     getMasterClientId: () => 'm1',
   }),
 );
@@ -30,7 +35,7 @@ jest.mock(
 jest.mock('utils/googleDriveBackup', () => ({
   backupWalletsToDrive: jest.fn(),
   deleteWalletBackup: jest.fn(),
-  BACKUP_ERROR_CODES: {},
+  BACKUP_ERROR_CODES: {WRONG_PASSWORD: 'wrong', LEGACY_BACKUP_EXISTS: 'legacy'},
 }));
 jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 jest.mock('next-auth/react', () => ({
@@ -54,7 +59,12 @@ jest.mock(
 );
 jest.mock(
   'components/ModalBackupPassword',
-  () => props => (props.visible ? 'backup-password' : null),
+  () =>
+    function BackupPassword({visible, onSuccess}) {
+      return visible ? (
+        <button onClick={() => onSuccess('drive-pass')}>backup-password</button>
+      ) : null;
+    },
 );
 jest.mock('components/ModalConfirm', () => () => null);
 jest.mock('components/DriveGuideModal', () => () => null);
@@ -64,7 +74,11 @@ jest.mock('components/GoBackButton', () => () => null);
 jest.mock('components/UserMenu', () => () => null);
 
 describe('BackupPage after Google sign-in', () => {
-  afterEach(() => sessionStorage.clear());
+  afterEach(() => {
+    sessionStorage.clear();
+    jest.clearAllMocks();
+    mockWallets = [mockMain];
+  });
 
   it('asks for the app password before the backup password', async () => {
     sessionStorage.setItem('backup_pending', 'true');
@@ -74,5 +88,34 @@ describe('BackupPage after Google sign-in', () => {
     fireEvent.click(appPassword);
     expect(await screen.findByText('backup-password')).toBeTruthy();
     expect(screen.queryByText('app-password')).toBeNull();
+  });
+
+  const finishBackup = async () => {
+    sessionStorage.setItem('backup_pending', 'true');
+    sessionStorage.setItem(
+      'backup_selected_wallet_ids',
+      JSON.stringify(['w1', 'w2']),
+    );
+    render(<BackupPage />);
+    fireEvent.click(await screen.findByText('app-password'));
+    fireEvent.click(await screen.findByText('backup-password'));
+    await waitFor(() => expect(showToast).toHaveBeenCalled());
+    return showToast.mock.calls[0][0];
+  };
+
+  it('saves nothing when a chosen wallet is hidden again after the redirect', async () => {
+    const {title, message} = await finishBackup();
+    expect(title).toBe('Backup Failed');
+    expect(message).toContain('nothing was saved');
+    expect(backupWalletsToDrive).not.toHaveBeenCalled();
+  });
+
+  it('saves every chosen wallet', async () => {
+    mockWallets = [mockMain, {clientId: 'w2', walletName: 'B', phrase: 'c d'}];
+    const {title} = await finishBackup();
+    expect(title).toBe('Backup Successful');
+    expect(
+      backupWalletsToDrive.mock.calls[0][0].wallets.map(w => w.clientId),
+    ).toEqual(['w1', 'w2']);
   });
 });
