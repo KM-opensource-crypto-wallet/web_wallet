@@ -90,4 +90,28 @@ describe('electrumServer client pin', () => {
       'unknown electrum op: nope',
     );
   });
+
+  // Every object also has the names JavaScript gives it. Only the names
+  // written in the registry are operations.
+  it.each([
+    ['constructor'],
+    ['__proto__'],
+    ['toString'],
+    ['valueOf'],
+    ['hasOwnProperty'],
+    [['whoami']],
+    [['constructor']],
+    [undefined],
+    [null],
+    [''],
+    [0],
+    [{}],
+  ])('refuses %p, which is not in the registry', op => {
+    const mod = loadWithSandbox(true);
+    expect(mod.isKnownElectrumOp(op)).toBe(false);
+    expect(() => mod.runElectrumQueryOnServer(op)).toThrow(
+      'unknown electrum op',
+    );
+    expect(globalThis[CLIENT_KEY]).toBeUndefined();
+  });
 });
