@@ -124,6 +124,11 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => {
         const found = state.allWallets.find(w => w.clientId === clientId);
         found.hideSettings = {...settings, isHidden: true};
       },
+      clearLastCoinScanData: (state, {payload}) => {
+        state.allWallets.find(
+          w => w.clientId === payload.clientId,
+        ).lastCoinsScanTimestamp = null;
+      },
       setWallets: (state, {payload}) => {
         state.allWallets = payload;
       },
@@ -172,6 +177,8 @@ jest.mock('redux/store', () => {
     reducer: cr({
       wallets: pr(walletsConfig, walletsSlice.reducer),
       auth: auth.reducer,
+      coinSync: (state = {coinsWithBalance: []}, {type, payload}) =>
+        type === 'test/coinSync' ? payload : state,
     }),
     middleware: gdm =>
       gdm({serializableCheck: false}).prepend(vaultSync.middleware),
@@ -552,6 +559,9 @@ describe('web unlock flow', () => {
 
     const {disconnectAllLightning} = require('myWallet/lightningSessions');
     disconnectAllLightning.mockClear();
+    // One that never answers must not hold up the lock (nor the message to
+    // the other tabs after it).
+    disconnectAllLightning.mockReturnValueOnce(new Promise(() => {}));
     await store.dispatch(lockSession());
     // Lightning connections hold the phrases too.
     expect(disconnectAllLightning).toHaveBeenCalledTimes(1);
@@ -579,6 +589,38 @@ describe('web unlock flow', () => {
     await store.dispatch(lockWithOtherTab());
     expect(store.getState()).toBe(before);
     await store.dispatch(unlockWithPassword('pw'));
+  });
+
+  it('a scan whose coins were not added yet can be made again after a lock', async () => {
+    const {store} = require('redux/store');
+    const {
+      unlockWithPassword,
+      lockSession,
+      __resetUnlockFlowForTests,
+    } = require('security/unlockFlow');
+    const {
+      setWallets,
+    } = require('dok-wallet-blockchain-networks/redux/wallets/walletsSlice');
+    const scanned = clientId => ({
+      ...wallet,
+      clientId,
+      lastCoinsScanTimestamp: 123,
+    });
+    store.dispatch(setWallets([scanned('w1'), scanned('w2')]));
+    store.dispatch({
+      type: 'test/coinSync',
+      payload: {coinsWithBalance: [{}], syncingWalletClientId: 'w1'},
+    });
+    await store.dispatch(lockSession());
+    store.dispatch({type: 'test/coinSync', payload: {coinsWithBalance: []}});
+    // What was saved: the page can be loaded again before the sign-in.
+    __resetUnlockFlowForTests();
+    store.dispatch(setWallets([]));
+    await store.dispatch(unlockWithPassword('pw'));
+    expect(
+      store.getState().wallets.allWallets.map(w => w.lastCoinsScanTimestamp),
+    ).toEqual([null, 123]);
+    store.dispatch(setWallets([wallet]));
   });
 
   it('stopForWipe drops the keys and writes nothing any more', async () => {

@@ -13,6 +13,7 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {isReduxStoreLoaded} from 'dok-wallet-blockchain-networks/redux/walletConnect/walletConnectSelectors';
 import Loading from 'components/Loading';
+import {isSameSlug} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 import {findCoinBySlug, getCoinSlug} from 'utils/common';
 import {walletRoutes} from 'utils/routes';
 
@@ -33,7 +34,7 @@ export default function CoinScopedLayout({children}) {
   const currentWalletClientId = useSelector(selectCurrentWalletClientId);
   const currentCoin = useSelector(selectCurrentCoin);
 
-  const isCoinSynced = getCoinSlug(currentCoin) === coinSlug;
+  const isCoinSynced = isSameSlug(getCoinSlug(currentCoin), coinSlug);
 
   useEffect(() => {
     if (!isStoreLoaded) {
@@ -59,7 +60,7 @@ export default function CoinScopedLayout({children}) {
     }
     // Compare by slug, not _id: a wallet may hold two coins with the same
     // slug and the user may have picked the second one from Home.
-    if (getCoinSlug(currentCoin) !== coinSlug) {
+    if (!isCoinSynced) {
       dispatch(setCurrentCoin(matchedCoin._id));
       // Deep links skip the Home screen, so refresh what it would have.
       dispatch(refreshCurrentCoin({currentCoin: matchedCoin}));
@@ -69,7 +70,7 @@ export default function CoinScopedLayout({children}) {
     coinSlug,
     allWallets,
     currentWalletClientId,
-    currentCoin,
+    isCoinSynced,
     isStoreLoaded,
     dispatch,
     router,

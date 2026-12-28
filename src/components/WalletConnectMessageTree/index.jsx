@@ -10,6 +10,7 @@ import {
   decodeEvmCalldata,
   UNDECODABLE_CALLDATA_WARNING,
 } from 'dok-wallet-blockchain-networks/helper/evmCalldata';
+import {markHiddenCharacters} from 'dok-wallet-blockchain-networks/helper/evmSignReview';
 import s from './WalletConnectMessageTree.module.css';
 
 // Structured rendering of a WalletConnect request payload: nested objects and
@@ -33,7 +34,7 @@ export const stringifyPrimitive = value => {
   if (typeof value === 'boolean') {
     return value ? 'true' : 'false';
   }
-  return String(value);
+  return markHiddenCharacters(String(value));
 };
 
 const COPIED_TITLE = 'Copied to clipboard';
@@ -62,7 +63,7 @@ export const MessageValueRow = ({label, value}) => {
 
   const onCopy = () => {
     if (isCopyable) {
-      copyToClipboard(stringValue, COPIED_TITLE);
+      copyToClipboard(value, COPIED_TITLE);
     }
   };
 

@@ -3,7 +3,7 @@ import s from './DokCountryPicker.module.css';
 
 const DokCountryPicker = ({listData, onValueChange, placeholder, value}) => {
   const list = listData.map(item => ({
-    id: item,
+    id: item.label,
     option: item.label,
   }));
 

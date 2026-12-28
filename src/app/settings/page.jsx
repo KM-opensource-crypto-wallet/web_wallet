@@ -10,10 +10,7 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {selectCurrentWalletClientId} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {getTutorialVideos} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
-import {
-  setErrorReporting,
-  setResetWallet,
-} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
+import {setResetWallet} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
 import s from './Settings.module.css';
 
 const icons = require(`assets/images/settings`).default;
@@ -25,6 +22,7 @@ import {useLocale, useTranslations} from 'next-intl';
 import {setUserLocale} from 'src/utils/updateLocale';
 import {isBackupRestoreEnabled} from 'whitelabel/whiteLabelInfo';
 import {addBreadcrumb, captureError, logger} from 'services/logger';
+import {chooseErrorReporting} from 'services/logger/chooseErrorReporting';
 import {showToast} from 'utils/toast';
 import {getWebLockTimeLabel} from 'utils/autoLock';
 
@@ -76,7 +74,7 @@ const Settings = ({navigation}) => {
   const errorReports = useSelector(getErrorReporting) === true;
 
   const onChangeErrorReports = e => {
-    dispatch(setErrorReporting(e?.target.checked));
+    dispatch(chooseErrorReporting(e?.target.checked));
   };
 
   const onPressSentryTest = () => {
@@ -281,7 +279,7 @@ const Settings = ({navigation}) => {
               </p>
               <p className={s.btnText}>
                 {
-                  'Send crash and error reports to Sentry so we can find and fix problems.'
+                  'Send crash and error reports to Sentry so we can find and fix problems. Where this site uses Google Analytics, this also turns it on; it sees which pages you open.'
                 }
               </p>
             </div>

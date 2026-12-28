@@ -285,7 +285,7 @@ describe('resolveLegacyRoute: a payment link that names a field twice', () => {
   ])('opens the wallet Home and says why (%s)', (_field, search) => {
     expect(resolve('/home/send/send-funds', search)).toEqual({
       path: '/wallet/w1/home',
-      toast: expect.stringContaining('twice'),
+      toast: expect.stringContaining('two different values'),
       toastTitle: 'Payment link not used',
     });
   });
@@ -300,5 +300,90 @@ describe('resolveLegacyRoute: a payment link that names a field twice', () => {
       path: '/wallet/w1/home/send/ethereum-usdt/send-funds',
       query: 'address=0x1',
     });
+  });
+});
+
+describe('resolveLegacyRoute: a payment link with an unclear coin', () => {
+  const REAL = '0xdAC17F958D2ee523a2206206994597C13D831ec7';
+  const token = {...usdt, type: 'token', contractAddress: REAL};
+  const baseUsdt = {...token, _id: '3', chain_name: 'base'};
+  const REFUSED = {
+    path: '/wallet/w1/home',
+    toast: expect.any(String),
+    toastTitle: 'Payment link not used',
+  };
+  const SLUG_LINK = '/wallet/home/send/ethereum-usdt/send-funds';
+
+  it('does not take the coin opened last when the link names none', () => {
+    expect(resolve('/home/send/send-funds', 'address=0x1&amount=1')).toEqual(
+      REFUSED,
+    );
+  });
+
+  it('does not take the first network that fits "ETH:USDT"', () => {
+    expect(
+      resolve('/home/send/send-funds', 'currency=ETH:USDT&address=0x1', {
+        coins: [eth, token, baseUsdt],
+      }),
+    ).toEqual(REFUSED);
+  });
+
+  it('refuses another coin in the fields than in the path', () => {
+    expect(resolve(SLUG_LINK, 'address=0x1&currency=ethereum:ETH')).toEqual({
+      path: '/wallet/w1/home',
+      toast: 'Currency not found in the selected wallet',
+    });
+    expect(
+      resolve(SLUG_LINK, 'address=0x1&currency=ethereum:USDT').path,
+    ).toMatch(/ethereum-usdt\/send-funds$/);
+  });
+
+  it('refuses a link for another token of the same symbol', () => {
+    const open = contract =>
+      resolve(SLUG_LINK, `address=0x1&contract=${contract}`, {
+        coins: [eth, token],
+      });
+    expect(open(`0x${'1'.repeat(40)}`)).toEqual(REFUSED);
+    expect(open(REAL.toLowerCase()).path).toMatch(/ethereum-usdt\/send-funds$/);
+  });
+
+  it('takes the one of two tokens the link names by its contract', () => {
+    const other = {...token, _id: '4', contractAddress: `0x${'4'.repeat(40)}`};
+    const two = {coins: [eth, token, other]};
+    const link = `address=0x1&contract=${other.contractAddress}`;
+    for (const [path, query] of [
+      [SLUG_LINK, link],
+      ['/home/send/send-funds', `${link}&currency=ethereum:USDT`],
+    ]) {
+      const resolved = resolve(path, query, two);
+      expect(resolved.path).toMatch(/ethereum-usdt\/send-funds$/);
+      // The page cannot tell them apart by the name in its address.
+      expect(resolved.openCoin).toBe(other);
+    }
+    expect(
+      resolve(SLUG_LINK, link, {coins: [eth, other]}).openCoin,
+    ).toBeUndefined();
+    expect(
+      resolve(SLUG_LINK, `address=0x1&contract=0x${'9'.repeat(40)}`, two),
+    ).toEqual(REFUSED);
+  });
+
+  it('refuses a name that two tokens of the wallet have', () => {
+    const two = {coins: [eth, token, {...token, _id: '4'}]};
+    expect(resolve(SLUG_LINK, 'address=0x1', two)).toEqual(REFUSED);
+    // Any other page still opens.
+    expect(resolve('/home/send/ethereum-usdt/transactions', '', two)).toEqual({
+      path: '/wallet/w1/home/send/ethereum-usdt/transactions',
+      query: '',
+    });
+  });
+
+  it('opens a coin with special characters in its symbol', () => {
+    const odd = {chain_name: 'solana', symbol: '$A/B', type: 'token'};
+    expect(
+      resolve('/wallet/home/send/solana-%24a%2Fb/send-funds', 'address=A', {
+        coins: [odd],
+      }).path,
+    ).toBe('/wallet/w1/home/send/solana-%24a%2Fb/send-funds');
   });
 });

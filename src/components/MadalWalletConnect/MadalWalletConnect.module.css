@@ -3,9 +3,7 @@
   overflow-y: auto;
   max-height: 80vh;
   width: 100%;
-  height: var(--app-height);
   display: flex;
-  justify-content: space-between;
   flex-direction: column;
 }
 
@@ -25,44 +23,6 @@
   display: block;
   margin-left: auto;
   margin-right: auto;
-}
-
-.codeBox {
-  border: 2px dashed hsla(0, 0%, 55%, 0.4);
-  width: 100%;
-  border-radius: 15px;
-  padding: 50px;
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  justify-content: center;
-  margin-bottom: 20px;
-  height: 100%;
-}
-
-.iconBox {
-  margin-bottom: 20px;
-}
-
-.iconBox > svg {
-  width: 100px;
-  height: 100px;
-  fill: var(--gray);
-  stroke: var(--gray);
-}
-
-.button {
-  width: 80%;
-  background-color: var(--background);
-  height: 50px;
-  border-radius: 10px;
-  font-size: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto;
-  color: var(--title);
-  font-size: 16px;
 }
 
 .container > p {

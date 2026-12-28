@@ -8,11 +8,12 @@
  *   npx jest src/components/SendFunds
  */
 import React from 'react';
-import {act, fireEvent, render, screen} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {
   calculateEstimateFee,
   updateCurrentTransferData,
 } from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import {revokeDelegation} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {showToast} from 'src/utils/toast';
 import SendFunds from '.';
 
@@ -63,6 +64,7 @@ jest.mock(
   }),
 );
 jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
+  refreshCurrentCoin: jest.fn(),
   revokeDelegation: jest.fn(),
 }));
 jest.mock('dok-wallet-blockchain-networks/cryptoChain', () => ({
@@ -95,7 +97,13 @@ jest.mock('src/utils/toast', () => ({showToast: jest.fn()}));
 jest.mock('components/PageTitle', () => () => null);
 jest.mock('components/InscriptionsNotice', () => () => null);
 jest.mock('components/ModalSend', () => () => null);
-jest.mock('components/ModalDelegation', () => () => null);
+jest.mock(
+  'components/ModalDelegation',
+  () =>
+    function Window({visible, onConfirm}) {
+      return visible ? <button onClick={onConfirm}>remove</button> : null;
+    },
+);
 jest.mock('components/ModalAddressPoisoningWarning', () => () => null);
 
 const CRYPTO = /amount of Crypto to send/;
@@ -291,5 +299,98 @@ describe('coins picked by hand', () => {
     const {selectedUTXOs} = updateCurrentTransferData.mock.lastCall[0];
     expect(selectedUTXOs).toEqual(used);
     expect(calculateEstimateFee.mock.lastCall[0].selectedUTXOs).toEqual(used);
+  });
+});
+
+describe('a coin with a part that must stay in the account', () => {
+  afterEach(() => {
+    mockCoin = ETH;
+  });
+  const xrp = (totalAmount, minimumBalance) => ({
+    ...ETH,
+    chain_name: 'ripple',
+    symbol: 'XRP',
+    totalAmount,
+    minimumBalance,
+    decimal: 6,
+  });
+  const NOTE = '1.2 XRP must stay in the account.';
+
+  it('leaves it out of Max and says so', async () => {
+    mockCoin = xrp('20', '1.2');
+    await open({address: 'rTo'});
+    expect(screen.queryByText(NOTE)).not.toBeNull();
+    await pressMax(0);
+    expect((await next()).amount).toBe('18.8');
+  });
+
+  it('shows 0, not less, when the balance is below it', async () => {
+    mockCoin = xrp('1', '1.2');
+    await open({address: 'rTo'});
+    expect(screen.queryAllByText('0').length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toContain('-0.2');
+  });
+
+  // The network removes a rest below 0.01 DOT, unless staked DOT stays too.
+  it('lets a small rest go only when nothing else stays (Polkadot)', async () => {
+    showToast.mockClear();
+    mockCoin = {
+      ...xrp('10', '6'),
+      chain_name: 'polkadot',
+      symbol: 'DOT',
+      decimal: 10,
+    };
+    await open({address: '1To'});
+    await type('3.995');
+    expect((await next()).amount).toBe('3.995');
+    expect(showToast).not.toHaveBeenCalled();
+
+    cleanup();
+    updateCurrentTransferData.mockClear();
+    mockCoin = {...mockCoin, totalAmount: '4', minimumBalance: '0'};
+    await open({address: '1To'});
+    await type('3.995');
+    await settle(() => fireEvent.click(screen.getByText('Next')));
+    expect(updateCurrentTransferData).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(
+      expect.objectContaining({title: 'Polkadot warning'}),
+    );
+  });
+
+  it('says nothing for a coin that can be sent whole', async () => {
+    await open({address: '0xto'});
+    expect(document.body.textContent).not.toContain('must stay');
+  });
+});
+
+describe('removing the delegation', () => {
+  beforeEach(() => {
+    mockCoin = {...ETH, isDelegationAvailable: true};
+  });
+  afterEach(() => {
+    mockCoin = ETH;
+  });
+
+  it.each([
+    [async () => ({status: 'pending'}), 'successToast', 'Removal submitted'],
+    [async () => ({status: 'confirmed'}), 'successToast', 'Delegation Removed'],
+    [
+      async () => {
+        throw new Error('no funds');
+      },
+      'errorToast',
+      'Failed to Remove Delegation',
+    ],
+  ])('says what is known (%#)', async (unwrap, type, title) => {
+    revokeDelegation.mockReturnValue({unwrap});
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await open({});
+    await settle(() => fireEvent.click(screen.getByText('Remove Delegation')));
+    await settle(() => fireEvent.click(screen.getByText('remove')));
+    expect(showToast.mock.lastCall[0]).toMatchObject({type, title});
+    // A second removal would only cost another fee.
+    expect(!!screen.queryByText('Remove Delegation')).toBe(
+      title !== 'Removal submitted',
+    );
   });
 });

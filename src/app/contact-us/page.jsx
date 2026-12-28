@@ -3,7 +3,11 @@ import React, {useCallback, useContext, useEffect, useState} from 'react';
 import Image from 'next/image';
 import WalletConnectItem from 'components/WalletConnectItem';
 import styles from './ContactUs.module.css';
-import {getAppAssets} from 'src/whitelabel/whiteLabelInfo';
+import {
+  getAppAssets,
+  getContactUsEmail,
+  getShownOTC,
+} from 'src/whitelabel/whiteLabelInfo';
 import {
   getSupportTelegramUrl,
   openSupportEmail,
@@ -44,14 +48,18 @@ const ContactUs = () => {
           assist you with any inquiries. Contact us today, and we&apos;ll be in
           touch shortly.
         </div>
-        <div className={styles.btnWrapper}>
-          <button className={styles.button} onClick={openSupportEmail}>
-            <div className={styles.buttonTitle}>{'Contact via Email'}</div>
-          </button>
-        </div>
+        {!!getContactUsEmail() && (
+          <div className={styles.btnWrapper}>
+            <button className={styles.button} onClick={openSupportEmail}>
+              <div className={styles.buttonTitle}>{'Contact via Email'}</div>
+            </button>
+          </div>
+        )}
         {!!getSupportTelegramUrl() && (
           <>
-            <div className={styles.descriptions}>{'OR'}</div>
+            {!!getContactUsEmail() && (
+              <div className={styles.descriptions}>{'OR'}</div>
+            )}
             <div className={styles.btnWrapper}>
               <button className={styles.button} onClick={openSupportTelegram}>
                 <div className={styles.buttonTitle}>
@@ -71,27 +79,30 @@ const ContactUs = () => {
         )}
         <div className={styles.borderView} />
         {/* --- OTC Card --- */}
-        <div style={{display: 'flex', justifyContent: 'center', marginTop: 30}}>
-          <button className={styles.cardBox} onClick={handleOTCClick}>
-            <div className={styles.cardItemContainer}>
-              <Image
-                src={
-                  getAppAssets()?.['buy_card_2']?.[themeType] || cards[1].src
-                }
-                alt='OTC'
-                className={styles.cardItem}
-                width={160}
-                height={90}
-              />
-              <div className={styles.textContainer}>
-                <p className={styles.cardTitle}>OTC</p>
-                <p className={styles.cardDescription}>
-                  (Must be over {currencySymbol[localCurrency] || ''}10000)
-                </p>
+        {getShownOTC() && (
+          <div
+            style={{display: 'flex', justifyContent: 'center', marginTop: 30}}>
+            <button className={styles.cardBox} onClick={handleOTCClick}>
+              <div className={styles.cardItemContainer}>
+                <Image
+                  src={
+                    getAppAssets()?.['buy_card_2']?.[themeType] || cards[1].src
+                  }
+                  alt='OTC'
+                  className={styles.cardItem}
+                  width={160}
+                  height={90}
+                />
+                <div className={styles.textContainer}>
+                  <p className={styles.cardTitle}>OTC</p>
+                  <p className={styles.cardDescription}>
+                    (Must be over {currencySymbol[localCurrency] || ''}10000)
+                  </p>
+                </div>
               </div>
-            </div>
-          </button>
-        </div>
+            </button>
+          </div>
+        )}
 
         <WalletConnectItem />
       </div>

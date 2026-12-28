@@ -4,6 +4,7 @@ import {
   XRP_TAG_ERROR,
 } from 'dok-wallet-blockchain-networks/helper/xrpTag';
 import {
+  getInvalidAddressMessage,
   leavesTooLittleDot,
   POLKADOT_KEEP_MESSAGE,
 } from 'dok-wallet-blockchain-networks/helper/polkadotMinimum';
@@ -27,7 +28,10 @@ import {
 import {useRouter, useSearchParams} from 'next/navigation';
 import ModalSend from 'components/ModalSend';
 import ModalDelegation from 'components/ModalDelegation';
-import {revokeDelegation} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
+import {
+  refreshCurrentCoin,
+  revokeDelegation,
+} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {getChain} from 'dok-wallet-blockchain-networks/cryptoChain';
 import {
   isNameSupportChain,
@@ -37,8 +41,8 @@ import {
   validateNumberInInput,
   isEip7702SupportedChain,
   isBatchSupportedChain,
-  truncateToCoinDecimals,
 } from 'dok-wallet-blockchain-networks/helper';
+import {getCoinAmountFromFiat} from 'dok-wallet-blockchain-networks/helper/fiatAmount';
 import PageTitle from 'components/PageTitle';
 import InscriptionsNotice from 'components/InscriptionsNotice';
 import s from './SendFunds.module.css';
@@ -62,6 +66,10 @@ import {
   readMemoField,
 } from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 import {getPickedUtxos} from 'dok-wallet-blockchain-networks/helper/pickedUtxos';
+import {
+  getAvailableAmount,
+  getKeptBackNote,
+} from 'dok-wallet-blockchain-networks/helper/availableAmount';
 import {getSendLinkPrefill} from './linkPrefill';
 
 const HEDERA_LOOKUP_DEBOUNCE_MS = 400;
@@ -173,6 +181,10 @@ const SendFunds = () => {
   const [isDelegationModalVisible, setIsDelegationModalVisible] =
     useState(false);
   const [isDelegationLoading, setIsDelegationLoading] = useState(false);
+  // The address whose removal is on its way: a second one would only cost
+  // another fee.
+  const [removalSentFor, setRemovalSentFor] = useState(null);
+  const addressKey = `${currentCoin?.chain_name}:${currentCoin?.address}`;
   const dispatch = useDispatch();
   const formikRef = useRef(null);
   // Whether the link's memo was taken out of the form because the recipient
@@ -195,24 +207,22 @@ const SendFunds = () => {
     [currentCoin, transferData],
   );
 
-  const availableAmount = useMemo(() => {
-    const amount =
-      pickedUtxos.selectedUTXOsValue || currentCoin?.totalAmount || '0';
-
-    const minBalance = currentCoin?.minimumBalance || '0';
-    // toFixed, never toString: a balance under 1e-7 would render as "1.3e-7".
-    // Cut (never rounded up) to the coin's decimals, so Max fills in an
-    // amount the form accepts.
-    return truncateToCoinDecimals(
-      new BigNumber(amount).minus(new BigNumber(minBalance)).toFixed(),
+  const availableAmount = useMemo(
+    () =>
+      getAvailableAmount({
+        totalAmount: currentCoin?.totalAmount,
+        minimumBalance: currentCoin?.minimumBalance,
+        selectedUTXOsValue: pickedUtxos.selectedUTXOsValue,
+        decimals: currentCoin?.decimal,
+      }),
+    [
+      currentCoin?.minimumBalance,
+      currentCoin?.totalAmount,
       currentCoin?.decimal,
-    );
-  }, [
-    currentCoin?.minimumBalance,
-    currentCoin?.totalAmount,
-    currentCoin?.decimal,
-    pickedUtxos.selectedUTXOsValue,
-  ]);
+      pickedUtxos.selectedUTXOsValue,
+    ],
+  );
+  const keptBackNote = getKeptBackNote(currentCoin);
 
   const availableAmountCurrency = useMemo(() => {
     return multiplyBNWithFixed(availableAmount, currentCoin?.currencyRate, 2);
@@ -296,7 +306,11 @@ const SendFunds = () => {
       const amount = new BigNumber(values.amount);
       if (
         currentCoin.chain_name === 'polkadot' &&
-        leavesTooLittleDot({balance: availableAmountBN, amount})
+        leavesTooLittleDot({
+          balance: availableAmountBN,
+          amount,
+          kept: currentCoin?.minimumBalance,
+        })
       ) {
         showToast({
           type: 'errorToast',
@@ -398,7 +412,10 @@ const SendFunds = () => {
         router.push(routes.coin.transfer());
       });
     } else {
-      formikRef?.current?.setFieldError('send', 'address is not valid');
+      formikRef?.current?.setFieldError(
+        'send',
+        getInvalidAddressMessage(currentCoin?.chain_name),
+      );
     }
   };
 
@@ -440,7 +457,10 @@ const SendFunds = () => {
         );
       });
     } else {
-      formikRef?.current?.setFieldError('send', 'address is not valid');
+      formikRef?.current?.setFieldError(
+        'send',
+        getInvalidAddressMessage(currentCoin?.chain_name),
+      );
     }
   }, [
     validateRecipientAddress,
@@ -505,6 +525,9 @@ const SendFunds = () => {
                         {availableAmountCurrency}
                       </p>
                     </div>
+                    {keptBackNote && (
+                      <p className={s.boxBalance}>{keptBackNote}</p>
+                    )}
 
                     <div className={s.boxInputFull}>
                       <p className={s.listTitle}>Send to</p>
@@ -659,11 +682,11 @@ const SendFunds = () => {
                                 event.target.value,
                                 2,
                               );
-                              const tempAmount = new BigNumber(tempValues)
-                                .dividedBy(
-                                  new BigNumber(currentCoin?.currencyRate),
-                                )
-                                .toFixed(Number(currentCoin?.decimal));
+                              const tempAmount = getCoinAmountFromFiat(
+                                tempValues,
+                                currentCoin?.currencyRate,
+                                currentCoin?.decimal,
+                              );
                               await setFieldValue('currencyAmount', tempValues);
                               await setFieldValue('amount', tempAmount);
                               await setFieldValue('isMax', false, false);
@@ -752,6 +775,7 @@ const SendFunds = () => {
         </Formik>
 
         {currentCoin?.isDelegationAvailable &&
+          removalSentFor !== addressKey &&
           isEip7702SupportedChain(currentCoin?.chain_name) && (
             <button
               className={s.button}
@@ -777,18 +801,32 @@ const SendFunds = () => {
           onConfirm={async () => {
             setIsDelegationLoading(true);
             try {
-              await dispatch(revokeDelegation()).unwrap();
-              showToast({
-                type: 'successToast',
-                title: 'Delegation Removed',
-                message: 'EIP-7702 delegation has been successfully revoked.',
-              });
+              const {status} = await dispatch(revokeDelegation()).unwrap();
+              if (status === 'pending') {
+                setRemovalSentFor(addressKey);
+              }
+              showToast(
+                status === 'pending'
+                  ? {
+                      type: 'successToast',
+                      title: 'Removal submitted',
+                      message: 'It should finish within a minute.',
+                    }
+                  : {
+                      type: 'successToast',
+                      title: 'Delegation Removed',
+                      message:
+                        'EIP-7702 delegation has been successfully revoked.',
+                    },
+              );
+              // Only for the button; it says nothing about the removal itself.
+              await dispatch(refreshCurrentCoin({isFetchDelegation: true}));
             } catch (e) {
               console.error('Error revoking delegation', e);
               showToast({
                 type: 'errorToast',
                 title: 'Failed to Remove Delegation',
-                message: 'Something went wrong. Please try again.',
+                message: e?.message,
               });
             } finally {
               setIsDelegationLoading(false);

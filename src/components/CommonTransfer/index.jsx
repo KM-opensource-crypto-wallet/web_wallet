@@ -57,8 +57,10 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import icons from 'assets/images/icons';
 import ValidatorItem from 'components/ValidatorItem';
+import {setTransferDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {getSellCryptoRequestDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
 import BatchTransactionItem from 'components/BatchTransactionItem';
+import {BATCH_PERMISSION_NOTE} from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import dayjs from 'dayjs';
 import DuplicateTransactionModal from 'components/DuplicateTransactionModal';
 import AdvancedFeesSheet from 'components/AdvancedFeesSheet';
@@ -72,6 +74,7 @@ import {
   TRANSFER_CHANGED_MESSAGE,
   TRANSFER_CHANGED_TITLE,
 } from 'dok-wallet-blockchain-networks/helper/transferConfirm';
+import {getOrderFundsProblem} from 'dok-wallet-blockchain-networks/helper/orderFunds';
 
 // One label/value line of a details or fee box.
 const InfoRow = ({label, value}) => (
@@ -437,6 +440,10 @@ const CommonTransfer = () => {
   }, [estimateStatus]);
 
   const submitTransferData = useCallback(async () => {
+    if (isSellCryptoScreen) {
+      // Paid from here on: a lock must not bring this order back.
+      dispatch(setTransferDetails(null));
+    }
     await dispatch(
       sendFunds({
         to: transferData.toAddress,
@@ -647,15 +654,24 @@ const CommonTransfer = () => {
     setIsAdvancedOptionsOpen(prev => !prev);
   };
 
-  const isDisabled = isBalanceNotAvailable(
-    transferData?.selectedUTXOsValue || balance,
-    transferData?.transactionFee,
-    isExchangeScreen && selectedFromAsset?.type === 'coin'
-      ? amountFrom
-      : isBatchTransaction
-        ? nativeBalanceForBatchTransactions
-        : null,
+  // A swap or a sale is paid with its amount or not at all.
+  const orderProblem = getOrderFundsProblem(
+    transferData,
+    isExchangeScreen ? amountFrom : transferData?.amount,
   );
+  const isDisabled =
+    !!orderProblem ||
+    isBalanceNotAvailable(
+      transferData?.selectedUTXOsValue || balance,
+      transferData?.transactionFee,
+      isExchangeScreen && selectedFromAsset?.type === 'coin'
+        ? amountFrom
+        : isSellCryptoScreen && transferData?.currentCoin?.type === 'coin'
+          ? transferData?.amount
+          : isBatchTransaction
+            ? nativeBalanceForBatchTransactions
+            : null,
+    );
 
   const feeSummaryProps = {
     isRefreshing: isFetchingFeesAgain,
@@ -688,7 +704,12 @@ const CommonTransfer = () => {
   const priceValue = currentRateBN.multipliedBy(amountBN);
   const fiatEstimateFee = transferData?.fiatEstimateFee || '0';
   const fiatEstimateFeeBN = new BigNumber(fiatEstimateFee);
-  const totalValue = priceValue.plus(fiatEstimateFeeBN).toFixed(2);
+  // Rewards and stakes come in: only the fee is paid.
+  const isComingBack =
+    isStakingRewards || isWithdrawStaking || isDeactivateStaking;
+  const totalValue = (
+    isComingBack ? fiatEstimateFeeBN : priceValue.plus(fiatEstimateFeeBN)
+  ).toFixed(2);
 
   const renderSendFundUI = () => {
     return (
@@ -733,9 +754,7 @@ const CommonTransfer = () => {
           {!!transferData?.validName && (
             <div className={s.itemView}>
               <p className={s.title}>{'DNS'}</p>
-              <p className={s.boxBalance} style={{textTransform: 'none'}}>
-                {transferData?.validName}
-              </p>
+              <p className={s.boxBalance}>{transferData?.validName}</p>
             </div>
           )}
           {!!transferData?.memo && (
@@ -815,9 +834,7 @@ const CommonTransfer = () => {
           {!!transferData?.validName && (
             <div className={s.itemView}>
               <p className={s.title}>{'DNS'}</p>
-              <p className={s.boxBalance} style={{textTransform: 'none'}}>
-                {transferData?.validName}
-              </p>
+              <p className={s.boxBalance}>{transferData?.validName}</p>
             </div>
           )}
           {!!transferData?.memo && (
@@ -927,13 +944,15 @@ const CommonTransfer = () => {
   const renderStakingUI = () => {
     return (
       <div className={s.formInput}>
-        <div className={s.amountTitle}>{`-${
+        <div className={s.amountTitle}>{`${isComingBack ? '+' : '-'}${
           transferData?.amount || 0
-        } ${transferData?.currentCoin?.symbol || ''}`}</div>
-        <div className={s.boxBalance}>
-          {currencySymbol[localCurrency] || ''}
-          {priceValue?.toFixed(2) || '0'}
-        </div>
+        } ${transferData?.rewardSymbol || transferData?.currentCoin?.symbol || ''}`}</div>
+        {!transferData?.rewardSymbol && (
+          <div className={s.boxBalance}>
+            {currencySymbol[localCurrency] || ''}
+            {priceValue?.toFixed(2) || '0'}
+          </div>
+        )}
         <div className={s.box}>
           <div className={s.itemView}>
             <div className={s.title}>{'Chain'}</div>
@@ -943,10 +962,10 @@ const CommonTransfer = () => {
           </div>
           <div className={s.itemView}>
             <div className={s.title}>{'Asset'}</div>
-            <div
-              className={
-                s.boxBalance
-              }>{`${transferData?.currentCoin?.name} (${transferData?.currentCoin?.symbol})`}</div>
+            <div className={s.boxBalance}>
+              {transferData?.rewardSymbol ||
+                `${transferData?.currentCoin?.name} (${transferData?.currentCoin?.symbol})`}
+            </div>
           </div>
           <div className={s.itemView}>
             <div className={s.title}>{'From'}</div>
@@ -1021,6 +1040,7 @@ const CommonTransfer = () => {
             localCurrency={localCurrency}
           />
         ))}
+        <p className={s.title}>{BATCH_PERMISSION_NOTE}</p>
         <FeeSummaryBox {...feeSummaryProps} />
       </div>
     );
@@ -1073,10 +1093,10 @@ const CommonTransfer = () => {
             </div>
           )}
           {isDisabled && (
-            <p
-              className={
-                s.errorText
-              }>{`You don't have enough balance for make transaction you require ${transferData?.transactionFee} ${transferData?.currentCoin?.chain_symbol} to complete the transaction `}</p>
+            <p className={s.errorText}>
+              {orderProblem ||
+                `You don't have enough balance for make transaction you require ${transferData?.transactionFee} ${transferData?.currentCoin?.chain_symbol} to complete the transaction `}
+            </p>
           )}
           {isQuoteExpired && (
             <p className={s.errorText}>

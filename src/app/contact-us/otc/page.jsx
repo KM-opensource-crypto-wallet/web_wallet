@@ -22,6 +22,7 @@ const OTCScreen = () => {
   const cityInputRef = useRef(null);
   const zipcodeInputRef = useRef(null);
   const [countries, setCountries] = useState([]);
+  const [isListMissing, setIsListMissing] = useState(false);
   const router = useRouter();
   const dispatch = useDispatch();
   const currentWalletClientId = useSelector(selectCurrentWalletClientId);
@@ -34,15 +35,25 @@ const OTCScreen = () => {
     [dispatch, router, currentWalletClientId],
   );
   ////////////////////////////
-  useEffect(() => {
-    fetch(
-      'https://valid.layercode.workers.dev/list/countries?format=select&flags=true&value=code',
-    )
-      .then(response => response.json())
-      .then(data => {
-        setCountries(data.countries);
-      });
+  const loadCountries = useCallback(async () => {
+    try {
+      const response = await fetch(
+        'https://valid.layercode.workers.dev/list/countries?format=select&flags=true&value=code',
+      );
+      const {countries: list} = await response.json();
+      if (!Array.isArray(list)) {
+        throw new Error('no list in the answer');
+      }
+      setCountries(list);
+      setIsListMissing(false);
+    } catch (e) {
+      console.error('The list of countries could not be loaded', e);
+      setIsListMissing(true);
+    }
   }, []);
+  useEffect(() => {
+    (() => loadCountries())();
+  }, [loadCountries]);
 
   return (
     <main className={styles.container}>
@@ -349,7 +360,7 @@ const OTCScreen = () => {
                   <OutlinedInput
                     className={styles.input}
                     id='zipcode'
-                    type={'number'}
+                    type={'text'}
                     name='zipcode'
                     onChange={handleChange('zipcode')}
                     onBlur={handleBlur('zipcode')}
@@ -397,11 +408,23 @@ const OTCScreen = () => {
               <DokCountryPicker
                 listData={countries}
                 onValueChange={select => {
-                  setFieldValue('country', select.target.value.label);
+                  setFieldValue('country', select.target.value);
                 }}
                 placeholder={'Select Country'}
+                value={values.country}
               />
             </div>
+            {isListMissing && (
+              <p className={styles.textConfirm}>
+                {'The list of countries could not be loaded. '}
+                <button
+                  type='button'
+                  className={styles.retry}
+                  onClick={loadCountries}>
+                  Try again
+                </button>
+              </p>
+            )}
             {errors.country && (
               <p className={styles.textConfirm}>{errors.country}</p>
             )}

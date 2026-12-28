@@ -10,8 +10,10 @@ import {act, fireEvent, render, screen} from '@testing-library/react';
 import {verifySecretAccessPassword} from 'security/secretAccess';
 import ModalConfirmTransaction from '.';
 
+jest.mock('dok-wallet-blockchain-networks/security/vault', () => ({}));
 jest.mock('security/secretAccess', () => ({
-  secretAccessWaitMessage: jest.fn(),
+  secretAccessMessage: jest.requireActual('security/secretAccess')
+    .secretAccessMessage,
   verifySecretAccessPassword: jest.fn(),
 }));
 jest.mock('assets/images/icons', () => ({__esModule: true, default: {}}));
@@ -43,7 +45,7 @@ const setUp = async () => {
   return {
     onSuccess,
     setVisible: visible => act(async () => rerender(element(visible))),
-    answer: () => act(async () => answer({ok: true})),
+    answer: (result = {ok: true}) => act(async () => answer(result)),
   };
 };
 
@@ -52,6 +54,19 @@ it('confirms once the password is right', async () => {
   expect(screen.getByText(/enter your password/)).toBeTruthy();
   await modal.answer();
   expect(modal.onSuccess).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  [{ok: false, waitSeconds: 0}, '* Wrong password'],
+  [
+    {ok: false, waitSeconds: 0, error: new Error('storage unavailable')},
+    'Your password could not be checked. Please try again.',
+  ],
+])('says why it did not confirm: %j', async (result, text) => {
+  const modal = await setUp();
+  await modal.answer(result);
+  expect(screen.getByText(text)).toBeTruthy();
+  expect(modal.onSuccess).not.toHaveBeenCalled();
 });
 
 it('confirms nothing when it was closed during the check', async () => {

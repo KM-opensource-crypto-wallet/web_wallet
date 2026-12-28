@@ -1,5 +1,7 @@
 import {
-  findCoinByCurrency,
+  arrayToCsv,
+  filterCoinsByText,
+  findCoinsByCurrency,
   findCoinBySlug,
   getCoinSlug,
   popupCenter,
@@ -42,6 +44,13 @@ describe('findCoinBySlug', () => {
     expect(findCoinBySlug(coins, 'ethereum-usdt')).toBe(usdt);
   });
 
+  // The browser gives the name back encoded.
+  it('finds a coin with special characters in its symbol', () => {
+    const odd = {chain_name: 'solana', symbol: '$A/B'};
+    expect(findCoinBySlug([eth, odd], 'solana-%24a%2Fb')).toBe(odd);
+    expect(findCoinBySlug([eth, odd], getCoinSlug(odd))).toBe(odd);
+  });
+
   it('returns null for an unknown, empty, or undefined slug', () => {
     expect(findCoinBySlug(coins, 'ethereum-dai')).toBeNull();
     expect(findCoinBySlug(coins, '')).toBeNull();
@@ -50,26 +59,26 @@ describe('findCoinBySlug', () => {
   });
 });
 
-describe('findCoinByCurrency', () => {
+describe('findCoinsByCurrency', () => {
   it('accepts chain_name:symbol in any case', () => {
-    expect(findCoinByCurrency(coins, 'ethereum:ETH')).toBe(eth);
-    expect(findCoinByCurrency(coins, 'ETHEREUM:usdt')).toBe(usdt);
+    expect(findCoinsByCurrency(coins, 'ethereum:ETH')).toEqual([eth]);
+    expect(findCoinsByCurrency(coins, 'ETHEREUM:usdt')).toEqual([usdt]);
   });
 
   it('accepts the legacy chain_symbol:symbol form', () => {
-    expect(findCoinByCurrency(coins, 'ETH:USDT')).toBe(usdt);
-    expect(findCoinByCurrency(coins, 'BTC:BTC')).toBe(lightning);
+    expect(findCoinsByCurrency(coins, 'ETH:USDT')).toEqual([usdt]);
+    expect(findCoinsByCurrency(coins, 'BTC:BTC')).toEqual([lightning]);
   });
 
   it('accepts the slug form', () => {
-    expect(findCoinByCurrency(coins, 'ethereum-usdt')).toBe(usdt);
+    expect(findCoinsByCurrency(coins, 'ethereum-usdt')).toEqual([usdt]);
   });
 
-  it('returns null when nothing matches or the value is empty', () => {
-    expect(findCoinByCurrency(coins, 'tron:TRX')).toBeNull();
-    expect(findCoinByCurrency(coins, '')).toBeNull();
-    expect(findCoinByCurrency(coins, undefined)).toBeNull();
-    expect(findCoinByCurrency(undefined, 'ethereum:ETH')).toBeNull();
+  it('returns nothing when nothing matches or the value is empty', () => {
+    expect(findCoinsByCurrency(coins, 'tron:TRX')).toEqual([]);
+    expect(findCoinsByCurrency(coins, '')).toEqual([]);
+    expect(findCoinsByCurrency(coins, undefined)).toEqual([]);
+    expect(findCoinsByCurrency(undefined, 'ethereum:ETH')).toEqual([]);
   });
 });
 
@@ -180,5 +189,51 @@ describe('provider links', () => {
     if (global.window) {
       global.window.open = savedOpen;
     }
+  });
+});
+
+describe('arrayToCsv', () => {
+  it('keeps every value in its own cell', () => {
+    expect(
+      arrayToCsv([
+        {label: 'one, two', note: 'say "hi" now'},
+        // Another order, and one value missing.
+        {note: 'two\nlines', label: undefined},
+      ]),
+    ).toBe('label,note\n"one, two","say ""hi"" now"\n,"two\nlines"');
+  });
+
+  it('never makes a formula of a text', () => {
+    expect(arrayToCsv([{a: '=1+1', b: '@x', c: '0x1'}])).toBe(
+      "a,b,c\n'=1+1,'@x,0x1",
+    );
+  });
+
+  it.each([[[]], [undefined]])('makes an empty table of %j', data => {
+    expect(arrayToCsv(data)).toBe('');
+  });
+});
+
+describe('filterCoinsByText', () => {
+  const list = [
+    {name: 'Bitcoin', symbol: 'BTC'},
+    {name: 'Ethereum', symbol: 'ETH'},
+    {name: 'Tether', symbol: 'USDT'},
+    {},
+  ];
+  it.each([
+    ['', 4],
+    [undefined, 4],
+    [' ', 4],
+    ['btc ', 1],
+    ['btc', 1],
+    ['ETHER', 2],
+    ['none', 0],
+  ])('"%s" gives %i', (text, count) => {
+    expect(filterCoinsByText(list, text)).toHaveLength(count);
+  });
+
+  it('gives an empty list without coins', () => {
+    expect(filterCoinsByText(undefined, 'btc')).toEqual([]);
   });
 });

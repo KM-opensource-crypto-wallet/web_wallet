@@ -38,6 +38,7 @@ import {clearPhraseAccess} from 'security/phraseAccess';
 import {showToast} from 'utils/toast';
 import {isWipeRunning} from 'security/wipeLock';
 import {disconnectAllLightning} from 'myWallet/lightningSessions';
+import {forgetUnaddedScan} from 'dok-wallet-blockchain-networks/redux/coinSync/coinSyncSlice';
 import {SEALED_PERSIST_CONFIGS, persistor, vaultSync} from 'redux/store';
 import * as secureStore from 'security/secureStore';
 import {stopDatabases} from 'redux/storage/idb';
@@ -421,6 +422,9 @@ export const createAccount =
  * render behind the lock; re-login hydrates the secrets back.
  */
 export const lockSession = () => async dispatch => {
+  if (dispatch(forgetUnaddedScan())) {
+    await persistor.flush().catch(() => {});
+  }
   await vaultSync.flush().catch(() => {});
   dispatch(clearWalletSecrets());
   resetHiddenWalletVault();
@@ -428,8 +432,12 @@ export const lockSession = () => async dispatch => {
   vault.lock();
   dispatch(vaultLocked());
   clearPhraseAccess();
-  await disconnectAllLightning();
   addBreadcrumb('auth', 'vault.locked', {});
+  // Not waited for: a connection that hangs must not keep the other tabs open
+  // (logOutAllTabs tells them when this is done).
+  disconnectAllLightning().catch(error =>
+    captureError(error, {tags: {area: 'lightning', op: 'disconnect_on_lock'}}),
+  );
 };
 
 /** Another tab logged out: the same here, without telling it back. */

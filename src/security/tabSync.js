@@ -12,6 +12,7 @@
  *  reset_done  the empty wallet list is saved: log in again.
  *  wallet_deleted  another tab deleted a wallet: stop writing, lock, and read
  *          the saved wallet list again at the next login.
+ *  reports_on, reports_off  error reports were switched on or off.
  */
 export const TAB_MESSAGES = Object.freeze({
   LOCKED: 'locked',
@@ -20,6 +21,8 @@ export const TAB_MESSAGES = Object.freeze({
   RESET: 'reset',
   RESET_DONE: 'reset_done',
   WALLET_DELETED: 'wallet_deleted',
+  REPORTS_ON: 'reports_on',
+  REPORTS_OFF: 'reports_off',
 });
 
 const CHANNEL_NAME = 'dokwallet.session';

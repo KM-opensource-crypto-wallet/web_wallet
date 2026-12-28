@@ -7,8 +7,11 @@
  *   npx jest src/components/CommonTransfer
  */
 import React from 'react';
-import {act, cleanup, render, screen} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
+import {BATCH_PERMISSION_NOTE} from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import {calculateEstimateFee} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import {setTransferDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
+import {sendFunds} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import CommonTransfer from '.';
 
 const mockState = {};
@@ -51,7 +54,13 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
 jest.mock(
   'dok-wallet-blockchain-networks/redux/extraData/extraSelectors',
   () => ({
-    getRouteStateData: () => ({transfer: {fromScreen: mockState.fromScreen}}),
+    getRouteStateData: () => ({
+      transfer: {
+        fromScreen: mockState.fromScreen,
+        isStakingRewards: mockState.isStakingRewards,
+        isDeactivateStaking: mockState.isDeactivateStaking,
+      },
+    }),
   }),
 );
 jest.mock('next/navigation', () => ({useRouter: () => ({push: jest.fn()})}));
@@ -62,6 +71,10 @@ jest.mock(
 jest.mock(
   'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors',
   () => ({getSellCryptoRequestDetails: () => null}),
+);
+jest.mock(
+  'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice',
+  () => ({setTransferDetails: jest.fn()}),
 );
 jest.mock(
   'dok-wallet-blockchain-networks/redux/exchange/exchangeSelectors',
@@ -93,7 +106,7 @@ jest.mock('components/ModalConfirmTransaction', () => props => {
 });
 jest.mock('components/AdvancedFeesSheet', () => () => null);
 jest.mock('components/PageTitle', () => () => null);
-jest.mock('data/currency', () => ({currencySymbol: {}}));
+jest.mock('data/currency', () => ({currencySymbol: {USD: '$'}}));
 jest.mock('components/Loading', () => () => null);
 jest.mock('components/ValidatorItem', () => () => null);
 jest.mock('components/BatchTransactionItem', () => () => null);
@@ -120,6 +133,8 @@ const open = async (state, fromScreen = 'SendFunds') => {
       isLoading: false,
       customError: null,
       fromScreen,
+      isStakingRewards: false,
+      isDeactivateStaking: false,
     },
     state,
   );
@@ -131,6 +146,7 @@ const change = async state => {
   Object.assign(mockState, state);
   await act(async () => page.rerender(<CommonTransfer />));
 };
+const confirm = () => page.getByText('Send').closest('button');
 const wait = ms => act(async () => jest.advanceTimersByTime(ms));
 beforeEach(() => {
   jest.useFakeTimers();
@@ -172,6 +188,14 @@ it('stays open when an answer is dropped because a newer one was asked', async (
   expect(screen.queryByText('-2 ETH')).not.toBeNull();
 });
 
+it('says what a batch switches on, and only a batch', async () => {
+  await open({success: true}, 'BatchTransaction');
+  expect(screen.queryByText(BATCH_PERMISSION_NOTE)).not.toBeNull();
+  cleanup();
+  await open({success: true});
+  expect(screen.queryByText(BATCH_PERMISSION_NOTE)).toBeNull();
+});
+
 it('does not ask for a payment that was refused before this screen', async () => {
   await open({transferData: {}, customError: 'The wallet is gone'});
   await wait(3 * TICK);
@@ -208,6 +232,34 @@ it('stays quiet with a fee of the user after a send that did not go out', async 
   expect(calculateEstimateFee).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['SellCrypto', 1],
+  ['SendFunds', 0],
+])(
+  'a sale that is paid never comes back after a lock (%s)',
+  async (from, times) => {
+    setTransferDetails.mockClear();
+    sendFunds.mockClear();
+    await open({success: true}, from);
+    await change({
+      transferData: {...mockState.transferData, fiatEstimateFee: '1'},
+    });
+    expect(setTransferDetails).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(confirm()));
+    await act(async () => {
+      const done = mockConfirm.onSuccess();
+      jest.advanceTimersByTime(300);
+      await done;
+    });
+    expect(sendFunds).toHaveBeenCalledTimes(1);
+    expect(sendFunds.mock.calls[0][0]).toMatchObject({to: '0xto', amount: '2'});
+    expect(setTransferDetails).toHaveBeenCalledTimes(times);
+    if (times) {
+      expect(setTransferDetails).toHaveBeenCalledWith(null);
+    }
+  },
+);
+
 it('counts the coins of a sale in the total, not only the fee', async () => {
   await open({success: true}, 'SellCrypto');
   mockState.transferData = {
@@ -216,4 +268,44 @@ it('counts the coins of a sale in the total, not only the fee', async () => {
   };
   await change({});
   expect(document.body.textContent).toContain('4001.00');
+});
+
+// COMP for staked USDC: it comes in, and the rate of USDC says nothing about it.
+it('shows a reward as an income in its own coin', async () => {
+  await open({success: true, isStakingRewards: true}, 'Staking');
+  await change({
+    transferData: {
+      ...mockState.transferData,
+      fiatEstimateFee: '1',
+      rewardSymbol: 'COMP',
+    },
+  });
+  page.getByText('+2 COMP');
+  page.getByText('COMP');
+  page.getByText('$1.00');
+  expect(page.queryByText('$4000.00')).toBeNull();
+});
+
+it('does not count the coins that come back as a cost', async () => {
+  await open({success: true, isDeactivateStaking: true}, 'Staking');
+  await change({
+    transferData: {...mockState.transferData, fiatEstimateFee: '1'},
+  });
+  page.getByText('+2 ETH');
+  page.getByText('$1.00');
+  expect(page.queryByText('$4001.00')).toBeNull();
+});
+
+it('keeps the form when a swap does not fit, so that the fee can be lowered', async () => {
+  const problem = 'You can send up to 1.9 ETH.';
+  const orderFunds = {balance: '2', symbol: 'ETH'};
+  await open({success: true}, 'SellCrypto');
+  mockState.transferData = {...mockState.transferData, orderFunds};
+  await change({});
+  expect(document.body.textContent).toContain(problem);
+  expect(confirm().disabled).toBe(true);
+  mockState.transferData = {...mockState.transferData, amount: '1.9'};
+  await change({});
+  expect(document.body.textContent).not.toContain(problem);
+  expect(confirm().disabled).toBe(false);
 });

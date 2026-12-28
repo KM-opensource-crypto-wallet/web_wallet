@@ -1,8 +1,8 @@
 import {setRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {
   selectCurrentCoin,
+  selectAllWallets,
   selectCurrentWalletClientId,
-  selectUserCoins,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {getCoinSlug} from 'utils/common';
 import {coinRoutes, walletRoutes} from 'utils/routes';
@@ -22,14 +22,16 @@ export const MainNavigation = {
   },
   navigate: ({name, params} = {}) => {
     if (!navigatorRef) return;
-    // Outside React, so the active wallet is read straight from the store.
+    // Outside React, so the active wallet is read straight from the store. The
+    // wallet that paid need not be the active one; its page makes it active.
     const {store} = require('src/redux/store');
-    const currentWalletClientId = selectCurrentWalletClientId(store.getState());
+    const walletClientId =
+      params?.walletClientId ?? selectCurrentWalletClientId(store.getState());
     if (name === 'ExchangeTransactionDetails') {
       const transactionId = params?.transactionId;
       if (transactionId) {
         navigatorRef(
-          walletRoutes.swapHistoryDetails(currentWalletClientId, transactionId),
+          walletRoutes.swapHistoryDetails(walletClientId, transactionId),
         );
       }
       return;
@@ -49,10 +51,12 @@ export const MainNavigation = {
         const txCoinId = params.transaction.currentCoin?._id;
         const txCoin =
           txCoinId &&
-          selectUserCoins(state).find(coin => coin?._id === txCoinId);
+          selectAllWallets(state)
+            ?.find(wallet => wallet?.clientId === walletClientId)
+            ?.coins?.find(coin => coin?.isInWallet && coin._id === txCoinId);
         const coinSlug = getCoinSlug(txCoin || selectCurrentCoin(state));
         navigatorRef(
-          coinRoutes.transactionDetails(currentWalletClientId, coinSlug, link),
+          coinRoutes.transactionDetails(walletClientId, coinSlug, link),
         );
       }
     }

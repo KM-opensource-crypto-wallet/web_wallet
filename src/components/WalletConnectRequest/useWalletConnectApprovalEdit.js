@@ -45,6 +45,7 @@ const useWalletConnectApprovalEdit = ({
   request,
   chainName,
   coins,
+  customRpcUrl,
 }) => {
   const editable = useMemo(() => findEditableApproval(request), [request]);
   const eligible = useMemo(
@@ -58,13 +59,16 @@ const useWalletConnectApprovalEdit = ({
       return undefined;
     }
     let active = true;
-    checkWalletConnectApprovalToken({editable, chainName, coins}).then(
-      result => {
-        if (active) {
-          setChecked({for: editable, result});
-        }
-      },
-    );
+    checkWalletConnectApprovalToken({
+      editable,
+      chainName,
+      coins,
+      customRpcUrl,
+    }).then(result => {
+      if (active) {
+        setChecked({for: editable, result});
+      }
+    });
     return () => {
       active = false;
     };

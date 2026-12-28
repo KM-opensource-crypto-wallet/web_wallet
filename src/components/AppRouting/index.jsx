@@ -47,6 +47,7 @@ import {
   setWhiteLabelContext,
 } from 'services/logger';
 import {setSentryEnabled} from 'services/logger/errorReporting';
+import {chooseErrorReporting} from 'services/logger/chooseErrorReporting';
 import ModalErrorReporting from 'components/ModalErrorReporting';
 import {setErrorReporting} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
 import {initWalletConnect} from 'dok-wallet-blockchain-networks/service/walletconnect';
@@ -61,13 +62,12 @@ import {
 import {
   clearWalletConnectStorageCache,
   createAIDIfNotExists,
-  getLastActiveTime,
-  setLastActiveTime,
 } from 'utils/localStorageData';
 import {
   getErrorReporting,
   getLockTime,
 } from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
+import {useIdleLock} from 'src/hooks/useIdleLock';
 import Loading from '../Loading';
 import {
   getWalletConnectDetails,
@@ -190,37 +190,6 @@ function AppRouting({children, wlData}) {
   }, [routing]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') {
-      return;
-    }
-    const ACTIVITY_THROTTLE_MS = 5000;
-    let lastWrite = 0;
-    const isReloadShortcut = e =>
-      e.type === 'keydown' &&
-      (e.key === 'F5' ||
-        ((e.ctrlKey || e.metaKey) && e.key?.toLowerCase() === 'r'));
-    const handleActivity = e => {
-      if (isReloadShortcut(e)) {
-        return;
-      }
-      const now = Date.now();
-      if (now - lastWrite > ACTIVITY_THROTTLE_MS) {
-        lastWrite = now;
-        setLastActiveTime();
-      }
-    };
-    const activityEvents = ['mousedown', 'keydown', 'touchstart', 'wheel'];
-    activityEvents.forEach(event =>
-      window.addEventListener(event, handleActivity, {passive: true}),
-    );
-    return () => {
-      activityEvents.forEach(event =>
-        window.removeEventListener(event, handleActivity),
-      );
-    };
-  }, []);
-
-  useEffect(() => {
     const setUpWindowHeight = () => {
       const appHeight = () => {
         const doc = document.documentElement;
@@ -238,33 +207,15 @@ function AppRouting({children, wlData}) {
     }
   }, []);
 
-  const redirectToLoginOnTimeout = useCallback(() => {
+  const lockWhenIdle = useCallback(() => {
     // Zeroise before showing the lock screen: keys leave memory, sealed
     // persistence pauses, and only re-login brings them back.
     dispatch(lockSession());
-    routing.replace(loginPathFor(pathname, searchParams));
+    if (isProtectedPath(pathname)) {
+      routing.replace(loginPathFor(pathname, searchParams));
+    }
   }, [dispatch, pathname, searchParams, routing]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !hasAccount || !(lockTime > 0)) {
-      return;
-    }
-    if (!isProtectedPath(pathname)) {
-      return;
-    }
-    const AUTO_LOCK_CHECK_INTERVAL_MS = 5000;
-    const intervalId = setInterval(() => {
-      const lastActiveTime = getLastActiveTime();
-      const elapsedMinutesSinceLastActive = lastActiveTime
-        ? (Date.now() - lastActiveTime) / (1000 * 60)
-        : Infinity;
-      if (elapsedMinutesSinceLastActive >= lockTime) {
-        clearInterval(intervalId);
-        redirectToLoginOnTimeout();
-      }
-    }, AUTO_LOCK_CHECK_INTERVAL_MS);
-    return () => clearInterval(intervalId);
-  }, [hasAccount, lockTime, pathname, redirectToLoginOnTimeout]);
+  useIdleLock({isUnlocked: isVaultUnlocked, lockTime, onIdle: lockWhenIdle});
 
   // Logged out, all data or one wallet deleted, or the wallets reset in another
   // tab (security/tabSync). The effect below then sends a wallet page to the
@@ -299,6 +250,10 @@ function AppRouting({children, wlData}) {
         reset.onResetDone();
       } else if (type === TAB_MESSAGES.WALLET_DELETED) {
         dispatch(followWalletDeletion());
+      } else if (type === TAB_MESSAGES.REPORTS_ON) {
+        dispatch(setErrorReporting(true));
+      } else if (type === TAB_MESSAGES.REPORTS_OFF) {
+        dispatch(setErrorReporting(false));
       }
     });
     return () => {
@@ -528,7 +483,7 @@ function AppRouting({children, wlData}) {
         <CoinSyncWidget />
         <ModalErrorReporting
           visible={rountingDone && !disableMessage && errorReporting === null}
-          onChoose={enabled => dispatch(setErrorReporting(enabled))}
+          onChoose={enabled => dispatch(chooseErrorReporting(enabled))}
         />
         {rountingDone && !disableMessage && isSupportChatBrand() ? (
           <SupportChat />

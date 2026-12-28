@@ -13,10 +13,12 @@ import {
   selectSelectedCount,
   selectSyncingWalletClientId,
   selectSyncingWalletName,
+  selectUncheckedNote,
 } from 'dok-wallet-blockchain-networks/redux/coinSync/coinSyncSelectors';
 import {
   syncAllCoins,
   cancelSyncWithCooldown,
+  forgetUnaddedScan,
   resetCoinSync,
   toggleCoinSelection,
 } from 'dok-wallet-blockchain-networks/redux/coinSync/coinSyncSlice';
@@ -56,6 +58,7 @@ const CoinSync = () => {
   const selectedCount = useSelector(selectSelectedCount);
   const syncingWalletClientId = useSelector(selectSyncingWalletClientId);
   const syncingWalletName = useSelector(selectSyncingWalletName);
+  const uncheckedNote = useSelector(selectUncheckedNote);
   const allWallets = useSelector(selectAllWallets);
   const currentWalletClientId = useSelector(selectCurrentWalletClientId);
 
@@ -116,6 +119,7 @@ const CoinSync = () => {
       syncingWalletClientId !== null &&
       syncingWalletClientId !== resolvedWalletClientId
     ) {
+      dispatch(forgetUnaddedScan());
       dispatch(resetCoinSync());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -252,6 +256,9 @@ const CoinSync = () => {
           {coinsWithBalanceCount > 0 && resultsHeaderText && (
             <p className={styles.resultsHeader}>{resultsHeaderText}</p>
           )}
+          {coinsWithBalanceCount > 0 && uncheckedNote && (
+            <p className={styles.uncheckedNote}>{uncheckedNote}</p>
+          )}
 
           {coinsWithBalance.length > 0 ? (
             coinsWithBalance.map((item, index) => (
@@ -264,7 +271,7 @@ const CoinSync = () => {
               />
             ))
           ) : (
-            <CoinSyncEmptyState status={status} />
+            <CoinSyncEmptyState status={status} uncheckedNote={uncheckedNote} />
           )}
         </div>
 
@@ -296,7 +303,9 @@ const CoinSync = () => {
         title={discardCopy.title}
         subtitle={discardCopy.subtitle}
         infoText={
-          "Scanning is limited to once every 24 hours, so you won't be able to rescan this wallet until tomorrow."
+          uncheckedNote
+            ? null
+            : "Scanning is limited to once every 24 hours, so you won't be able to rescan this wallet until tomorrow."
         }
         confirmLabel={'Discard'}
         dismissLabel={'Stay'}

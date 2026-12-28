@@ -11,6 +11,14 @@
  */
 export const SECRET_CLIPBOARD_SECONDS = 60;
 
+/** What a page says when copySecret resolved false for a key it has. */
+export const SECRET_NOT_COPIED_TOAST = {
+  type: 'errorToast',
+  title: 'Private key not copied',
+  message:
+    'Your browser did not allow it. Allow this site to use the clipboard, then try again.',
+};
+
 const RETRY_EVENTS = ['focus', 'pointerdown', 'keydown'];
 const CANCEL_EVENTS = ['copy', 'cut'];
 

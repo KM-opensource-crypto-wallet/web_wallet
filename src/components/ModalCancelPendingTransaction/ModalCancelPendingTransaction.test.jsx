@@ -83,3 +83,8 @@ describe('ModalCancelPendingTransaction Yes', () => {
     ).toBe(false);
   });
 });
+
+it('says that the fee could not be worked out', () => {
+  yesDisabled({isLoading: false, success: false, error: 'nodes down'});
+  expect(screen.getByText(/could not be worked out/)).toBeTruthy();
+});

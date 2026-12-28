@@ -1,7 +1,14 @@
 'use client';
 
 import {walletRoutes} from 'utils/routes';
-import React, {useCallback, useContext, useMemo, useRef, useState} from 'react';
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {useDispatch, useSelector} from 'react-redux';
 import {
   isWalletHiddenAndLocked,
@@ -22,10 +29,7 @@ import {
   getLocalCurrency,
   getWalletsSortOption,
 } from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
-import {
-  resetPaymentUrl,
-  setWalletsSortOption,
-} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
+import {setWalletsSortOption} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
 import SortMenu from 'components/SortMenu';
 import Image from 'next/image';
 import s from './Wallets.module.css';
@@ -37,7 +41,11 @@ import {getPngIcons} from 'assets/images/icons/pngIcon';
 import {ThemeContext} from 'theme/ThemeContext';
 import icons from 'src/assets/images/icons';
 import PageTitle from 'components/PageTitle';
-import {debounce, moveItem} from 'dok-wallet-blockchain-networks/helper';
+import {
+  debounce,
+  getWalletTotalBalance,
+  moveItem,
+} from 'dok-wallet-blockchain-networks/helper';
 import {
   normalizeSecretCode,
   SECRET_CODE_MAX_LENGTH,
@@ -121,6 +129,14 @@ const Wallets = () => {
   // Set by refreshAllWalletsCoins while it works through the wallets, so the
   // card being updated shows a spinner next to its balance (as on mobile).
   const refreshingWalletClientId = useSelector(selectRefreshingWalletClientId);
+
+  // The values and names may have changed since the option was chosen.
+  useEffect(() => {
+    if (walletsSortOption && walletsSortOption !== 'default') {
+      dispatch(sortWallets({sortOption: walletsSortOption}));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSortSelect = useCallback(
     option => {
@@ -321,11 +337,7 @@ const Wallets = () => {
                   const visibleIndex = index;
                   const showMoveButtons =
                     displayedWallets.length > 1 && !searchQuery;
-                  const totalBalance =
-                    item?.coins?.reduce((acc, coin) => {
-                      if (!coin?.isInWallet) return acc;
-                      return acc + (parseFloat(coin?.totalCourse) || 0);
-                    }, 0) || 0;
+                  const totalBalance = getWalletTotalBalance(item?.coins);
 
                   const walletCoins =
                     item?.coins?.filter(c => c?.isInWallet) || [];
@@ -350,7 +362,6 @@ const Wallets = () => {
                                 ) {
                                   return;
                                 }
-                                dispatch(resetPaymentUrl());
                                 dispatch(
                                   setCurrentWalletClientId(item?.clientId),
                                 );
@@ -462,9 +473,11 @@ const Wallets = () => {
                                   ) {
                                     return;
                                   }
-                                  const walletName = item?.walletName;
+                                  // By id only: the address stays in the
+                                  // browser history, also for a wallet that is
+                                  // hidden again.
                                   router.push(
-                                    `/wallets/create-wallet?walletName=${encodeURIComponent(walletName)}&walletClientId=${item?.clientId}`,
+                                    `/wallets/create-wallet?walletClientId=${item?.clientId}`,
                                   );
                                 }}>
                                 <Image

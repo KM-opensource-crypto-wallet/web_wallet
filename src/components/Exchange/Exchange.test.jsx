@@ -10,8 +10,10 @@ import React from 'react';
 import {act, fireEvent, render, screen} from '@testing-library/react';
 import {
   calculateExchange,
+  fetchSwapMaxAmount,
   setExchangeFields,
 } from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
+import {getSlippageProblem} from 'dok-wallet-blockchain-networks/helper/slippage';
 import Exchange from '.';
 
 const mockCoin = symbol => ({
@@ -24,7 +26,9 @@ const mockCoin = symbol => ({
 let mockForm;
 let mockWallets = [];
 let mockFlip;
+let mockSelectFraction;
 let mockReadsPermit = false;
+let mockMaxAmount;
 const mockDispatch = action => action;
 jest.mock('react-redux', () => ({
   useSelector: selector => selector(),
@@ -59,6 +63,7 @@ jest.mock(
     calculateExchange: jest.fn(),
     fetchPairMinimums: jest.fn(),
     fetchExchangeQuotes: jest.fn(),
+    fetchSwapMaxAmount: jest.fn(() => ({unwrap: async () => mockMaxAmount()})),
     refreshExchangeFromBalance: jest.fn(),
     setExchangeFields: jest.fn(),
   }),
@@ -87,15 +92,22 @@ jest.mock('components/ModalAddCoins', () => () => null);
 jest.mock('components/ModalAllowanceInfo', () => () => null);
 jest.mock('components/ModalPermitInfo', () => () => null);
 jest.mock('components/ModalAddressPoisoningWarning', () => () => null);
-jest.mock('./components/SwapCard', () => () => null);
+jest.mock(
+  './components/SwapCard',
+  () =>
+    ({children}) =>
+      children || null,
+);
 jest.mock('./components/FlipButton', () => props => {
   mockFlip = props.onPress;
   return null;
 });
-jest.mock('./components/AmountChips', () => () => null);
+jest.mock('./components/AmountChips', () => props => {
+  mockSelectFraction = props.onSelectFraction;
+  return null;
+});
 jest.mock('./components/CoinSelectorSheet', () => () => null);
 jest.mock('./components/ProviderList', () => () => null);
-jest.mock('./components/SlippageEditor', () => () => null);
 
 it.each([
   ['both coins', {}, false],
@@ -195,6 +207,37 @@ describe('the wallets picked for a swap', () => {
   });
 });
 
+describe('the slippage', () => {
+  const openField = async () => {
+    fireEvent.click(screen.getByLabelText('Edit slippage tolerance'));
+    return document.activeElement;
+  };
+
+  it('is not accepted, and nothing is ordered, with a value out of range', async () => {
+    calculateExchange.mockReset().mockReturnValue({unwrap: async () => null});
+    setExchangeFields.mockClear();
+    mockForm = pickedForm({slippage: '1'});
+    await open();
+    const field = await openField();
+    fireEvent.change(field, {target: {value: '80'}});
+    // As in a browser: the press on Next leaves the field first.
+    await act(async () => fireEvent.blur(field));
+    expect(screen.getAllByText(getSlippageProblem('80')).length).toBe(2);
+    await submit();
+    expect(calculateExchange).not.toHaveBeenCalled();
+    fireEvent.change(field, {target: {value: '1'}});
+    await act(async () => fireEvent.blur(field));
+    await submit();
+    expect(calculateExchange).toHaveBeenCalledTimes(1);
+  });
+
+  it('can be changed back also when no provider can swap with it', async () => {
+    mockForm = pickedForm({slippage: '0.01', selectedExchangeChain: null});
+    await open();
+    expect(screen.getByText('0.01%')).toBeTruthy();
+  });
+});
+
 // After the token approval: the Permit2 allowance is read from a node.
 it('locks the form while the second approval is looked up', async () => {
   mockForm = pickedForm();
@@ -219,4 +262,72 @@ it('locks the form while the order is made', async () => {
   expect(isLocked()).toBe(true);
   await act(async () => answer(null));
   expect(isLocked()).toBe(false);
+});
+
+// The network keeps a part of the balance in the account (XRP, Stellar).
+describe('a coin with a part that must stay', () => {
+  const xrp = {...mockCoin('XRP'), totalAmount: '20', minimumBalance: '1.2'};
+  const form = amountFrom => ({
+    selectedFromAsset: xrp,
+    selectedToAsset: mockCoin('BNB'),
+    amountFrom,
+    amountTo: '3',
+    lastQuotedAmount: amountFrom,
+    selectedExchangeChain: {title: 'Provider'},
+    customOption: '',
+  });
+  const NOTE =
+    "You don't have enough XRP. Your balance is 20 XRP. 1.2 XRP must stay in the account.";
+
+  it.each([
+    ['18.8', false],
+    ['18.9', true],
+  ])('swaps %s: refused %s', async (amountFrom, isRefused) => {
+    mockForm = form(amountFrom);
+    await open();
+    expect(!!screen.queryByText(NOTE)).toBe(isRefused);
+  });
+
+  const selectFraction = async (fraction, asset = xrp) => {
+    mockForm = {...form('1'), selectedFromAsset: asset};
+    await open();
+    setExchangeFields.mockClear();
+    await act(async () => mockSelectFraction(fraction));
+  };
+  const filledIn = amountFrom =>
+    expect(setExchangeFields).toHaveBeenCalledWith(
+      expect.objectContaining({amountFrom}),
+    );
+
+  it('fills in only what can be sent', async () => {
+    await selectFraction(0.5);
+    filledIn('9.4');
+  });
+
+  it('asks for the largest amount, which keeps the fee back', async () => {
+    mockMaxAmount = () => '18.799988';
+    await selectFraction(1);
+    filledIn('18.799988');
+  });
+
+  it('changes nothing when the coin changed while it asked', async () => {
+    mockMaxAmount = () => null;
+    await selectFraction(1);
+    expect(setExchangeFields).not.toHaveBeenCalled();
+    mockMaxAmount = () => {
+      throw new Error('stopped');
+    };
+    await selectFraction(1);
+    expect(setExchangeFields).not.toHaveBeenCalled();
+  });
+
+  it('fills in a whole token balance at once', async () => {
+    fetchSwapMaxAmount.mockClear();
+    const token = {...mockCoin('USDT'), type: 'token', totalAmount: '7.5'};
+    await selectFraction(1, {...token, decimal: 6});
+    filledIn('7.5');
+    await selectFraction(1, {...token, decimal: 0});
+    filledIn('7');
+    expect(fetchSwapMaxAmount).not.toHaveBeenCalled();
+  });
 });

@@ -37,7 +37,6 @@
   font-size: 15px;
   flex-shrink: 1;
   font-weight: 500;
-  text-transform: capitalize;
 }
 .statusText {
   color: var(--background);

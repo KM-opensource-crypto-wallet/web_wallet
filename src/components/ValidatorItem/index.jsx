@@ -57,12 +57,13 @@ const ValidatorItem = ({
           <button className={styles.buttonStyle} onClick={onLocalPressMinus}>
             <span className={styles.iconStyle}>{icons.minus_icon}</span>
           </button>
-          <div
+          <input
             className={styles.textInputStyle}
-            contentEditable={true}
-            onChange={onLocalChangeText}>
-            {selectedVotes?.[item?.validatorAddress]?.toString() || '0'}
-          </div>
+            inputMode='numeric'
+            aria-label={`Votes for ${item?.name}`}
+            value={selectedVotes?.[item?.validatorAddress]?.toString() || '0'}
+            onChange={onLocalChangeText}
+          />
 
           <button className={styles.buttonStyle} onClick={onLocalPressAdd}>
             <span className={styles.iconStyle}>{icons.add_icon}</span>
@@ -79,7 +80,8 @@ export default memo(ValidatorItem, (prevProps, nextProps) => {
   const previousSelectedVotes = prevProps.selectedVotes;
   const nextSelectedVotes = nextProps.selectedVotes;
   return (
+    previousItem === nextItem &&
     previousSelectedVotes?.[previousItem?.validatorAddress] ===
-    nextSelectedVotes?.[nextItem?.validatorAddress]
+      nextSelectedVotes?.[nextItem?.validatorAddress]
   );
 });

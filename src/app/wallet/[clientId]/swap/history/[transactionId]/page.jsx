@@ -24,6 +24,7 @@ import {
   truncateExchangeAmount,
   getExchangeChainNames,
   TERMINAL_EXCHANGE_STATUSES,
+  getSentLabel,
 } from 'components/ExchangeHistory/exchangeFormat';
 import {
   fetchExchangeTransactionDetails,
@@ -47,6 +48,9 @@ const POLL_INTERVAL_MS = 30_000;
 const SwapDetails = () => {
   const dispatch = useDispatch();
   const params = useParams();
+  // The address names the wallet; the layout makes it the open one only after
+  // this page has asked for the first time.
+  const walletClientId = params?.clientId;
   const transactionId = params?.transactionId
     ? decodeURIComponent(params.transactionId)
     : undefined;
@@ -60,30 +64,38 @@ const SwapDetails = () => {
 
   useEffect(() => {
     if (transactionId) {
-      dispatch(fetchExchangeTransactionDetails({id: transactionId}));
+      dispatch(
+        fetchExchangeTransactionDetails({id: transactionId, walletClientId}),
+      );
     }
     return () => {
       dispatch(clearCurrentExchangeTransaction());
     };
-  }, [dispatch, transactionId]);
+  }, [dispatch, transactionId, walletClientId]);
 
   useEffect(() => {
     if (!transactionId || isTerminal) {
       return;
     }
     const interval = setInterval(() => {
-      dispatch(fetchExchangeTransactionDetails({id: transactionId}));
+      dispatch(
+        fetchExchangeTransactionDetails({id: transactionId, walletClientId}),
+      );
     }, POLL_INTERVAL_MS);
     return () => clearInterval(interval);
-  }, [dispatch, transactionId, isTerminal]);
+  }, [dispatch, transactionId, walletClientId, isTerminal]);
 
   const onRetry = useCallback(() => {
     if (transactionId) {
       dispatch(
-        fetchExchangeTransactionDetails({id: transactionId, refresh: true}),
+        fetchExchangeTransactionDetails({
+          id: transactionId,
+          walletClientId,
+          refresh: true,
+        }),
       );
     }
-  }, [dispatch, transactionId]);
+  }, [dispatch, transactionId, walletClientId]);
 
   const openExplorer = useCallback((chainName, hash) => {
     const url = getExplorerTxUrl(chainName, hash);
@@ -158,7 +170,7 @@ const SwapDetails = () => {
           </div>
 
           <div className={s.amountBlock}>
-            <p className={s.amountLabel}>You sent</p>
+            <p className={s.amountLabel}>{getSentLabel(transaction)}</p>
             <div className={s.amountRow}>
               <SwapCoinIcon
                 icon={fromDisplay.icon}

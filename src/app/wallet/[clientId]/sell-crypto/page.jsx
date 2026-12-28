@@ -4,6 +4,7 @@ import {FormControl, InputLabel, OutlinedInput} from '@mui/material';
 import styles from './SellCrypto.module.css';
 import {
   getSellCryptoLoading,
+  getSellCryptoOffersNote,
   getSellCryptoProviders,
 } from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
@@ -13,7 +14,7 @@ import {
   selectVisibleWallets,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {Formik} from 'formik';
-import React, {useCallback, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useSelector} from 'react-redux';
 import {shallowEqual, useDispatch} from 'react-redux';
 import ModalAddCoins from 'src/components/ModalAddCoins';
@@ -27,16 +28,18 @@ import {
   validateNumberInInput,
 } from 'dok-wallet-blockchain-networks/helper';
 import {
+  clearSellCryptoOffers,
   debounceFetchSellCryptoQuote,
+  endDetailsLookup,
   fetchSellCryptoPaymentDetails,
   fetchSellCryptoQuote,
   fetchSellCryptoUrl,
   initiateSellCryptoTransfer,
   setRequestDetails,
-  setSellCryptoLoading,
 } from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {currencySymbol} from 'src/data/currency';
 import {toast} from 'react-toastify';
+import {copyToClipboard} from 'utils/copyToClipboard';
 import {setCurrentTransferSuccess} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import {isHttpsLink, popupCenter} from 'src/utils/common';
 import {setRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
@@ -60,6 +63,7 @@ const SellCrypto = () => {
   const localCurrency = useSelector(getLocalCurrency);
   const coinOptions = useSelector(getUserCoinsOptions, shallowEqual);
   const cryptoProviders = useSelector(getSellCryptoProviders);
+  const offersNote = useSelector(getSellCryptoOffersNote);
   const isLoading = useSelector(getSellCryptoLoading);
   const dispatch = useDispatch();
   const [modalAddCoinsVisible, setModalAddCoinsVisible] = useState(false);
@@ -70,6 +74,12 @@ const SellCrypto = () => {
   const currentWalletClientId = useSelector(selectCurrentWalletClientId);
 
   const formikRef = useRef();
+
+  useEffect(() => {
+    // The offers of the last visit; no coin is picked yet.
+    dispatch(clearSellCryptoOffers());
+    return endDetailsLookup;
+  }, [dispatch]);
 
   const router = useRouter();
   const {clientId} = useParams();
@@ -93,6 +103,10 @@ const SellCrypto = () => {
         // the backend's there. Other providers' come from the backend.
         const resp = await dispatch(fetchSellCryptoPaymentDetails(data));
         handlePageLoadingClose();
+        if (resp?.payload?.superseded) {
+          // A newer sale took its place.
+          return;
+        }
         if (!resp?.payload?.ok) {
           toast.error(
             resp?.payload?.error || 'Some error occurred. Please retry',
@@ -225,7 +239,11 @@ const SellCrypto = () => {
   const onSubmit = useCallback(
     (values, isDebounce) => {
       const chainDetails = values?.selectedCoin?.options;
-      if (!chainDetails || !values.amount || values?.amount === '0') {
+      if (!chainDetails) {
+        return;
+      }
+      if (!values.amount || values?.amount === '0') {
+        dispatch(clearSellCryptoOffers());
         return;
       }
       const payload = {
@@ -238,7 +256,6 @@ const SellCrypto = () => {
         from_device: 'web',
       };
       if (isDebounce) {
-        dispatch(setSellCryptoLoading(true));
         dispatch(debounceFetchSellCryptoQuote(payload));
       } else {
         dispatch(fetchSellCryptoQuote(payload));
@@ -389,12 +406,11 @@ const SellCrypto = () => {
                   <div className={styles.rowView}>
                     <p className={styles.textStyle}>{'Wallet Address'}</p>
                     <button
-                      onClick={() => {
-                        navigator.clipboard.writeText(
-                          values?.selectedCoin?.options?.walletAddress || '',
-                        );
-                        toast.success('address copied');
-                      }}>
+                      onClick={() =>
+                        copyToClipboard(
+                          values?.selectedCoin?.options?.walletAddress,
+                        )
+                      }>
                       <div style={{fill: 'var(--background)'}}>
                         {copyIcon.copy}
                       </div>
@@ -405,9 +421,7 @@ const SellCrypto = () => {
                   </p>
                 </div>
               )}
-              <button className={styles.button} type='submit'>
-                {'Check Best Price'}
-              </button>
+              {!!offersNote && <p className={styles.text}>{offersNote}</p>}
               <div className={styles.btnList}>
                 {isLoading ? (
                   <div className={styles.flex1}>
