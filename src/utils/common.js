@@ -251,7 +251,7 @@ export const isValidBrowser = () => {
 const toCsvCell = value => {
   const text = value == null ? '' : String(value);
   const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  return /[",\r\n]/.test(safe) ? `"${safe.split('"').join('""')}"` : safe;
 };
 
 export const arrayToCsv = data => {

@@ -64,7 +64,11 @@ export const beforeSend = event => {
   }
   // On the server the name of a request: "GET /wallet/…".
   if (typeof event.transaction === 'string') {
-    event.transaction = event.transaction.replace(/\/.*$/s, routeOf);
+    const at = event.transaction.indexOf('/');
+    if (at !== -1) {
+      event.transaction =
+        event.transaction.slice(0, at) + routeOf(event.transaction.slice(at));
+    }
   }
   if (event.exception?.values) {
     event.exception.values.forEach(exception => {

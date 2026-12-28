@@ -244,7 +244,13 @@ const isGluedPhrase = letters => {
 };
 
 // The names in a list such as [{"word": "ladder", "id": 0}] or w1=ladder&w2=orbit.
-const FIELD_NAME = /[\p{L}_][\p{L}\d_]*["']?\s*[:=]/gu;
+// Read word by word: one pattern for "name and sign" would start again at each
+// letter of a long word. Digits in front of a name stay.
+const WORD_AND_SIGN = /([\p{L}\d_]+)(["']?\s*[:=])?/gu;
+const withoutFieldNames = text =>
+  text.replace(WORD_AND_SIGN, (all, word, sign) =>
+    sign && /[\p{L}_]/u.test(word) ? `${/^\d*/.exec(word)[0]} ` : all,
+  );
 
 const isMnemonic = input => {
   const text = input.toLowerCase();
@@ -252,7 +258,7 @@ const isMnemonic = input => {
   if (hasPhrase(tokens.map(phraseWord))) return true;
   if (hasPhrase(tokens.map(shortWord), MIN_UNUSUAL)) return true;
   if ((text.match(/[a-z]+/g) || []).some(isGluedPhrase)) return true;
-  const values = text.replace(FIELD_NAME, ' ').match(/[a-z]+/g) || [];
+  const values = withoutFieldNames(text).match(/[a-z]+/g) || [];
   if (hasPhrase(values.map(phraseWord))) return true;
   // The same without the labels, and once more with only the lines that list
   // phrase words: a phrase sent in parts has other messages between them.

@@ -19,6 +19,9 @@ import {rememberWhiteLabelForHost} from 'whitelabel/serverWhiteLabel';
 const isNextDynamicUsageError = error =>
   error?.digest === 'DYNAMIC_SERVER_USAGE';
 
+// An empty address is the page itself, with everything behind its "?".
+const THIS_PAGE = '';
+
 const roboto = Roboto({
   weight: ['400', '500', '700'],
   style: ['normal', 'italic'],
@@ -100,8 +103,7 @@ export default async function RootLayout({children}) {
           <div style={{textAlign: 'center', flex: 1}}>
             <h3>The wallet could not be loaded</h3>
             <p>Our server did not answer. Your wallets are safe.</p>
-            {/* An empty address is this page itself. */}
-            <a href=''>Try again</a>
+            <a href={THIS_PAGE}>Try again</a>
           </div>
         </body>
       )}
