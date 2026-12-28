@@ -118,6 +118,27 @@ describe('chatReducer', () => {
     expect(s.pending).toBeNull();
   });
 
+  // They can hold the first words of the phrase.
+  it.each([
+    ['here', [{type: 'clientSecret'}]],
+    [
+      'on the server',
+      [
+        {type: 'send', text: 'velvet copper'},
+        {type: 'answer', requestId: 3, outcome: 'secret_blocked'},
+      ],
+    ],
+  ])('sends no earlier turn again after a phrase was found %s', (_, end) => {
+    const s = run([
+      {type: 'send', text: 'ladder orbit'},
+      {type: 'answer', requestId: 1, outcome: 'answered', answer: 'ok'},
+      ...end,
+    ]);
+    expect(s.turns).toEqual([]);
+    const next = chatReducer(s, {type: 'send', text: 'next'});
+    expect(next.pending.history).toEqual([]);
+  });
+
   it('error adds an error message and keeps no turn', () => {
     const s = run([
       {type: 'send', text: 'q'},

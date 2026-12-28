@@ -10,6 +10,7 @@ import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/se
 import {toast} from 'react-toastify';
 import Image from 'next/image';
 import {setRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
+import {isShowVoteButton} from 'dok-wallet-blockchain-networks/helper';
 import styles from './StakingItem.module.css';
 
 const StakingItem = ({
@@ -41,7 +42,7 @@ const StakingItem = ({
           toast.error(
             'Already deactivating: Please wait until epoch end then you can withdraw.',
           );
-        } else if (item?.status) {
+        } else if (item?.status || isEvmChain) {
           const payload = {
             withdrawStaking: {
               selectedStake: item,
@@ -52,17 +53,12 @@ const StakingItem = ({
           };
           dispatch(setRouteStateData(payload));
           router.push(routes.coin.withdrawStaking());
-        } else if (isEvmChain) {
-          const payload = {
-            withdrawStaking: {
-              selectedStake: item,
-              ...(item?.status === 'inactive'
-                ? {isWithdrawStaking: true}
-                : {isDeactivateStaking: true}),
-            },
-          };
-          dispatch(setRouteStateData(payload));
-          router.push(routes.coin.withdrawStaking());
+        } else if (!isShowVoteButton(currentCoin?.chain_name)) {
+          // A Tron row is a vote, not an amount: TRX is unfrozen with the
+          // "Unstaking" button. Elsewhere the state of the row is not known.
+          toast.error(
+            'Status not loaded: The status of this stake could not be loaded. Please try again later.',
+          );
         }
       }}>
       <div

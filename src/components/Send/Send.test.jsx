@@ -9,16 +9,32 @@
  */
 import React from 'react';
 import {act, fireEvent, render, screen} from '@testing-library/react';
+import {copySecret} from 'utils/copySecret';
+import {showToast} from 'utils/toast';
+import {clearSelectedUTXOs} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import {refreshCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import SendScreen from '.';
 
 let mockDeposits;
+let mockMarks;
+let mockHasNativeCoin = true;
 jest.mock('react-redux', () => ({
   useSelector: selector => selector(),
   useDispatch: () => () => ({unwrap: async () => {}}),
 }));
 jest.mock('next/navigation', () => ({useRouter: () => ({push: jest.fn()})}));
 jest.mock('next/image', () => () => null);
-jest.mock('next/link', () => () => null);
+jest.mock(
+  'next/link',
+  () =>
+    function Link({href, onClick, children}) {
+      return (
+        <a href={href} onClick={onClick}>
+          {children}
+        </a>
+      );
+    },
+);
 jest.mock('src/hooks/useAppRoutes', () => ({
   useAppRoutes: () => ({
     coin: {sendFunds: () => '/send', receiveFunds: () => '/receive'},
@@ -28,6 +44,7 @@ jest.mock('utils/thunkErrors', () => ({reportThunkRejection: jest.fn()}));
 jest.mock(
   'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
   () => ({
+    checkIsNativeCoinAvailable: () => mockHasNativeCoin,
     getCurrentWalletIsAddMoreAddressPopupHidden: () => true,
     isImportWalletWithPrivateKey: () => false,
     selectCurrentCoin: () => ({
@@ -37,6 +54,7 @@ jest.mock(
       chain_name: 'bitcoin_lightning',
       address: 'user@spark',
       listOfUnClaimedDeposits: mockDeposits,
+      ...mockMarks,
     }),
   }),
 );
@@ -57,10 +75,20 @@ jest.mock('dok-wallet-blockchain-networks/service/bitcoinHdAddress', () => ({
 jest.mock('data/currency', () => ({currencySymbol: {}}));
 jest.mock('assets/images/send', () => ({__esModule: true, default: {}}));
 jest.mock('assets/images/icons', () => ({__esModule: true, default: {}}));
-jest.mock('utils/copySecret', () => ({}));
+jest.mock('utils/copySecret', () => ({
+  copySecret: jest.fn(),
+  SECRET_NOT_COPIED_TOAST: {title: 'not copied'},
+}));
+jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 jest.mock('components/GoBackButton', () => () => null);
 jest.mock('components/Loading', () => () => null);
-jest.mock('components/ModalConfirmTransaction', () => () => null);
+jest.mock(
+  'components/ModalConfirmTransaction',
+  () =>
+    function PasswordWindow({onSuccess}) {
+      return <button onClick={onSuccess}>password is right</button>;
+    },
+);
 jest.mock('components/AddressSelectorSheet', () => () => null);
 jest.mock('components/AddressSelectorTrigger', () => () => null);
 jest.mock('components/AddressTypeBadge', () => () => null);
@@ -103,4 +131,77 @@ it('shows no button without deposits', async () => {
   await open([]);
   expect(button()).toBeNull();
   expect(isWindowOpen()).toBe(false);
+});
+
+it('says that the balance could not be read', async () => {
+  mockMarks = {isBalanceUnread: true};
+  await open([]);
+  expect(screen.getByRole('status').textContent).toBe(
+    'The balance could not be updated. The amount shown may be wrong.',
+  );
+});
+
+it('says nothing after a refresh that worked', async () => {
+  mockMarks = {isBalanceUnread: false, isPriceUnread: false};
+  await open([]);
+  expect(screen.queryByRole('status')).toBeNull();
+});
+
+it('asks for the delegation, which shows the button to remove it', async () => {
+  await open([]);
+  expect(refreshCurrentCoin.mock.calls[0][0].isFetchDelegation).toBe(true);
+});
+
+describe('the private key', () => {
+  const copy = async (privateKey, isCopied) => {
+    mockMarks = {privateKey};
+    copySecret.mockResolvedValue(isCopied);
+    showToast.mockClear();
+    await open([]);
+    await act(async () =>
+      fireEvent.click(screen.getByText('password is right')),
+    );
+    return showToast.mock.lastCall?.[0]?.title;
+  };
+
+  it('says when the browser did not copy it', async () => {
+    expect(await copy('0xkey', false)).toBe('not copied');
+  });
+
+  it('says when it is not in memory', async () => {
+    expect(await copy(undefined, false)).toBe('Private key unavailable');
+  });
+
+  it('shows no error after a copy', async () => {
+    expect(await copy('0xkey', true)).toBeUndefined();
+  });
+});
+
+describe('Send', () => {
+  const press = async hasNativeCoin => {
+    mockHasNativeCoin = hasNativeCoin;
+    mockMarks = {chain_display_name: 'Ethereum', name: 'Tether'};
+    showToast.mockClear();
+    clearSelectedUTXOs.mockClear();
+    await open([]);
+    // false: the link was stopped.
+    return fireEvent.click(screen.getByText('Send'));
+  };
+  afterEach(() => {
+    mockHasNativeCoin = true;
+  });
+
+  it('opens the form', async () => {
+    expect(await press(true)).toBe(true);
+    expect(clearSelectedUTXOs).toHaveBeenCalledTimes(1);
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('says which coin is missing for the fee', async () => {
+    expect(await press(false)).toBe(false);
+    expect(showToast.mock.lastCall[0]).toMatchObject({
+      title: 'Require Ethereum chain',
+      message: 'You need to add Ethereum to send Tether',
+    });
+  });
 });

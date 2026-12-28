@@ -14,6 +14,10 @@ import PageTitle from 'components/PageTitle';
 import {setRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {setSelectedVotes} from 'dok-wallet-blockchain-networks/redux/staking/stakingSlice';
 import {
+  getRewardCoin,
+  getStakingNotice,
+} from 'dok-wallet-blockchain-networks/service/coinStaking';
+import {
   isEVMChain,
   isShowUnstakingButton,
   isShowVoteButton,
@@ -38,6 +42,7 @@ const StakingList = () => {
     return stakingInfo.find(item => item.label === 'disabled_unstaking')?.value;
   }, [stakingInfo]);
 
+  const stakingNotice = getStakingNotice(stakingInfo);
   const isShowUnstaking = isShowUnstakingButton(currentCoin?.chain_name);
   const isEvmChain = isEVMChain(currentCoin?.chain_name);
   const isShowVote = isShowVoteButton(currentCoin?.chain_name);
@@ -97,11 +102,6 @@ const StakingList = () => {
   );
   const handleClaimReward = useCallback(
     (rewardAmount, item) => {
-      const fiatAmount = multiplyBNWithFixed(
-        rewardAmount,
-        currentCoin?.currencyRate,
-        2,
-      );
       const payload = {
         withdrawStaking: {
           selectedStake: {
@@ -109,7 +109,7 @@ const StakingList = () => {
             validator_address: item?.validator_address,
             staking_address: item?.staking_address,
             amount: rewardAmount,
-            fiatAmount,
+            ...getRewardCoin(item?.reward, currentCoin),
           },
           isStakingRewards: true,
           hideResource: true,
@@ -118,7 +118,7 @@ const StakingList = () => {
       dispatch(setRouteStateData(payload));
       router.push(routes.coin.withdrawStaking());
     },
-    [currentCoin?.currencyRate, dispatch, router, routes],
+    [currentCoin, dispatch, router, routes],
   );
 
   const renderBoxItem = (title, value, buttonLabel, buttonValue, type) => {
@@ -216,6 +216,9 @@ const StakingList = () => {
             <p className={styles.errorTitle}>{unstakingDisableText}</p>
           )}
           <div className={styles.stakingTitle}>Active Staking</div>
+          {!!stakingNotice && (
+            <p className={styles.errorTitle}>{stakingNotice}</p>
+          )}
           <div className={styles.stakingItemWrapper}>
             {staking?.map((item, index) => (
               <StakingItem

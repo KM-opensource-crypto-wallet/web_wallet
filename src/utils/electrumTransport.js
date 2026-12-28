@@ -43,8 +43,9 @@ export const runElectrumQuery = async (op, payload = {}) => {
       // json.error verbatim, never a generic message: broadcast idempotency in
       // bitcoinDataSource matches the server's own wording ("already known",
       // "inputs missing or spent") to tell a landed broadcast from a failed one.
-      throw new Error(
-        json?.error || `web electrum ${op} failed (${resp.status})`,
+      throw Object.assign(
+        new Error(json?.error || `web electrum ${op} failed (${resp.status})`),
+        json?.notReached ? {notReached: true} : {},
       );
     }
     return reattachPrivateKeys(op, payload, json.result);

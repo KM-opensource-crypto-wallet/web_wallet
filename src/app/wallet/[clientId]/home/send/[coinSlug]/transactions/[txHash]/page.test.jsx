@@ -81,6 +81,21 @@ it('does not ask again for a settled transaction from the list', async () => {
   expect(fetchTransactionByHash).toHaveBeenCalledTimes(1);
 });
 
+// COMP for staked USDC.
+it('names the coin of a reward', async () => {
+  await open('SUCCESS', [
+    {
+      link: TX,
+      status: 'SUCCESS',
+      amount: '1.5',
+      date: Date.now(),
+      isStakingRewards: true,
+      rewardSymbol: 'COMP',
+    },
+  ]);
+  expect(document.body.textContent).toContain('1.5 COMP');
+});
+
 it.each([
   ['a payment that went back', 'RETURNED', 'Returned'],
   ['a failed payment', 'FAIL', 'Failed'],

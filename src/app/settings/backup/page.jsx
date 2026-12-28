@@ -5,6 +5,10 @@ import {
   selectVisibleWallets,
   getMasterClientId,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {
+  keepListedIds,
+  pickWalletsForBackup,
+} from 'dok-wallet-blockchain-networks/helper/backupSelection';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {currencySymbol} from 'data/currency';
 import {
@@ -250,8 +254,9 @@ const BackupPage = () => {
     setIsBackingUp(true);
 
     try {
-      const selectedWallets = allWallets.filter(w =>
-        selectedWalletIds.includes(w.clientId),
+      const selectedWallets = pickWalletsForBackup(
+        allWallets,
+        selectedWalletIds,
       );
 
       const formattedWallets = selectedWallets.map(w => ({
@@ -311,6 +316,8 @@ const BackupPage = () => {
         message: err?.message || 'An unexpected error occurred during backup.',
       });
     } finally {
+      // A wallet that left the list cannot be taken out of the selection by hand.
+      setSelectedWalletIds(ids => keepListedIds(allWallets, ids));
       setIsBackingUp(false);
     }
   };

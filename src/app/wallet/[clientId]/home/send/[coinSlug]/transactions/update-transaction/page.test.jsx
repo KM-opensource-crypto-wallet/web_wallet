@@ -7,7 +7,7 @@
  *   npx jest "src/app/wallet/\[clientId\]/home/send/\[coinSlug\]/transactions/update-transaction"
  */
 import React from 'react';
-import {render, screen} from '@testing-library/react';
+import {act, fireEvent, render, screen} from '@testing-library/react';
 import UpdateTransaction from './page';
 
 let mockData;
@@ -44,9 +44,6 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
 jest.mock('dok-wallet-blockchain-networks/helper', () => ({
   getCustomizePublicAddress: value => value,
   isCustomAddressNotSupportedChain: () => true,
-}));
-jest.mock('utils/validationSchema', () => ({
-  updateTransactionValidation: undefined,
 }));
 jest.mock('assets/images/icons', () => ({__esModule: true, default: {}}));
 jest.mock('components/PageTitle', () => () => null);
@@ -111,4 +108,13 @@ describe('UpdateTransaction buttons', () => {
       screen.queryByRole('button', {name: 'Speed up transaction'}),
     ).toBeNull();
   });
+});
+
+it('says what is wrong with a hash typed by hand', async () => {
+  mockData = {};
+  render(<UpdateTransaction />);
+  const field = screen.getByRole('textbox');
+  await act(async () => fireEvent.change(field, {target: {value: '0x123'}}));
+  await act(async () => fireEvent.blur(field));
+  expect(screen.getByText(/^This is not a transaction hash/)).toBeTruthy();
 });

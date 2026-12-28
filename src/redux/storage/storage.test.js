@@ -28,15 +28,17 @@ import {
 } from 'redux/storage/plainStorage';
 import {
   __resetSealedForTests,
+  dropStartedSaves,
   enableSealedWrites,
   getDroppedSealedWrites,
   isSealedReadable,
   isSealedWritable,
   listSealedKeys,
   readSealed,
-  sealStorage,
   sealedStorage,
+  sealStorage,
   unsealStorage,
+  writeSealed,
 } from 'redux/storage/sealedStorage';
 import {__resumeDatabasesForTests} from 'redux/storage/idb';
 import {plainKv, sealedKv, stateDatabase} from 'redux/storage/stateDb';
@@ -409,8 +411,10 @@ describe('web storage', () => {
         'dok-wallet-blockchain-networks/security/vaultCore',
       );
       let releaseFirst;
+      let stateKey;
       beforeEach(async () => {
-        unsealStorage(await deriveStateKey(generateDek()));
+        stateKey = await deriveStateKey(generateDek());
+        unsealStorage(stateKey);
         enableSealedWrites();
         // The first value takes longer to encrypt than the ones after it.
         const encrypt = vaultCore.encryptString;
@@ -445,6 +449,20 @@ describe('web storage', () => {
         setTimeout(releaseFirst, 20);
         await Promise.all([save, removal]);
         expect(await listSealedKeys()).toEqual([]);
+      });
+
+      it('a started save that is dropped never lands, the next one does', async () => {
+        const late = sealedStorage.setItem('persist:wallets', 'older');
+        await new Promise(resolve => setTimeout(resolve, 5));
+        dropStartedSaves('persist:wallets');
+        await writeSealed('persist:wallets', 'other tab', stateKey);
+        releaseFirst();
+        await late;
+        expect(await sealedStorage.getItem('persist:wallets')).toBe(
+          'other tab',
+        );
+        await sealedStorage.setItem('persist:wallets', 'newer');
+        expect(await sealedStorage.getItem('persist:wallets')).toBe('newer');
       });
 
       it('another key does not wait', async () => {

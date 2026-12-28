@@ -25,20 +25,10 @@ import {
   getExchangeAllowance,
   getExchangeAllowanceLoading,
 } from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSelectors';
-import {selectUserCoins} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {selectNativeBalance} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {getPickedGasPrice} from 'dok-wallet-blockchain-networks/helper/feesOptions';
 import ModalConfirmTransaction from 'components/ModalConfirmTransaction';
 import s from './ModalAllowanceInfo.module.css';
-
-const selectNativeBalance = (chainName, chainSymbol) => state => {
-  const allCoins = selectUserCoins(state);
-  const nativeCoin = allCoins.find(
-    item =>
-      item.symbol === chainSymbol &&
-      item.chain_name === chainName &&
-      item.type !== 'token',
-  );
-  return nativeCoin?.totalAmount || 0;
-};
 
 const ModalAllowanceInfo = ({
   source = 'staking',
@@ -53,6 +43,8 @@ const ModalAllowanceInfo = ({
   amount,
   chainName,
   chainSymbol,
+  // The wallet that pays, when it need not be the open one (a swap).
+  walletClientId,
 }) => {
   const dispatch = useDispatch();
   const isExchange = source === 'exchange';
@@ -65,7 +57,7 @@ const ModalAllowanceInfo = ({
     isExchange ? getExchangeAllowanceLoading : getStakingAllowanceLoading,
   );
   const nativeBalance = useSelector(
-    selectNativeBalance(chainName, chainSymbol),
+    selectNativeBalance({chainName, chainSymbol, walletClientId}),
   );
 
   const [selectedType, setSelectedType] = useState('manual');
@@ -132,11 +124,12 @@ const ModalAllowanceInfo = ({
 
   // Default custom gas price when feesOptions arrive, unless user picked custom.
   useEffect(() => {
-    if (
-      allowanceData?.feesOptions?.[0]?.gasPrice &&
-      selectedFeesTypeRef.current !== 'custom'
-    ) {
-      setCustomFees(allowanceData?.feesOptions?.[0]?.gasPrice);
+    const gasPrice = getPickedGasPrice(
+      allowanceData?.feesOptions,
+      selectedFeesTypeRef.current,
+    );
+    if (gasPrice && selectedFeesTypeRef.current !== 'custom') {
+      setCustomFees(gasPrice);
     }
   }, [allowanceData?.feesOptions]);
 
@@ -186,6 +179,9 @@ const ModalAllowanceInfo = ({
     if (!visible || (!isExchange && (!stakingProviderName || !amount))) {
       return;
     }
+    // A request of an earlier opening may still run; its answer is dropped, so
+    // this opening asks for itself.
+    isFetchingFeesRef.current = false;
     fetchEstimationFee();
     const interval = setInterval(() => {
       if (!isFetchingFeesRef.current && !isPauseCalculateFees.current) {
@@ -232,6 +228,13 @@ const ModalAllowanceInfo = ({
         isPauseCalculateFees.current = true;
         setSelectedFeesType('custom');
         selectedFeesTypeRef.current = 'custom';
+        // The price in the field is the one signed, so the fee shown is of
+        // that price too, whatever an estimate on its way answers.
+        if (customFees) {
+          dispatch(
+            updateFeesAction({gasPrice: customFees, convertedChainName}),
+          );
+        }
       } else {
         isPauseCalculateFees.current = false;
         setSelectedFeesType(type);
@@ -242,7 +245,7 @@ const ModalAllowanceInfo = ({
         }
       }
     },
-    [dispatch, convertedChainName, updateFeesAction],
+    [dispatch, convertedChainName, customFees, updateFeesAction],
   );
 
   const onChangeCustomFees = useCallback(
@@ -267,6 +270,8 @@ const ModalAllowanceInfo = ({
     isLoading ||
     approveLoading ||
     isFetchingFeesAgain ||
+    // Without a fee nothing is known about the price it would be sent with.
+    transactionFee == null ||
     insufficientBalance ||
     isInsufficientFeeBalance;
 

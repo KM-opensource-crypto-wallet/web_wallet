@@ -6,7 +6,7 @@ import {useSelector, useDispatch} from 'react-redux';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {
   calculateEstimateFee,
-  setCurrentTransferData,
+  updateCurrentTransferData,
 } from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import {currencySymbol} from 'data/currency';
 import {selectCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
@@ -21,6 +21,7 @@ import {
   validateNumber,
   validateNumberInInput,
 } from 'dok-wallet-blockchain-networks/helper';
+import {getCoinAmountFromFiat} from 'dok-wallet-blockchain-networks/helper/fiatAmount';
 import StakingItem from 'components/StakingItem';
 import {getRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/extraSelectors';
 import {setRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
@@ -46,6 +47,8 @@ const WithdrawStaking = () => {
   const isStakingRewards = currentRouteData?.isStakingRewards;
   const hideResource = currentRouteData?.hideResource;
   const currentCoin = useSelector(selectCurrentCoin);
+  // Rewards can be paid in another coin (COMP for staked USDC).
+  const rewardSymbol = selectedStake?.rewardSymbol;
   const localCurrency = useSelector(getLocalCurrency);
   const isValidatorSupport = useMemo(() => {
     return isValidatorSupportCreateStakingScreen(currentCoin?.chain_name);
@@ -175,16 +178,17 @@ const WithdrawStaking = () => {
         ? selectedProvider?.value || selectedStake?.validatorInfo?.name
         : selectedStake?.providerName || selectedStake?.validatorInfo?.name;
       dispatch(
-        setCurrentTransferData({
+        updateCurrentTransferData({
           validatorPubKey: selectedStake?.validator_address,
           stakingAddress: selectedStake?.staking_address,
           validatorName: selectedStake?.validatorInfo?.name,
           stakingProviderName,
           currentCoin,
           amount: validateBigNumberStr(amount),
-          isStakingRewards: isStakingRewards,
           resourceType: resourceType?.value,
+          isSendFunds: false,
           isMaxCheckbox: isEVMStaking && isMaxCheckbox,
+          rewardSymbol,
         }),
       );
       dispatch(
@@ -277,13 +281,17 @@ const WithdrawStaking = () => {
               <div className={styles.title}>Staking Amount</div>
               <div className={styles.box}>
                 <div className={styles.boxTitle}>{availableAmount}</div>
-                <div className={styles.boxTitle}>{currentCoin?.symbol}</div>
+                <div className={styles.boxTitle}>
+                  {rewardSymbol || currentCoin?.symbol}
+                </div>
               </div>
               <div className={styles.box}>
-                <div className={styles.boxBalance}>
-                  {currencySymbol[localCurrency] || ''}
-                  {availableAmountCurrency}
-                </div>
+                {!rewardSymbol && (
+                  <div className={styles.boxBalance}>
+                    {currencySymbol[localCurrency] || ''}
+                    {availableAmountCurrency}
+                  </div>
+                )}
               </div>
               <div
                 style={{
@@ -357,53 +365,56 @@ const WithdrawStaking = () => {
                     <div className={styles.textConfirm}>{errors.amount}</div>
                   )}
                 </div>
-                <div className={styles.boxInput}>
-                  <div className={styles.listTitle}>Fiat Staking Amount</div>
-                  <div className={styles.inputView}>
-                    <InputField
-                      label={`Enter ${localCurrency} amount for staking`}
-                      name='currencyAmount'
-                      inputSx={{
-                        color: errors.currencyAmount
-                          ? 'red'
-                          : 'var(--borderActiveColor)',
-                      }}
-                      inputError={errors.currencyAmount}
-                      onChange={event => {
-                        const tempValues = validateNumberInInput(
-                          event.target.value,
-                          2,
-                        );
-                        const tempAmount = new BigNumber(tempValues)
-                          .dividedBy(new BigNumber(currentCoin?.currencyRate))
-                          .toFixed(
-                            currentCoin?.decimal
-                              ? Number(currentCoin?.decimal)
-                              : 8,
+                {!rewardSymbol && (
+                  <div className={styles.boxInput}>
+                    <div className={styles.listTitle}>Fiat Staking Amount</div>
+                    <div className={styles.inputView}>
+                      <InputField
+                        label={`Enter ${localCurrency} amount for staking`}
+                        name='currencyAmount'
+                        inputSx={{
+                          color: errors.currencyAmount
+                            ? 'red'
+                            : 'var(--borderActiveColor)',
+                        }}
+                        inputError={errors.currencyAmount}
+                        onChange={event => {
+                          const tempValues = validateNumberInInput(
+                            event.target.value,
+                            2,
                           );
-                        const localErrors = checkError(tempAmount, tempValues);
-                        setState({
-                          ...state,
-                          amount: tempAmount,
-                          currencyAmount: tempValues,
-                          errors: localErrors,
-                        });
-                      }}
-                      disableTextInput={disableTextInput}
-                      value={currencyAmount}
-                      maxBtnClick={() => {
-                        setState({
-                          ...state,
-                          amount: availableAmount,
-                          currencyAmount: availableAmountCurrency,
-                        });
-                      }}
-                    />
+                          const tempAmount = getCoinAmountFromFiat(
+                            tempValues,
+                            currentCoin?.currencyRate,
+                            currentCoin?.decimal,
+                          );
+                          const localErrors = checkError(
+                            tempAmount,
+                            tempValues,
+                          );
+                          setState({
+                            ...state,
+                            amount: tempAmount,
+                            currencyAmount: tempValues,
+                            errors: localErrors,
+                          });
+                        }}
+                        disableTextInput={disableTextInput}
+                        value={currencyAmount}
+                        maxBtnClick={() => {
+                          setState({
+                            ...state,
+                            amount: availableAmount,
+                            currencyAmount: availableAmountCurrency,
+                          });
+                        }}
+                      />
+                    </div>
+                    {errors.amount && (
+                      <div className={styles.textConfirm}>{errors.amount}</div>
+                    )}
                   </div>
-                  {errors.amount && (
-                    <div className={styles.textConfirm}>{errors.amount}</div>
-                  )}
-                </div>
+                )}
                 {isEVMStaking && stakingProviderList.length > 0 && (
                   <div className={styles.boxInput}>
                     <div className={styles.listTitle}>Staking Provider</div>

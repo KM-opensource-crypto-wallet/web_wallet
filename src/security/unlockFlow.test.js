@@ -37,6 +37,7 @@ import {
   sealedStorage,
 } from 'redux/storage/sealedStorage';
 
+jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 jest.mock('services/logger', () => ({
   addBreadcrumb: jest.fn(),
   captureError: jest.fn(),
@@ -123,8 +124,16 @@ jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => {
         const found = state.allWallets.find(w => w.clientId === clientId);
         found.hideSettings = {...settings, isHidden: true};
       },
+      clearLastCoinScanData: (state, {payload}) => {
+        state.allWallets.find(
+          w => w.clientId === payload.clientId,
+        ).lastCoinsScanTimestamp = null;
+      },
       setWallets: (state, {payload}) => {
         state.allWallets = payload;
+      },
+      setCurrentWalletClientId: (state, {payload}) => {
+        state.currentWalletClientId = payload;
       },
     },
   });
@@ -168,6 +177,8 @@ jest.mock('redux/store', () => {
     reducer: cr({
       wallets: pr(walletsConfig, walletsSlice.reducer),
       auth: auth.reducer,
+      coinSync: (state = {coinsWithBalance: []}, {type, payload}) =>
+        type === 'test/coinSync' ? payload : state,
     }),
     middleware: gdm =>
       gdm({serializableCheck: false}).prepend(vaultSync.middleware),
@@ -326,7 +337,7 @@ describe('web unlock flow', () => {
     expect(isSealedWritable()).toBe(false);
   });
 
-  it('refuses to finish unlocking when a persisted wallet has no keys', async () => {
+  it('refuses to finish unlocking when the vault has the keys of no wallet', async () => {
     vault.lock();
     __resetSealedForTests();
     const {store} = require('redux/store');
@@ -337,8 +348,9 @@ describe('web unlock flow', () => {
     const {
       setWallets,
     } = require('dok-wallet-blockchain-networks/redux/wallets/walletsSlice');
-    // Vault holds nothing for w2.
-    await vault.unlockWithPassword('pw');
+    // Vault holds nothing at all.
+    const before = await vault.unlockWithPassword('pw');
+    await vault.saveSecrets({v: 1, wallets: {}});
     const stateKey = await vault.getStateKey();
     const {writeSealed} = require('redux/storage/sealedStorage');
     await writeSealed(
@@ -359,7 +371,7 @@ describe('web unlock flow', () => {
       store.dispatch(unlockWithPassword('pw')),
     ).rejects.toMatchObject({
       code: 'missing_secrets',
-      clientIds: ['w2'],
+      clientIds: ['w1', 'w2'],
     });
     // Nothing half-open is left behind: no keys in the store, the sealed
     // adapter closed again, the vault locked. The rehydrated (secret-free)
@@ -373,6 +385,9 @@ describe('web unlock flow', () => {
     expect(after.some(w => w.phrase || w.coins?.some(c => c.privateKey))).toBe(
       false,
     );
+    await vault.unlockWithPassword('pw');
+    await vault.saveSecrets(before);
+    vault.lock();
   });
 
   it('signs in and hides again a wallet whose hiding the saved list lost', async () => {
@@ -468,9 +483,21 @@ describe('web unlock flow', () => {
     store.dispatch(setWallets([]));
     captureError.mockClear();
 
-    await expect(
-      store.dispatch(unlockWithPassword('pw')),
-    ).rejects.toMatchObject({code: 'missing_secrets', clientIds: ['w2', 'w3']});
+    await plainKv.set('storage.schemaVersion', 2);
+
+    // The wallet that has its keys opens; the others are named.
+    await store.dispatch(unlockWithPassword('pw'));
+    expect(store.getState().auth.isVaultUnlocked).toBe(true);
+    // The old storage stays: it can hold their keys.
+    expect(await plainKv.get('storage.schemaVersion')).toBe(2);
+    expect(store.getState().wallets.allWallets[0].phrase).toBe(MNEMONIC);
+    const {showToast} = require('utils/toast');
+    expect(showToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Wallet keys are missing',
+        message: expect.stringContaining('"Ghost", "Imported"'),
+      }),
+    );
 
     expect(captureError).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -532,6 +559,9 @@ describe('web unlock flow', () => {
 
     const {disconnectAllLightning} = require('myWallet/lightningSessions');
     disconnectAllLightning.mockClear();
+    // One that never answers must not hold up the lock (nor the message to
+    // the other tabs after it).
+    disconnectAllLightning.mockReturnValueOnce(new Promise(() => {}));
     await store.dispatch(lockSession());
     // Lightning connections hold the phrases too.
     expect(disconnectAllLightning).toHaveBeenCalledTimes(1);
@@ -559,6 +589,38 @@ describe('web unlock flow', () => {
     await store.dispatch(lockWithOtherTab());
     expect(store.getState()).toBe(before);
     await store.dispatch(unlockWithPassword('pw'));
+  });
+
+  it('a scan whose coins were not added yet can be made again after a lock', async () => {
+    const {store} = require('redux/store');
+    const {
+      unlockWithPassword,
+      lockSession,
+      __resetUnlockFlowForTests,
+    } = require('security/unlockFlow');
+    const {
+      setWallets,
+    } = require('dok-wallet-blockchain-networks/redux/wallets/walletsSlice');
+    const scanned = clientId => ({
+      ...wallet,
+      clientId,
+      lastCoinsScanTimestamp: 123,
+    });
+    store.dispatch(setWallets([scanned('w1'), scanned('w2')]));
+    store.dispatch({
+      type: 'test/coinSync',
+      payload: {coinsWithBalance: [{}], syncingWalletClientId: 'w1'},
+    });
+    await store.dispatch(lockSession());
+    store.dispatch({type: 'test/coinSync', payload: {coinsWithBalance: []}});
+    // What was saved: the page can be loaded again before the sign-in.
+    __resetUnlockFlowForTests();
+    store.dispatch(setWallets([]));
+    await store.dispatch(unlockWithPassword('pw'));
+    expect(
+      store.getState().wallets.allWallets.map(w => w.lastCoinsScanTimestamp),
+    ).toEqual([null, 123]);
+    store.dispatch(setWallets([wallet]));
   });
 
   it('stopForWipe drops the keys and writes nothing any more', async () => {

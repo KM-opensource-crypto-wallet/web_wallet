@@ -32,14 +32,41 @@ describe('mergeBackupWallets', () => {
     expect(merged[0].coins).toEqual([{chain_name: 'bitcoin'}]);
   });
 
-  it('matches an older entry without a client ID by name and chain', () => {
+  it('matches an older entry without a client ID by name, chain and key', () => {
+    const phrase = 'phrase of id-a';
     const merged = mergeBackupWallets(
-      [wallet('', 'Main Wallet')],
+      [wallet('', 'Main Wallet', {phrase})],
       [wallet('id-a', 'Main Wallet')],
     );
-
     expect(merged).toHaveLength(1);
     expect(merged[0].clientId).toBe('id-a');
+
+    const byKey = {phrase: '', privateKey: '0x1'};
+    expect(
+      mergeBackupWallets(
+        [wallet('', 'Main Wallet', byKey)],
+        [wallet('id-k', 'Main Wallet', byKey)],
+      ).map(w => w.clientId),
+    ).toEqual(['id-k']);
+  });
+
+  it('keeps an older entry without a client ID that holds another key', () => {
+    const merged = mergeBackupWallets(
+      [
+        wallet('', 'Main Wallet'),
+        wallet('', 'Main Wallet', {phrase: '', privateKey: '0x1'}),
+      ],
+      [
+        wallet('id-a', 'Main Wallet'),
+        wallet('id-k', 'Main Wallet', {phrase: '', privateKey: '0x2'}),
+      ],
+    );
+    expect(merged.map(w => w.phrase || w.privateKey)).toEqual([
+      'phrase of Main Wallet',
+      '0x1',
+      'phrase of id-a',
+      '0x2',
+    ]);
   });
 
   it('prefers the exact client ID over an older entry with the same name', () => {

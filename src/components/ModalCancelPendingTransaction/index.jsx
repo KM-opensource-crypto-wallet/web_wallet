@@ -81,6 +81,12 @@ const PendingTransactionDialog = ({
                 {currencySymbol[localCurrency] + fiatEstimateFee}
               </div>
             </div>
+          ) : pendingTransferData?.error ? (
+            <p className={styles.checkNotice}>
+              {
+                'The network fee could not be worked out. Close this window and try again.'
+              }
+            </p>
           ) : null}
         </div>
         {!!check && (

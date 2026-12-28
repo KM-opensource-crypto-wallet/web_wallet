@@ -37,6 +37,7 @@ import {
 import {
   getExchange,
   getExchangeApproveLoading,
+  getExchangePermitAllowanceLoading,
   getExchangePermitApproveLoading,
   selectProviderRows,
   selectIsQuoteFetching,
@@ -52,6 +53,7 @@ import {
   fetchExchangeAllowance,
   fetchExchangePermitAllowance,
   fetchExchangeQuotes,
+  fetchSwapMaxAmount,
   fetchPairMinimums,
   refreshExchangeFromBalance,
   setExchangeFields,
@@ -66,11 +68,16 @@ import {
   validateNumberInInput,
 } from 'dok-wallet-blockchain-networks/helper';
 import {
+  getAvailableAmount,
+  getKeptBackNote,
+} from 'dok-wallet-blockchain-networks/helper/availableAmount';
+import {
   buildExchangePairKey,
   createDebounced,
   getSmartDefaultAmount,
   getSwapCoinDetails,
 } from 'dok-wallet-blockchain-networks/helper/exchangeHelpers';
+import {getSlippageProblem} from 'dok-wallet-blockchain-networks/helper/slippage';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {currencySymbol} from 'data/currency';
 import {setCurrentTransferSuccess} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
@@ -104,6 +111,7 @@ const Exchange = () => {
     slippage,
     lastQuotedAmount,
     selectedFromWallet,
+    openWalletClientId,
     fromBalanceLoading,
   } = useSelector(getExchange);
   const providerRows = useSelector(selectProviderRows);
@@ -114,6 +122,9 @@ const Exchange = () => {
   const exchangeApproveLoading = useSelector(getExchangeApproveLoading);
   const exchangePermitApproveLoading = useSelector(
     getExchangePermitApproveLoading,
+  );
+  const exchangePermitAllowanceLoading = useSelector(
+    getExchangePermitAllowanceLoading,
   );
   const localCurrency = useSelector(getLocalCurrency);
   const fiatSymbol = currencySymbol[localCurrency] || '$';
@@ -167,29 +178,36 @@ const Exchange = () => {
   );
 
   const getCoinDetails = useCallback(
-    option => getSwapCoinDetails({option, allWallets, currentWalletClientId}),
+    (option, chosen) =>
+      getSwapCoinDetails({option, allWallets, currentWalletClientId, chosen}),
     [allWallets, currentWalletClientId],
   );
 
+  // `chosen`: the wallet picked before, when the same coin is taken over (see
+  // getSwapCoinDetails).
   const onChangeFromValues = useCallback(
-    item => {
+    (item, chosen) => {
       const {possibleCoinDetails, selectedCoinDetails, selectedWalletDetails} =
-        getCoinDetails(item);
+        getCoinDetails(item, chosen);
       dispatch(
         setExchangeFields({
           selectedCoinFromOptions: item,
           possibleFromCoin: possibleCoinDetails,
           selectedFromAsset: selectedCoinDetails,
           selectedFromWallet: selectedWalletDetails,
+          openWalletClientId: currentWalletClientId,
         }),
       );
     },
-    [getCoinDetails, dispatch],
+    [getCoinDetails, dispatch, currentWalletClientId],
   );
 
   const onChangeToValues = useCallback(
-    item => {
-      const {possibleCoinDetails, selectedCoinDetails} = getCoinDetails(item);
+    (item, chosen) => {
+      const {possibleCoinDetails, selectedCoinDetails} = getCoinDetails(
+        item,
+        chosen,
+      );
       const customPayload = {
         label: 'Custom',
         value: 'Custom',
@@ -200,11 +218,15 @@ const Exchange = () => {
           selectedCoinToOptions: item,
           possibleToCoins: [...possibleCoinDetails, customPayload],
           selectedToAsset: selectedCoinDetails,
+          openWalletClientId: currentWalletClientId,
         }),
       );
     },
-    [dispatch, getCoinDetails],
+    [dispatch, getCoinDetails, currentWalletClientId],
   );
+
+  const chosenFrom = {walletClientId: selectedFromWallet?.clientId};
+  const chosenTo = {address: selectedToAsset?.address};
 
   const onSelectCoin = useCallback(
     (item, direction) => {
@@ -265,11 +287,15 @@ const Exchange = () => {
     (() => {
       setIsQuoteLocked(false);
     })();
+    const isSameWallet = openWalletClientId === currentWalletClientId;
     if (selectedCoinToOptions) {
-      onChangeToValues(selectedCoinToOptions);
+      onChangeToValues(selectedCoinToOptions, isSameWallet ? chosenTo : null);
     }
     if (selectedCoinFromOptions) {
-      onChangeFromValues(selectedCoinFromOptions);
+      onChangeFromValues(
+        selectedCoinFromOptions,
+        isSameWallet ? chosenFrom : null,
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -353,15 +379,15 @@ const Exchange = () => {
     [dispatch, possibleToCoins],
   );
 
-  const onFlip = useCallback(() => {
+  const onFlip = () => {
     const fromOption = structuredClone(selectedCoinToOptions);
     const toOption = structuredClone(selectedCoinFromOptions);
     const newAmountFrom = validateNumber(amountTo) ? `${amountTo}` : '';
     if (fromOption) {
-      onChangeFromValues(fromOption);
+      onChangeFromValues(fromOption, chosenTo);
     }
     if (toOption) {
-      onChangeToValues(toOption);
+      onChangeToValues(toOption, chosenFrom);
     }
     dispatch(
       setExchangeFields({
@@ -375,23 +401,40 @@ const Exchange = () => {
     if (newAmountFrom) {
       debouncedFetchQuotes(newAmountFrom);
     }
-  }, [
-    dispatch,
-    amountTo,
-    selectedCoinFromOptions,
-    selectedCoinToOptions,
-    onChangeFromValues,
-    onChangeToValues,
-    debouncedFetchQuotes,
-  ]);
+  };
+
+  // Without the part the network keeps in the account (XRP, Stellar).
+  const availableFrom = getAvailableAmount({
+    totalAmount: selectedFromAsset?.totalAmount,
+    minimumBalance: selectedFromAsset?.minimumBalance,
+  });
+
+  // What the open slippage field holds; null while it is closed.
+  const [slippageDraft, setSlippageDraft] = React.useState(null);
+  // MAX of a network's own coin keeps the fee back, which has to be asked for.
+  const [isMaxLoading, setIsMaxLoading] = useState(false);
+  const onSelectMax = useCallback(async () => {
+    setIsMaxLoading(true);
+    const amount = await dispatch(fetchSwapMaxAmount())
+      .unwrap()
+      .catch(() => null);
+    setIsMaxLoading(false);
+    if (amount !== null) {
+      handleAmountChange(amount);
+    }
+  }, [dispatch, handleAmountChange]);
 
   const onSelectFraction = useCallback(
     fraction => {
-      const balance = new BigNumber(selectedFromAsset?.totalAmount ?? NaN);
+      const balance = new BigNumber(availableFrom);
       if (!balance.isFinite() || balance.lte(0)) {
         return;
       }
-      const decimals = Math.min(Number(selectedFromAsset?.decimal) || 8, 8);
+      if (fraction === 1 && selectedFromAsset?.type !== 'token') {
+        onSelectMax();
+        return;
+      }
+      const decimals = Math.min(Number(selectedFromAsset?.decimal ?? 8), 8);
       const amount = balance
         .multipliedBy(fraction)
         .decimalPlaces(decimals, BigNumber.ROUND_DOWN)
@@ -400,8 +443,10 @@ const Exchange = () => {
     },
     [
       handleAmountChange,
-      selectedFromAsset?.totalAmount,
+      onSelectMax,
+      availableFrom,
       selectedFromAsset?.decimal,
+      selectedFromAsset?.type,
     ],
   );
 
@@ -449,8 +494,7 @@ const Exchange = () => {
     new BigNumber(minimumValue).gt(amountFromBN)
   );
   const isBalanceLess =
-    amountFromBN.isFinite() &&
-    new BigNumber(selectedFromAsset?.totalAmount ?? 0).lt(amountFromBN);
+    amountFromBN.isFinite() && new BigNumber(availableFrom).lt(amountFromBN);
   const isCustomAddressRequire = customOption === 'Custom' && !customAddress;
 
   const balanceDisplay = validateNumber(selectedFromAsset?.totalAmount)
@@ -467,6 +511,9 @@ const Exchange = () => {
   // a rateId/provider that belongs to the previous amount.
   const isQuoteStaleForAmount = amountFrom !== lastQuotedAmount;
 
+  const slippageProblem =
+    slippageDraft === null ? '' : getSlippageProblem(slippageDraft);
+
   // The amounts and provider of a quote outlive a coin that was switched off.
   const isButtonDisabled =
     !selectedFromAsset?.symbol ||
@@ -478,7 +525,9 @@ const Exchange = () => {
     isBalanceLess ||
     isCustomAddressRequire ||
     isQuoteFetching ||
+    isMaxLoading ||
     isQuoteStaleForAmount ||
+    !!slippageProblem ||
     !!quoteError;
 
   // Permit2 exists only on EVM; the allowance (approve) flow covers both
@@ -499,11 +548,18 @@ const Exchange = () => {
     const fromSymbolText = selectedFromAsset?.symbol?.toUpperCase() || '';
     if (!selectedFromAsset?.symbol || !selectedToAsset?.symbol) {
       disabledReason = {text: 'Select the coins you want to swap.'};
+    } else if (isMaxLoading) {
+      disabledReason = {
+        text: 'Working out the largest amount…',
+        transient: true,
+      };
     } else if (!validateNumber(amountFrom)) {
       disabledReason = {text: 'Enter an amount to swap.'};
     } else if (isBalanceLess) {
       disabledReason = {
-        text: `You don't have enough ${fromSymbolText}. Your balance is ${balanceDisplay} ${fromSymbolText}.`,
+        text: `You don't have enough ${fromSymbolText}. Your balance is ${balanceDisplay} ${fromSymbolText}. ${getKeptBackNote(
+          selectedFromAsset,
+        )}`.trim(),
       };
     } else if (isMinimumValueGreater) {
       disabledReason = {
@@ -515,6 +571,8 @@ const Exchange = () => {
       disabledReason = {
         text: 'Enter the address that will receive the funds.',
       };
+    } else if (slippageProblem) {
+      disabledReason = {text: slippageProblem};
     } else if (isQuoteFetching || isQuoteStaleForAmount) {
       disabledReason = {text: 'Fetching the latest quote…', transient: true};
     } else if (quoteError) {
@@ -672,15 +730,18 @@ const Exchange = () => {
     [dispatch, finishToTransfer],
   );
 
-  const refreshPaused =
+  // Nothing on the form may change while the order, or the approval for it,
+  // is under way: the confirm screen would show the change, not the order.
+  const isFormLocked =
     isPreparingAllowance ||
     exchangeApproveLoading ||
-    exchangePermitApproveLoading ||
-    allowanceModalVisible ||
-    permitModalVisible;
+    exchangePermitAllowanceLoading ||
+    exchangePermitApproveLoading;
+  const refreshPaused =
+    isFormLocked || allowanceModalVisible || permitModalVisible;
 
   return (
-    <div className={s.container}>
+    <div className={s.container} inert={isFormLocked}>
       <div className={s.headerRow}>
         <h3 className={s.pageTitle}>Swap</h3>
         <button
@@ -714,10 +775,10 @@ const Exchange = () => {
         onChangeAmount={handleAmountChange}
         onPressCoin={() => coinSelectorSheetRef.current?.present('from')}
         hasError={isBalanceLess}>
-        {new BigNumber(selectedFromAsset?.totalAmount ?? 0).gt(0) && (
+        {new BigNumber(availableFrom).gt(0) && (
           <AmountChips
             onSelectFraction={onSelectFraction}
-            disabled={fromBalanceLoading}
+            disabled={fromBalanceLoading || isMaxLoading}
           />
         )}
       </SwapCard>
@@ -808,22 +869,29 @@ const Exchange = () => {
           {' Add coins to this wallet'}
         </button>
       </p>
-      {!!selectedExchangeChain &&
-        (backendSlippage !== undefined && backendSlippage !== null
-          ? true
-          : !!slippage) && (
-          <div className={s.detailsCard}>
-            <SlippageEditor
-              slippage={slippage}
-              backendSlippage={backendSlippage}
-              onCommit={onCommitSlippage}
-            />
-          </div>
-        )}
+      {/* A value the user set stays here also when no provider can swap with
+      it: else it could not be changed back. */}
+      {((backendSlippage !== undefined && backendSlippage !== null) ||
+        !!slippage ||
+        slippageDraft !== null) && (
+        <div className={s.detailsCard}>
+          <SlippageEditor
+            slippage={slippage}
+            backendSlippage={backendSlippage}
+            onCommit={onCommitSlippage}
+            onDraftChange={setSlippageDraft}
+          />
+        </div>
+      )}
       <ProviderList
         rows={providerRows}
         isFetching={isQuoteFetching}
         error={quoteError}
+        isAsked={
+          !!selectedFromAsset &&
+          !!selectedToAsset &&
+          !!validateNumber(amountFrom)
+        }
         onRetry={onRefreshQuotes}
         onPressProvider={onPressProvider}
         fromSymbol={selectedFromAsset?.symbol?.toUpperCase()}
@@ -835,7 +903,7 @@ const Exchange = () => {
       />
       <div className={s.boxFooter}>
         <p className={s.footerText}>
-          {`Swap services are available through third-party API provider (${exchangeProvidersText}).`}
+          {`Swap services are available through third-party API ${exchangeProvidersText ? `provider (${exchangeProvidersText})` : 'providers'}.`}
         </p>
         {customOption === 'Custom' && (
           <p className={s.warningText}>
@@ -899,6 +967,7 @@ const Exchange = () => {
           availableAmount={selectedFromAsset?.totalAmount}
           chainName={selectedFromAsset?.chain_name}
           chainSymbol={selectedFromAsset?.chain_symbol}
+          walletClientId={selectedFromWallet?.clientId}
           approveLoading={exchangeApproveLoading}
           onContinue={onAllowanceContinue}
         />
@@ -912,6 +981,7 @@ const Exchange = () => {
           availableAmount={selectedFromAsset?.totalAmount}
           chainName={selectedFromAsset?.chain_name}
           chainSymbol={selectedFromAsset?.chain_symbol}
+          walletClientId={selectedFromWallet?.clientId}
           approveLoading={exchangePermitApproveLoading}
           onContinue={onPermitAllowanceContinue}
         />

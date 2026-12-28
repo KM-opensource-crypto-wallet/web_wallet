@@ -1,4 +1,8 @@
 import {sha256} from 'js-sha256';
+import {
+  getCoinSlug,
+  isSameSlug,
+} from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
 
 export async function generateSHA256ForCoins(coins, isEVMChain) {
   const coinData = Array.isArray(coins) ? coins : [];
@@ -242,10 +246,33 @@ export const isValidBrowser = () => {
     return true;
   }
 };
+// A value with a comma, a quote or a line break stands in quotes. A table
+// program reads a text that starts with one of these signs as a formula.
+const toCsvCell = value => {
+  const text = value == null ? '' : String(value);
+  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+
 export const arrayToCsv = data => {
-  const headers = Object.keys(data[0]);
-  const rows = data.map(row => Object.values(row).join(','));
+  const headers = Object.keys(data?.[0] ?? {});
+  const rows = (data ?? []).map(row =>
+    headers.map(header => toCsvCell(row[header])).join(','),
+  );
   return [headers.join(','), ...rows].join('\n');
+};
+
+/** The coins whose name or symbol has the text; all of them without one. */
+export const filterCoinsByText = (coins, text) => {
+  const list = Array.isArray(coins) ? coins : [];
+  const query = text?.trim().toLowerCase();
+  return query
+    ? list.filter(
+        coin =>
+          coin?.name?.toLowerCase()?.includes(query) ||
+          coin?.symbol?.toLowerCase()?.includes(query),
+      )
+    : list;
 };
 
 // Function to trigger CSV download
@@ -261,36 +288,30 @@ export const downloadCsv = arrayData => {
   document.body.removeChild(link);
 };
 
-// URL identifier for a coin: `${chain_name}-${symbol}`, lower-cased, e.g.
-// `ethereum-usdt`. Returns null for a missing coin so callers can test for
-// "no coin" instead of matching the string "undefined-undefined".
-export const getCoinSlug = coin =>
-  coin ? `${coin?.chain_name}-${coin?.symbol}`.toLowerCase() : null;
+export {getCoinSlug};
 
 export const findCoinBySlug = (coins, slug) =>
-  (slug && coins?.find(coin => getCoinSlug(coin) === slug)) || null;
+  coins?.find(coin => isSameSlug(getCoinSlug(coin), slug)) || null;
 
-// Resolves the legacy `currency=` deep-link value. Accepts every form ever
+// The coins a legacy `currency=` deep-link value fits. Accepts every form ever
 // emitted: `chain_name:symbol` (ethereum:ETH), the older `chain_symbol:symbol`
-// (ETH:USDT), and the current slug form (ethereum-usdt). Case-insensitive.
+// (ETH:USDT, one coin of each network with that symbol), and the current slug
+// form (ethereum-usdt). Case-insensitive.
 // Mirrors the matching in the submodule's searchCoinFromCurrency thunk.
-export const findCoinByCurrency = (coins, currency) => {
+export const findCoinsByCurrency = (coins, currency) => {
   const value = currency?.trim().toLowerCase();
-  if (!value) {
-    return null;
+  if (!value || !coins) {
+    return [];
   }
-  return (
-    coins?.find(coin => {
-      const byChainName = `${coin?.chain_name}:${coin?.symbol}`.toLowerCase();
-      const byChainSymbol =
-        `${coin?.chain_symbol}:${coin?.symbol}`.toLowerCase();
-      return (
-        value === byChainName ||
-        value === byChainSymbol ||
-        value === getCoinSlug(coin)
-      );
-    }) || null
-  );
+  return coins.filter(coin => {
+    const byChainName = `${coin?.chain_name}:${coin?.symbol}`.toLowerCase();
+    const byChainSymbol = `${coin?.chain_symbol}:${coin?.symbol}`.toLowerCase();
+    return (
+      value === byChainName ||
+      value === byChainSymbol ||
+      isSameSlug(getCoinSlug(coin), value)
+    );
+  });
 };
 
 export const getActiveNavSegment = pathname => {
@@ -301,7 +322,16 @@ export const getActiveNavSegment = pathname => {
   return `/${segments[1]}`;
 };
 
-export const allPublicRoutes = ['/auth/learn-reset/'];
+// Open without an account and while locked, for every brand.
+export const allPublicRoutes = [
+  '/auth/learn-reset/',
+  // The way back from Google: every load starts locked, and the login page
+  // would come up without a word about the failed sign-in.
+  '/auth/error/',
+  '/auth/error',
+  '/logout/',
+  '/logout',
+];
 
 export const publicRoutes = [
   '/masterclick-privacy-policy/',

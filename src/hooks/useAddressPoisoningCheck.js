@@ -1,6 +1,9 @@
 import {useCallback, useState} from 'react';
 import {useSelector} from 'react-redux';
-import {findLookalikeAddress} from 'dok-wallet-blockchain-networks/helper/addressPoisoning';
+import {
+  findLookalikeAddress,
+  toUsualEvmAddress,
+} from 'dok-wallet-blockchain-networks/helper/addressPoisoning';
 import {getSentAddressHistory} from 'dok-wallet-blockchain-networks/redux/sentAddressHistory/sentAddressHistorySelectors';
 
 /**
@@ -27,7 +30,7 @@ const useAddressPoisoningCheck = chain_name => {
       });
       if (lookalikeAddress) {
         setPoisonWarning({
-          suspiciousAddress: resolvedToAddress,
+          suspiciousAddress: toUsualEvmAddress(resolvedToAddress),
           matchedAddress: lookalikeAddress,
           onConfirm: proceed,
         });

@@ -14,7 +14,7 @@ import GoBackButton from 'components/GoBackButton';
 import {getAppIcon} from 'whitelabel/whiteLabelInfo';
 
 const PrivacyMode = () => {
-  const currentWalletName = useSelector(selectCurrentWallet)?.walletName;
+  const currentWalletId = useSelector(selectCurrentWallet)?.clientId;
   const visibleWallets = useSelector(selectVisibleWallets);
   const dispatch = useDispatch();
 
@@ -41,7 +41,7 @@ const PrivacyMode = () => {
                       src={getAppIcon()}
                     />
 
-                    {item?.walletName === currentWalletName && (
+                    {item?.clientId === currentWalletId && (
                       <span className={s.badge}>&#10004;</span>
                     )}
                   </div>

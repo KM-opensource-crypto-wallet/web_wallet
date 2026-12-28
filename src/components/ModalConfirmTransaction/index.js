@@ -12,7 +12,7 @@ import React, {
 // import myStyles from './ModalConfirmTransactionStyles';
 // import {Formik} from 'formik';
 import {
-  secretAccessWaitMessage,
+  secretAccessMessage,
   verifySecretAccessPassword,
 } from 'security/secretAccess';
 // import {IS_IOS, useFloatingHeight} from 'dok-wallet-blockchain-networks/service/dimensions';
@@ -117,20 +117,16 @@ const ModalConfirmTransaction = ({
     setVerifying(true);
     const opening = openingRef.current;
     try {
-      const {ok, waitSeconds} = await verifySecretAccessPassword(
-        values.currentPassword,
-      );
+      const answer = await verifySecretAccessPassword(values.currentPassword);
       if (opening !== openingRef.current) {
         return;
       }
-      if (ok) {
+      if (answer.ok) {
         setWaitMessage(null);
         triggerSuccess();
       } else {
         setWrong(true);
-        setWaitMessage(
-          waitSeconds > 0 ? secretAccessWaitMessage(waitSeconds) : null,
-        );
+        setWaitMessage(secretAccessMessage(answer));
       }
     } catch (e) {
       console.error('Error verifying password', e);

@@ -17,6 +17,17 @@ export const TERMINAL_EXCHANGE_STATUSES = [
   'refunded',
 ];
 
+// Above the amount of the coin given. Without a hash the payment may still be
+// out (its report can fail), so it is never called "not paid".
+export const getSentLabel = ({from_tx_hash, status} = {}) => {
+  if (from_tx_hash || status === 'completed' || status === 'refunded') {
+    return 'You sent';
+  }
+  return TERMINAL_EXCHANGE_STATUSES.includes(status)
+    ? 'No payment seen'
+    : 'No payment seen yet';
+};
+
 export const truncateExchangeAmount = amount => {
   if (amount === null || amount === undefined || amount === '') {
     return '';

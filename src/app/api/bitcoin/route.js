@@ -32,9 +32,15 @@ export async function POST(req) {
     // log rather than an issue.
     logger.warn('electrum.server_failed', {op, message: e?.message});
     // The message is passed through verbatim: the browser's broadcast
-    // idempotency check matches on the server's own wording.
+    // idempotency check matches on the server's own wording. `notReached`
+    // says that no Electrum server got the request.
     return NextResponse.json(
-      {ok: false, error: e?.message || 'electrum error', op},
+      {
+        ok: false,
+        error: e?.message || 'electrum error',
+        op,
+        notReached: e?.notReached,
+      },
       {status: 502},
     );
   }

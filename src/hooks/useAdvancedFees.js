@@ -5,7 +5,11 @@ import {
   getTransferData,
   getTransferDataFeesOptions,
 } from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSelector';
-import {updateFees} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import {
+  keepShownFees,
+  updateFees,
+} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import {getPickedGasPrice} from 'dok-wallet-blockchain-networks/helper/feesOptions';
 import {
   GAS_CURRENCY,
   isEip1559Chain,
@@ -55,11 +59,15 @@ const useAdvancedFees = ({
     if (selectedFeesTypeRef.current === 'custom') {
       return;
     }
-    if (feesOptions?.[0]?.gasPrice) {
+    const gasPrice = getPickedGasPrice(
+      feesOptions,
+      selectedFeesTypeRef.current,
+    );
+    if (gasPrice) {
       // Anonymous function: the react-hooks compiler lint flags setState calls
       // made directly in an effect body; the same update here is accepted.
       (() => {
-        setCustomFees(feesOptions?.[0]?.gasPrice);
+        setCustomFees(gasPrice);
       })();
     }
   }, [feesOptions]);
@@ -100,9 +108,16 @@ const useAdvancedFees = ({
   const onSelectFeesType = useCallback(
     (type, gasPrice) => {
       setFeesType(type);
+      if (type === 'custom') {
+        // Custom starts from the fee on screen: an estimate still on its way
+        // must not put another one in its place.
+        dispatch(keepShownFees());
+        return;
+      }
       // Presets pass no tip, so the slice keeps the market tip from the
       // latest estimate and the next poll refreshes both cap and tip.
-      if (type !== 'custom' && gasPrice) {
+      if (gasPrice) {
+        setCustomFees(gasPrice);
         dispatch(updateFees({gasPrice, convertedChainName}));
       }
     },

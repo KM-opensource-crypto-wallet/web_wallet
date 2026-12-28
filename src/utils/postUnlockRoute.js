@@ -1,8 +1,12 @@
 import {
-  selectAllWallets,
+  hasVisibleWallet,
   selectCurrentWalletClientId,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
-import {walletRoutes} from 'utils/routes';
+import {
+  getSellCryptoRequestDetails,
+  getSellCryptoTransferDetails,
+} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
+import {stripTrailingSlash, walletRoutes} from 'utils/routes';
 
 export const RESET_WALLET_ROUTE = '/auth/reset-wallet';
 
@@ -29,6 +33,29 @@ export const sameOriginUrl = raw => {
   }
 };
 
+// Pages that show a payment made on the page before. A lock and a reload both
+// drop it (with the copy of the paying wallet in it), so the way back goes to
+// that page. Except for a sale: its order is made at the provider and waits for
+// the coins, so its confirm page is filled in again (Login).
+const SALE_PAGE = /\/sell-crypto\/confirm$/;
+const PAYMENT_PAGES = [
+  [/\/swap\/confirm$/, '/swap'],
+  [SALE_PAGE, '/sell-crypto'],
+  [/\/home\/confirm-batch$/, '/home'],
+  [/\/confirm-staking$/, '/staking-list'],
+  [/\/send-funds\/transfer$/, '/send-funds'],
+  [/\/transactions\/update-transaction$/, '/transactions'],
+];
+const isWaitingSale = (state, pathname) =>
+  SALE_PAGE.test(stripTrailingSlash(pathname)) &&
+  !!getSellCryptoTransferDetails(state)?.depositAddress &&
+  !!getSellCryptoRequestDetails(state)?.selectedFromWallet;
+const withoutPaymentPage = pathname => {
+  const path = stripTrailingSlash(pathname);
+  const page = PAYMENT_PAGES.find(([ending]) => ending.test(path));
+  return page ? path.replace(page[0], page[1]) : pathname;
+};
+
 /**
  * Where Login goes once the vault is unlocked.
  *
@@ -36,10 +63,12 @@ export const sameOriginUrl = raw => {
  * The sealed wallets slice only rehydrates during that unlock, so selector
  * values captured at render time (before the click) always say "no wallets"
  * on a fresh page load and would send an existing account to reset-wallet.
+ *
+ * Someone who has hidden wallets only creates or imports one first, too: the
+ * home page would open a hidden one.
  */
 export const resolvePostUnlockRoute = (state, searchParams) => {
-  const allWallets = selectAllWallets(state);
-  if (!allWallets?.length) {
+  if (!hasVisibleWallet(state)) {
     return {route: RESET_WALLET_ROUTE, hasWallet: false, replayed: false};
   }
   // Re-serialised, never interpolated: the values are decoded, so a `&`, `=`
@@ -51,10 +80,15 @@ export const resolvePostUnlockRoute = (state, searchParams) => {
     forwarded.forEach((value, key) =>
       redirectUrl.searchParams.append(key, value),
     );
+    const resumesSale = isWaitingSale(state, redirectUrl.pathname);
+    const pathname = resumesSale
+      ? redirectUrl.pathname
+      : withoutPaymentPage(redirectUrl.pathname);
     return {
-      route: `${redirectUrl.pathname}${redirectUrl.search}${redirectUrl.hash}`,
+      route: `${pathname}${redirectUrl.search}${redirectUrl.hash}`,
       hasWallet: true,
       replayed: true,
+      resumesSale,
     };
   }
   const base = walletRoutes.home(selectCurrentWalletClientId(state));
