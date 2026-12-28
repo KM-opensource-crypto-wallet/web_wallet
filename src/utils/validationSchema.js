@@ -113,7 +113,7 @@ export const validationSchemaOTC = Yup.object().shape({
   address1: Yup.string().required('Address 1 is required'),
   city: Yup.string().required('City/State is required'),
   zipcode: Yup.string().required('Postal Code is required'),
-  country: Yup.string().required('County is required'),
+  country: Yup.string().required('Country is required'),
 });
 
 export const modalAddTokenValidation = Yup.object().shape({
@@ -228,7 +228,13 @@ export const getValidationSchemaForCreateStaking = (
 };
 
 export const updateTransactionValidation = Yup.object().shape({
-  tx: Yup.string().required('amount cannot be empty'),
+  tx: Yup.string()
+    .trim()
+    .required('Enter the transaction hash')
+    .matches(
+      /^0x[0-9a-fA-F]{64}$/,
+      'This is not a transaction hash. It starts with 0x and has 66 characters.',
+    ),
 });
 
 export const validationSchemaBackupPasswordCreate = Yup.object().shape({

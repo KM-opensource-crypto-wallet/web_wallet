@@ -887,6 +887,11 @@ const Exchange = () => {
         rows={providerRows}
         isFetching={isQuoteFetching}
         error={quoteError}
+        isAsked={
+          !!selectedFromAsset &&
+          !!selectedToAsset &&
+          !!validateNumber(amountFrom)
+        }
         onRetry={onRefreshQuotes}
         onPressProvider={onPressProvider}
         fromSymbol={selectedFromAsset?.symbol?.toUpperCase()}
@@ -898,7 +903,7 @@ const Exchange = () => {
       />
       <div className={s.boxFooter}>
         <p className={s.footerText}>
-          {`Swap services are available through third-party API provider (${exchangeProvidersText}).`}
+          {`Swap services are available through third-party API ${exchangeProvidersText ? `provider (${exchangeProvidersText})` : 'providers'}.`}
         </p>
         {customOption === 'Custom' && (
           <p className={s.warningText}>

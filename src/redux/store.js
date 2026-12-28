@@ -145,7 +145,15 @@ const PLAIN_PERSIST_CONFIGS = {
   [authSlice.name]: makePersistConfig(authSlice, plainStorage, {
     blacklist: AUTH_PERSIST_BLACKLIST,
   }),
-  [settingsSlice.name]: makePersistConfig(settingsSlice, plainStorage),
+  // What older versions kept of the payment request page: an address, readable
+  // without the password.
+  [settingsSlice.name]: makePersistConfig(settingsSlice, plainStorage, {
+    blacklist: [
+      'paymentUrlCoin',
+      'paymentUrlAmount',
+      'paymentUrlCurrencyAmount',
+    ],
+  }),
 };
 
 const SLICES_BY_NAME = Object.fromEntries(

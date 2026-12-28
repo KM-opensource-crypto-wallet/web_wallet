@@ -16,7 +16,7 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import {getIsVaultUnlocked} from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import {chatReducer, initialState} from './chatState';
 import {getStarters, mapResponse, send} from './supportChatApi';
-import {findSecret} from './secretDetector';
+import {findSecret, isWordList} from './secretDetector';
 import {getRoutePattern} from './policy';
 import ChatBody from './ChatBody';
 import {ChatIcon, LinkHostsContext, NavigateContext} from './ChatParts';
@@ -200,13 +200,21 @@ const SupportChat = () => {
       const message = input.trim();
       if (!message || state.pending) return;
       setInput('');
-      if (findSecret(message)) {
-        dispatch({type: 'clientSecret'});
+      // Also together with what was typed before: a phrase can come in parts.
+      const typed = state.messages
+        .filter(({role, text}) => role === 'user' && text)
+        .map(({text}) => text);
+      const kind =
+        findSecret(message) ||
+        findSecret([...typed, message].join('\n')) ||
+        (state.isPhraseSeen && isWordList(message) ? 'mnemonic' : null);
+      if (kind) {
+        dispatch({type: 'clientSecret', kind});
         return;
       }
       dispatch({type: 'send', text: message});
     },
-    [input, state.pending],
+    [input, state.pending, state.messages, state.isPhraseSeen],
   );
 
   if (!visible) return null;

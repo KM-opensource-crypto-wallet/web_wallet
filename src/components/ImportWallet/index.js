@@ -12,6 +12,7 @@ import {
 import {useDispatch} from 'react-redux';
 import {validateMnemonic} from 'bip39';
 import GoBackButton from '../GoBackButton';
+import {withImportMark} from 'utils/importLink';
 import {fetchWordsStartingWith} from 'dok-wallet-blockchain-networks/helper';
 import englishMnemonics from 'bip39/src/wordlists/english.json';
 const ImportWallet = () => {
@@ -34,7 +35,7 @@ const ImportWallet = () => {
         dispatch(setPrivateKey(null));
         dispatch(setChainName(null));
         const pathname = `/${path.split('/')[1]}`;
-        const searchParamsStr = `${searchParams ? `?${searchParams}` : ''}`;
+        const searchParamsStr = withImportMark(searchParams);
         if (pathname === '/auth') {
           router.push(`/auth/create-wallet${searchParamsStr}`);
         } else {

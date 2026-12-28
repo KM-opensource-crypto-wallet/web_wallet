@@ -3,7 +3,7 @@ import React from 'react';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import {getCustomizePublicAddress} from 'dok-wallet-blockchain-networks/helper';
-import {showToast} from 'utils/toast';
+import {copyToClipboard} from 'utils/copyToClipboard';
 import s from './ExchangeDetailRow.module.css';
 
 // Label/value row for the details card. `copyable` shortens the value and
@@ -32,9 +32,7 @@ const ExchangeDetailRow = ({
       onPress();
       return;
     }
-    navigator.clipboard?.writeText(stringValue).then(() => {
-      showToast({type: 'successToast', title: 'Copied to clipboard'});
-    });
+    copyToClipboard(stringValue, 'Copied to clipboard');
   };
 
   return (

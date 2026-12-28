@@ -28,7 +28,10 @@ import {
 import {useRouter, useSearchParams} from 'next/navigation';
 import ModalSend from 'components/ModalSend';
 import ModalDelegation from 'components/ModalDelegation';
-import {revokeDelegation} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
+import {
+  refreshCurrentCoin,
+  revokeDelegation,
+} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {getChain} from 'dok-wallet-blockchain-networks/cryptoChain';
 import {
   isNameSupportChain,
@@ -178,6 +181,10 @@ const SendFunds = () => {
   const [isDelegationModalVisible, setIsDelegationModalVisible] =
     useState(false);
   const [isDelegationLoading, setIsDelegationLoading] = useState(false);
+  // The address whose removal is on its way: a second one would only cost
+  // another fee.
+  const [removalSentFor, setRemovalSentFor] = useState(null);
+  const addressKey = `${currentCoin?.chain_name}:${currentCoin?.address}`;
   const dispatch = useDispatch();
   const formikRef = useRef(null);
   // Whether the link's memo was taken out of the form because the recipient
@@ -768,6 +775,7 @@ const SendFunds = () => {
         </Formik>
 
         {currentCoin?.isDelegationAvailable &&
+          removalSentFor !== addressKey &&
           isEip7702SupportedChain(currentCoin?.chain_name) && (
             <button
               className={s.button}
@@ -793,18 +801,32 @@ const SendFunds = () => {
           onConfirm={async () => {
             setIsDelegationLoading(true);
             try {
-              await dispatch(revokeDelegation()).unwrap();
-              showToast({
-                type: 'successToast',
-                title: 'Delegation Removed',
-                message: 'EIP-7702 delegation has been successfully revoked.',
-              });
+              const {status} = await dispatch(revokeDelegation()).unwrap();
+              if (status === 'pending') {
+                setRemovalSentFor(addressKey);
+              }
+              showToast(
+                status === 'pending'
+                  ? {
+                      type: 'successToast',
+                      title: 'Removal submitted',
+                      message: 'It should finish within a minute.',
+                    }
+                  : {
+                      type: 'successToast',
+                      title: 'Delegation Removed',
+                      message:
+                        'EIP-7702 delegation has been successfully revoked.',
+                    },
+              );
+              // Only for the button; it says nothing about the removal itself.
+              await dispatch(refreshCurrentCoin({isFetchDelegation: true}));
             } catch (e) {
               console.error('Error revoking delegation', e);
               showToast({
                 type: 'errorToast',
                 title: 'Failed to Remove Delegation',
-                message: 'Something went wrong. Please try again.',
+                message: e?.message,
               });
             } finally {
               setIsDelegationLoading(false);

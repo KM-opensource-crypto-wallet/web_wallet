@@ -47,6 +47,14 @@
   overflow-x: hidden;
 }
 
+.uncheckedNote {
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-family: var(--font-roboto);
+  color: var(--gray);
+}
+
 .resultsHeader {
   margin: 0;
   padding: 8px 16px;

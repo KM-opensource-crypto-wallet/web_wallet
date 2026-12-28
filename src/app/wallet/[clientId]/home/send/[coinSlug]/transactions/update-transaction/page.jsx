@@ -64,7 +64,7 @@ const UpdateTransaction = () => {
 
   const onSubmit = useCallback(
     values => {
-      dispatch(fetchTransactionData({txHash: values?.tx}));
+      dispatch(fetchTransactionData({txHash: values?.tx?.trim()}));
     },
     [dispatch],
   );
@@ -290,7 +290,7 @@ const UpdateTransaction = () => {
                 </FormControl>
 
                 {errors.tx && touched.tx && (
-                  <p className={styles.errorText}>{errors.fullname}</p>
+                  <p className={styles.errorText}>{errors.tx}</p>
                 )}
               </>
             );

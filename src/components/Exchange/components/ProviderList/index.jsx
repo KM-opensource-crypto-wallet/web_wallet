@@ -13,6 +13,7 @@ const ProviderList = ({
   rows,
   isFetching,
   error,
+  isAsked,
   onRetry,
   onPressProvider,
   fromSymbol,
@@ -70,8 +71,9 @@ const ProviderList = ({
       ) : (
         <div className={s.stateBox}>
           <p className={s.stateText}>
-            There are no offers for this pair and amount now. Try another
-            amount, coin or network, or try again later.
+            {isAsked
+              ? 'There are no offers for this pair and amount now. Try another amount, coin or network, or try again later.'
+              : 'Choose two coins and an amount to see the offers.'}
           </p>
         </div>
       )}

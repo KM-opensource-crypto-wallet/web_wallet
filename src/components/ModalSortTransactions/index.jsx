@@ -16,7 +16,12 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import s from './ModalSortTransactions.module.css';
 import {useDispatch, useSelector} from 'react-redux';
-import {selectCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {
+  getPendingTransactions,
+  getPendingTransactionsWithKey,
+  selectCurrentCoin,
+} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {isPendingPaymentOfCoin} from 'dok-wallet-blockchain-networks/helper/pendingPayment';
 import {
   refreshCurrentCoin,
   setPendingTransactions,
@@ -70,6 +75,7 @@ const ModalSortTransactions = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
   const currentCoin = useSelector(selectCurrentCoin);
+  const pendingTransactions = useSelector(getPendingTransactions);
   const dispatch = useDispatch();
 
   const handleSubmit = () => {
@@ -90,15 +96,14 @@ const ModalSortTransactions = ({
       symbol: currentCoin?.symbol,
       address: currentCoin?.address,
     });
-    dispatch(setPendingTransactions({key, value: []}));
+    // Two tokens of one symbol share this list: those of the other one stay.
+    const others = getPendingTransactionsWithKey(
+      pendingTransactions,
+      key,
+    ).filter(saved => !isPendingPaymentOfCoin(saved, currentCoin));
+    dispatch(setPendingTransactions({key, value: others}));
     dispatch(refreshCurrentCoin({fetchTransaction: true}));
-  }, [
-    currentCoin?.address,
-    currentCoin?.chain_name,
-    currentCoin?.symbol,
-    dispatch,
-    hideModal,
-  ]);
+  }, [currentCoin, dispatch, hideModal, pendingTransactions]);
 
   const style = {
     position: 'absolute',

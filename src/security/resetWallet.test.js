@@ -18,6 +18,7 @@ jest.mock('dok-wallet-blockchain-networks/service/walletconnect', () => ({
 }));
 jest.mock('myWallet/lightningSessions', () => ({
   disconnectAllLightning: async () => mockSteps.push('lightning'),
+  removeLightningStorage: async () => mockSteps.push('delete:lightning'),
 }));
 jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
   resetWallet: () => ({type: 'wallets/resetWallet'}),
@@ -52,6 +53,7 @@ describe('resetWalletAllTabs', () => {
       'save:list',
       'save:vault',
       'tell:reset_done',
+      'delete:lightning',
     ]);
   });
 });

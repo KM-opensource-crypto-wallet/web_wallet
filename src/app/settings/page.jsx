@@ -279,7 +279,7 @@ const Settings = ({navigation}) => {
               </p>
               <p className={s.btnText}>
                 {
-                  'Send crash and error reports to Sentry so we can find and fix problems.'
+                  'Send crash and error reports to Sentry so we can find and fix problems. Where this site uses Google Analytics, this also turns it on; it sees which pages you open.'
                 }
               </p>
             </div>

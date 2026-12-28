@@ -14,7 +14,7 @@ import {setRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/
 import {currencySymbol} from 'data/currency';
 import dayjs from 'dayjs';
 import PageTitle from 'components/PageTitle';
-import {showToast} from 'utils/toast';
+import {copyToClipboard} from 'utils/copyToClipboard';
 import s from './TransactionDetails.module.css';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import TrendingDownIcon from '@mui/icons-material/TrendingDown';
@@ -55,13 +55,7 @@ const STATUS_CONFIG = {
 
 const CopyRow = ({value}) => {
   const stringValue = typeof value === 'string' ? value : undefined;
-  const handleCopy = () => {
-    if (stringValue) {
-      navigator.clipboard?.writeText(stringValue).then(() => {
-        showToast({type: 'successToast', title: 'Copied to clipboard'});
-      });
-    }
-  };
+  const handleCopy = () => copyToClipboard(stringValue, 'Copied to clipboard');
   return (
     <button className={s.rowValueRow} onClick={handleCopy}>
       <span className={s.rowValue}>

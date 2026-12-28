@@ -17,16 +17,20 @@ import {
   calculateEstimateFee,
   updateCurrentTransferData,
 } from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import {getTransferData} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSelector';
 import {selectCurrentCoin} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {showToast} from 'utils/toast';
 import {validateNumber} from 'dok-wallet-blockchain-networks/helper';
 import {
   fetchValidatorByChain,
   onAddVotes,
   onChangeVotes,
   onMinusVotes,
+  setSelectedVotes,
 } from 'dok-wallet-blockchain-networks/redux/staking/stakingSlice';
 import {
   countSelectedVotes,
+  isSameVotes,
   getSelectedVotes,
   getStakingLoading,
   getStakingValidatorsByChain,
@@ -59,7 +63,18 @@ const VoteStaking = () => {
     }
     return 0;
   }, [currentCoin]);
+  // The votes on the network: Next only enables after the user changed them.
   const [initialSelectedVotes, setInitialSelectedVotes] = useState(null);
+  // Back from the confirm page the store still has the chosen votes (the
+  // staking list empties them). The new list would replace them. Votes of
+  // another address do not count.
+  const transferCoin = useSelector(getTransferData)?.currentCoin;
+  const [votesBefore] = useState(
+    transferCoin?.address === currentCoin?.address &&
+      transferCoin?.chain_name === currentCoin?.chain_name
+      ? selectedVotes
+      : null,
+  );
   const router = useRouter();
   const routes = useAppRoutes();
 
@@ -73,15 +88,43 @@ const VoteStaking = () => {
   const dispatch = useDispatch();
 
   useEffect(() => {
-    dispatch(fetchValidatorByChain({chain_name: currentCoin?.chain_name}));
+    let isOpen = true;
+    dispatch(fetchValidatorByChain({chain_name: currentCoin?.chain_name}))
+      .unwrap()
+      .then(({selectedVotes: networkVotes, validators: newList}) => {
+        if (!isOpen) {
+          return;
+        }
+        setInitialSelectedVotes(networkVotes ?? {});
+        const chosen = Object.entries(votesBefore ?? {}).filter(([, votes]) =>
+          Number(votes),
+        );
+        // Only a validator of the new list can get a vote.
+        const listed = new Set(
+          newList?.[currentCoin?.chain_name]?.map(
+            item => item?.validatorAddress,
+          ),
+        );
+        const kept = chosen.filter(([address]) => listed.has(address));
+        if (kept.length) {
+          dispatch(setSelectedVotes(Object.fromEntries(kept)));
+        }
+        // Without any validator the thunk has already said so.
+        if (listed.size && kept.length < chosen.length) {
+          showToast({
+            type: 'warningToast',
+            title: 'Some votes were removed',
+            message:
+              'Their validators are not in the list now. Please check your votes.',
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isOpen = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch]);
-
-  // Snapshot the votes as first seen once loading is done, so Next only
-  // enables after the user changes something.
-  if (!isLoading && !initialSelectedVotes && selectedVotes) {
-    setInitialSelectedVotes(selectedVotes);
-  }
 
   const handleSubmitForm = async values => {
     const selectedValidators = Object.keys(selectedVotes);
@@ -201,7 +244,8 @@ const VoteStaking = () => {
   }
   const isValid =
     availableAmount >= selectedTotal &&
-    JSON.stringify(initialSelectedVotes) !== JSON.stringify(selectedVotes) &&
+    !!initialSelectedVotes &&
+    !isSameVotes(initialSelectedVotes, selectedVotes) &&
     selectedTotal > 0;
 
   return (
@@ -258,7 +302,7 @@ const VoteStaking = () => {
           initialLoad={false}
           pageStart={1}
           loadMore={onEndReached}
-          hasMore={validators.length !== validatorsList.length}
+          hasMore={!searchQuery && validators.length !== validatorsList.length}
           loader={
             <div className={styles.loader} key={0}>
               <Loading />

@@ -53,6 +53,9 @@ const TabAddCoinsGroup = () => {
 
   const isFetching = useRef(false);
   const isSearchFetching = useRef(false);
+  // The scroller listens again only after a render, and a page that failed
+  // changes nothing on the screen.
+  const [, setAskedPages] = useState(0);
 
   useEffect(() => {
     dispatch(fetchGroupCoins(queryPayload.current));
@@ -85,6 +88,7 @@ const TabAddCoinsGroup = () => {
         .unwrap()
         .catch(reportThunkRejection({area: 'coins', op: 'fetch_groups'}));
       isFetching.current = false;
+      setAskedPages(count => count + 1);
     } else if (
       !isSearchFetching.current &&
       isSearchGroupCoinsAvailable &&
@@ -100,6 +104,7 @@ const TabAddCoinsGroup = () => {
         .unwrap()
         .catch(reportThunkRejection({area: 'coins', op: 'search_groups'}));
       isSearchFetching.current = false;
+      setAskedPages(count => count + 1);
     }
   }, [dispatch, isAvailable, isSearchGroupCoinsAvailable, searchQuery]);
 

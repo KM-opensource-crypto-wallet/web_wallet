@@ -9,6 +9,7 @@
 import React from 'react';
 import {act, fireEvent, render, screen} from '@testing-library/react';
 import {getChain} from 'dok-wallet-blockchain-networks/cryptoChain';
+import {setPrivateKey} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import ImportWalletByPrivateKey from '.';
 
 const mockPush = jest.fn();
@@ -46,11 +47,11 @@ jest.mock('../SelectInput', () => {
   return SelectInput;
 });
 
-const importKey = async chain => {
+const importKey = async (chain, key = '5Kkey') => {
   getChain.mockReturnValue(chain);
   render(<ImportWalletByPrivateKey />);
   fireEvent.click(screen.getByText('choose'));
-  fireEvent.change(screen.getByRole('textbox'), {target: {value: '5Kkey'}});
+  fireEvent.change(screen.getByRole('textbox'), {target: {value: key}});
   await act(async () => {
     fireEvent.click(screen.getByRole('button', {name: 'Import'}));
   });
@@ -79,5 +80,14 @@ it('says "Invalid privateKey" on a network without such a reason', async () => {
 
 it('goes on with a right key', async () => {
   await importKey({isValidPrivateKey: () => true});
-  expect(mockPush).toHaveBeenCalledWith('/wallets/create-wallet');
+  expect(mockPush).toHaveBeenCalledWith('/wallets/create-wallet?import=1');
+});
+
+it('takes a key that was copied with a space or a line break', async () => {
+  const chain = {
+    isValidPrivateKey: jest.fn(({privateKey}) => privateKey === '5Kkey'),
+  };
+  await importKey(chain, ' 5Kkey \n');
+  expect(setPrivateKey).toHaveBeenLastCalledWith('5Kkey');
+  expect(mockPush).toHaveBeenCalledTimes(1);
 });

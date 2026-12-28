@@ -82,3 +82,20 @@ describe('POST /api/drive/backup', () => {
     expect(mockDrive.files.delete).not.toHaveBeenCalled();
   });
 });
+
+it('says that the Drive is full instead of asking to sign in again', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  mockDrive.files.list.mockResolvedValue({data: {files: []}});
+  mockDrive.files.create.mockRejectedValueOnce(
+    Object.assign(new Error('full'), {
+      status: 403,
+      response: {
+        data: {error: {errors: [{reason: 'storageQuotaExceeded'}]}},
+      },
+    }),
+  );
+  const res = await post();
+  console.error.mockRestore();
+  expect(res.status).toBe(507);
+  expect((await res.json()).code).toBe('DRIVE_FULL');
+});
