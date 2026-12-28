@@ -31,3 +31,19 @@ it('hands over the typed votes', () => {
   rerender(row(12));
   expect(input.value).toBe('12');
 });
+
+it('does not keep the validator it showed before', () => {
+  const onPressAdd = jest.fn();
+  const row = (validatorAddress, name) => (
+    <ValidatorItem
+      item={{validatorAddress, name}}
+      selectedVotes={{}}
+      onPressAdd={onPressAdd}
+    />
+  );
+  const {rerender} = render(row('T1', 'First'));
+  rerender(row('T2', 'Second'));
+  expect(screen.queryByText('First')).toBeNull();
+  fireEvent.click(screen.getAllByRole('button')[1]);
+  expect(onPressAdd).toHaveBeenCalledWith('T2');
+});

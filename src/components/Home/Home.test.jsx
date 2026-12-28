@@ -2,17 +2,20 @@
  * @jest-environment jsdom
  *
  * A refresh of the balances leaves the search of the coin list as it is, on
- * the home page and in Manage coins.
+ * the home page and in Manage coins. The home page reads a balance it could not
+ * read again when the internet is back.
  *
  *   npx jest src/components/Home/Home.test.jsx
  */
 import React from 'react';
 import {act, fireEvent, render, screen} from '@testing-library/react';
+import {refreshCoins} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import ManageCoins from 'src/app/wallet/[clientId]/manage-coins/page';
 import Home from '.';
 
 let mockCoins;
 let mockUpdate;
+let mockOpenWallet = null;
 // Every coin list of the store is `mockCoins`; a refresh gives a new one.
 jest.mock('react-redux', () => ({
   shallowEqual: jest.fn(),
@@ -41,7 +44,7 @@ jest.mock(
     isBatchDelegationExposed: () => false,
     isImportWalletWithPrivateKey: () => false,
     selectCoinsForCurrentWallet: () => mockCoins,
-    selectCurrentWallet: () => null,
+    selectCurrentWallet: () => mockOpenWallet,
     selectCurrentWalletSortOption: () => 'default',
     selectIsBackedUp: () => true,
     selectUserCoins: () => mockCoins,
@@ -80,9 +83,6 @@ jest.mock(
   'dok-wallet-blockchain-networks/redux/currency/currencySlice',
   () => ({}),
 );
-jest.mock('dok-wallet-blockchain-networks/helper/unreadNotes', () => ({
-  getUnreadCoinsNote: () => null,
-}));
 jest.mock('data/currency', () => ({currencySymbol: {}}));
 jest.mock('assets/images/icons', () => ({__esModule: true, default: {}}));
 const mockCoinNames = ({list}) =>
@@ -132,4 +132,16 @@ it.each([
 
   await act(async () => fireEvent.change(field, {target: {value: ''}}));
   expect(shown()).toEqual(['Bitcoin 2', 'Tether 2']);
+});
+
+it.each([
+  ['does not keep a balance it could not read', {isBalanceUnread: true}, 1],
+  ['does not ask again for balances it has', {}, 0],
+])('%s when the internet is back', async (_, state, times) => {
+  mockCoins = coins(1);
+  mockOpenWallet = {clientId: 'w', coins: [{...mockCoins[0], ...state}]};
+  await act(async () => render(<Home />));
+  refreshCoins.mockClear();
+  await act(async () => window.dispatchEvent(new Event('online')));
+  expect(refreshCoins).toHaveBeenCalledTimes(times);
 });

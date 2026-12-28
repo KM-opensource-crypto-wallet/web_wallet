@@ -47,6 +47,7 @@ import PageTitle from 'components/PageTitle';
 import InscriptionsNotice from 'components/InscriptionsNotice';
 import s from './SendFunds.module.css';
 import {showToast} from 'src/utils/toast';
+import {delegationRemovalToast} from 'dok-wallet-blockchain-networks/helper/sendErrors';
 import {setExchangeSuccess} from 'dok-wallet-blockchain-networks/redux/exchange/exchangeSlice';
 import {setRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {getTransferData} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSelector';
@@ -62,6 +63,8 @@ import useAddressPoisoningCheck from 'src/hooks/useAddressPoisoningCheck';
 import {useHederaRecipientLookup} from 'src/hooks/useHederaAccount';
 import {
   hasConflictingPaymentFields,
+  isCoinOfLink,
+  OTHER_TOKEN_TOAST,
   PAYMENT_LINK_CONFLICT_TOAST,
   readMemoField,
 } from 'dok-wallet-blockchain-networks/helper/paymentLinkFields';
@@ -111,10 +114,15 @@ const SendFunds = () => {
   const searchParams = useSearchParams();
   // A link that names a field twice does not say clearly what to pay: nothing
   // of it is filled in.
-  const isLinkRefused = useMemo(
+  const hasLinkConflict = useMemo(
     () => hasConflictingPaymentFields(searchParams.toString()),
     [searchParams],
   );
+  // Back or a reload can open this page with the other of two tokens that share
+  // a symbol: the link is not for that one.
+  const isOtherToken =
+    !!currentCoin && !isCoinOfLink(currentCoin, searchParams.get('contract'));
+  const isLinkRefused = hasLinkConflict || isOtherToken;
   const getLinkField = name => (isLinkRefused ? null : searchParams.get(name));
   const qrAddress = getLinkField('address');
   const qrAmount = getLinkField('amount');
@@ -198,9 +206,11 @@ const SendFunds = () => {
 
   useEffect(() => {
     if (isLinkRefused) {
-      showToast(PAYMENT_LINK_CONFLICT_TOAST);
+      showToast(
+        hasLinkConflict ? PAYMENT_LINK_CONFLICT_TOAST : OTHER_TOKEN_TOAST,
+      );
     }
-  }, [isLinkRefused]);
+  }, [isLinkRefused, hasLinkConflict]);
 
   // Coins picked by hand count only for the coin they were picked for.
   const pickedUtxos = useMemo(
@@ -811,20 +821,7 @@ const SendFunds = () => {
               if (status === 'pending') {
                 setRemovalSentFor(addressKey);
               }
-              showToast(
-                status === 'pending'
-                  ? {
-                      type: 'successToast',
-                      title: 'Removal submitted',
-                      message: 'It should finish within a minute.',
-                    }
-                  : {
-                      type: 'successToast',
-                      title: 'Delegation Removed',
-                      message:
-                        'EIP-7702 delegation has been successfully revoked.',
-                    },
-              );
+              showToast(delegationRemovalToast(status, 'Delegation Removed'));
               // Only for the button; it says nothing about the removal itself.
               await dispatch(refreshCurrentCoin({isFetchDelegation: true}));
             } catch (e) {

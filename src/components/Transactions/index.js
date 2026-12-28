@@ -5,8 +5,9 @@ import s from './Transactions.module.css';
 
 const icons = require(`assets/images/icons`).default;
 import dayjs from 'dayjs';
+import {isReceivedPayment} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
 
-const getTxTypeConfig = (item, walletAddress) => {
+const getTxTypeConfig = (item, currentCoin) => {
   // `isNFT`: saved by older versions, which could send NFTs themselves.
   if (item?.isNFT || item?.transactionType === 'nftTransfer') {
     return {
@@ -80,11 +81,7 @@ const getTxTypeConfig = (item, walletAddress) => {
       label: 'Delegation',
     };
   }
-  const isReceived =
-    item?.paymentType != null
-      ? item.paymentType === 1
-      : item?.to?.toUpperCase() === walletAddress?.toUpperCase();
-  return isReceived
+  return isReceivedPayment(item, currentCoin)
     ? {
         icon: icons.receive,
         bg: '#e8f7e0',
@@ -197,7 +194,7 @@ const Transactions = ({renderList, currentCoin, localCurrency}) => {
         ) : (
           <>
             {renderList?.map((item, index) => {
-              const txConfig = getTxTypeConfig(item, currentCoin?.address);
+              const txConfig = getTxTypeConfig(item, currentCoin);
               const title = txConfig.label || '—';
               return (
                 <button

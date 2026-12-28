@@ -11,7 +11,7 @@ import {customRpcSlice} from 'dok-wallet-blockchain-networks/redux/customRpc/cus
 import AddCustomRpc from './page';
 
 const mockDispatch = jest.fn();
-const mockWallets = [
+let mockWallets = [
   {clientId: 'w1', walletName: 'One'},
   {clientId: 'w2', walletName: 'Two'},
 ];
@@ -103,8 +103,8 @@ it('keeps the choice of wallets when the wallets are refreshed', () => {
   // The first one stands for all wallets.
   expect(ticks()).toEqual([true, true, true]);
   fireEvent.click(screen.getAllByRole('checkbox')[2]);
-  // A refresh gives every wallet a new object.
-  mockWallets.splice(0, 2, ...mockWallets.map(wallet => ({...wallet})));
+  // A refresh gives a new list with new objects.
+  mockWallets = mockWallets.map(wallet => ({...wallet}));
   page.rerender(<AddCustomRpc />);
   expect(ticks()).toEqual([false, true, false]);
 });

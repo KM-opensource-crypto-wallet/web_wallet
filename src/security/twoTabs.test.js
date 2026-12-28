@@ -141,6 +141,8 @@ const openTab = async ({hearsOthers = true} = {}) => {
     tab.tabSync.listenToOtherTabs(type => {
       if (type === tab.tabSync.TAB_MESSAGES.WALLET_DELETED) {
         tab.store.dispatch(tab.flow.followWalletDeletion());
+      } else if (type === tab.tabSync.TAB_MESSAGES.WALLET_CODE_CHANGED) {
+        tab.store.dispatch(tab.flow.followWalletCodeChange());
       }
     });
   }
@@ -415,4 +417,147 @@ it('the only wallet with keys cannot be deleted', async () => {
   tab.store.dispatch(tab.slice.deleteWallet('w1'));
   expect(() => tab.store.dispatch(tab.slice.deleteWallet('w2'))).toThrow();
   expect(tab.ids()).toEqual(['w2', 'w9']);
+});
+
+// The other tab has the wallet open and seals it with the code it knows.
+describe('the code of a hidden wallet, changed in one tab', () => {
+  const {hashSecretCode, generateSecretCodeSalt} =
+    jest.requireActual('utils/hideWallet');
+  const settingsFor = async code => {
+    const secretCodeSalt = generateSecretCodeSalt();
+    return {
+      secretCodeSalt,
+      secretCodeHash: await hashSecretCode(code, secretCodeSalt, 1000),
+      secretCodeIterations: 1000,
+      relockOption: 'MANUAL',
+    };
+  };
+  const hide = async (tab, code) => {
+    const settings = await settingsFor(code);
+    await tab.store
+      .dispatch(tab.slice.hideWalletWithCode({clientId: 'w2', code, settings}))
+      .unwrap();
+    await tab.save();
+  };
+  const reveal = (tab, code) =>
+    tab.store
+      .dispatch(tab.slice.revealHiddenWallet({clientId: 'w2', code}))
+      .unwrap()
+      .then(
+        () => 'open',
+        () => 'refused',
+      );
+  const walletIn = tab =>
+    tab.wallets().allWallets.find(({clientId}) => clientId === 'w2');
+
+  const openInBothTabs = async () => {
+    const seed = await openTab();
+    await seed.signIn();
+    await hide(seed, 'old-code');
+    tabs = [];
+    const both = [await openTab(), await openTab()];
+    for (const tab of both) {
+      await tab.signIn();
+      expect(await reveal(tab, 'old-code')).toBe('open');
+    }
+    return both;
+  };
+  // What a coin that is added, or a refresh, makes the other tab do.
+  const saveInOther = async other => {
+    await waitFor(() => !other.vault.isUnlocked());
+    other.rename();
+    await other.save();
+  };
+
+  it('stays the new one', async () => {
+    const [other, tab] = await openInBothTabs();
+    tab.store.dispatch(tab.slice.clearWalletHideSettings({clientId: 'w2'}));
+    await hide(tab, 'new-code');
+    await saveInOther(other);
+    const next = await openTab();
+    await next.signIn();
+    expect(walletIn(next).phrase).toBeFalsy();
+    expect(await reveal(next, 'old-code')).toBe('refused');
+    expect(await reveal(next, 'new-code')).toBe('open');
+    expect(walletIn(next).phrase).toBe(PHRASE);
+  }, 20000);
+
+  it('stays removed', async () => {
+    const [other, tab] = await openInBothTabs();
+    tab.store.dispatch(tab.slice.clearWalletHideSettings({clientId: 'w2'}));
+    await tab.save();
+    await saveInOther(other);
+    const next = await openTab();
+    await next.signIn();
+    expect(walletIn(next).hideSettings).toBeFalsy();
+    expect(walletIn(next).phrase).toBe(PHRASE);
+  }, 20000);
+
+  // The page asks for the code twice: against the check values in the vault,
+  // then to open the sealed keys. One code must do both.
+  const codesThatOpen = async codes => {
+    const opened = [];
+    for (const code of codes) {
+      const next = await openTab({hearsOthers: false});
+      await next.signIn();
+      const {secretCodeSalt, secretCodeHash, secretCodeIterations} =
+        walletIn(next).hideSettings;
+      const typed = await hashSecretCode(
+        code,
+        secretCodeSalt,
+        secretCodeIterations,
+      );
+      if (typed === secretCodeHash && (await reveal(next, code)) === 'open') {
+        expect(walletIn(next).phrase).toBe(PHRASE);
+        opened.push(code);
+      }
+    }
+    return opened;
+  };
+
+  it('is the last one when both tabs hide it and one did not hear', async () => {
+    const [first, second] = [
+      await openTab(),
+      await openTab({hearsOthers: false}),
+    ];
+    await first.signIn();
+    await second.signIn();
+    await hide(first, 'first-code');
+    await hide(second, 'second-code');
+    second.rename();
+    await second.save();
+    expect(await codesThatOpen(['first-code', 'second-code'])).toEqual([
+      'second-code',
+    ]);
+  }, 20000);
+
+  it('opens the wallet when the first tab could save only after the second', async () => {
+    const [first, second] = [
+      await openTab({hearsOthers: false}),
+      await openTab({hearsOthers: false}),
+    ];
+    await first.signIn();
+    await second.signIn();
+    const {put} = IDBObjectStore.prototype;
+    let refused = 0;
+    const disk = jest
+      .spyOn(IDBObjectStore.prototype, 'put')
+      .mockImplementation(function (...args) {
+        if (this.transaction.db.name === 'dok-secure') {
+          refused += 1;
+          throw new DOMException('disk full', 'QuotaExceededError');
+        }
+        return put.apply(this, args);
+      });
+    await hide(first, 'first-code');
+    expect(refused).toBeGreaterThan(0);
+    disk.mockRestore();
+    await hide(second, 'second-code');
+    await first.save();
+    for (const tab of [second, first]) {
+      tab.rename();
+      await tab.save();
+    }
+    expect(await codesThatOpen(['first-code', 'second-code'])).toHaveLength(1);
+  }, 20000);
 });

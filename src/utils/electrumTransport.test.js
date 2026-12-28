@@ -147,7 +147,9 @@ describe('runElectrumQuery private-key boundary', () => {
     );
 
     const result = await runElectrumQuery('balances', {
-      derive_addresses: [{address: 'addr-1', privateKey: 'secret-1'}],
+      derive_addresses: [
+        {address: 'addr-1', derivePath: 'm/84', privateKey: 'secret-1'},
+      ],
     });
 
     const sent = JSON.parse(global.fetch.mock.calls[0][1].body);

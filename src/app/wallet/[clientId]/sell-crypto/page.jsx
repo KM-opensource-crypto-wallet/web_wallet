@@ -37,6 +37,7 @@ import {
   initiateSellCryptoTransfer,
   setRequestDetails,
 } from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
+import {getCoinToSell} from 'dok-wallet-blockchain-networks/helper/exchangeHelpers';
 import {currencySymbol} from 'src/data/currency';
 import {toast} from 'react-toastify';
 import {copyToClipboard} from 'utils/copyToClipboard';
@@ -144,41 +145,6 @@ const SellCrypto = () => {
     [handleWebViewClose, handlePageLoading, handlePageLoadingClose],
   );
 
-  const getCoinDetails = useCallback(
-    coinDetails => {
-      let selectedCoinDetails = {};
-      let selectedWalletDetails = {};
-      let possibleCoinDetails = [];
-      for (let i = 0; i < allWallets.length; i++) {
-        const tempWallet = allWallets[i];
-        const tempCoinDetails = tempWallet?.coins.find(
-          item =>
-            item?.symbol?.toUpperCase() ===
-              coinDetails?.options?.symbol?.toUpperCase() &&
-            item?.chain_name === coinDetails?.options?.chain_name,
-        );
-        if (tempWallet?.clientId === currentWalletClientId && tempCoinDetails) {
-          selectedCoinDetails = tempCoinDetails;
-          selectedWalletDetails = tempWallet;
-        }
-        if (tempCoinDetails) {
-          const tempAddress = tempCoinDetails?.address;
-          const optionPayload = {
-            label: `${tempWallet?.walletName}: ${tempAddress}`,
-            value: tempAddress,
-            options: {
-              coinDetails: tempCoinDetails,
-              walletDetails: selectedWalletDetails,
-            },
-          };
-          possibleCoinDetails.push(optionPayload);
-        }
-      }
-      return {selectedCoinDetails, possibleCoinDetails, selectedWalletDetails};
-    },
-    [allWallets, currentWalletClientId],
-  );
-
   const onPressItem = useCallback(
     async item => {
       try {
@@ -193,6 +159,7 @@ const SellCrypto = () => {
           selectedCoin: {
             symbol: chainDetails?.symbol,
             chain_name: chainDetails?.chain_name,
+            contractAddress: chainDetails?.contractAddress,
           },
           amount: validateNumber(formikRef?.current?.values?.amount) || '0',
           fiatCurrency: formikRef?.current?.values?.fiatCurrency,
@@ -213,8 +180,12 @@ const SellCrypto = () => {
             requestId = splitArr[1];
           }
 
-          const coinDetails = getCoinDetails(
+          const wallet = allWallets.find(
+            ({clientId}) => clientId === currentWalletClientId,
+          );
+          const coin = getCoinToSell(
             formikRef?.current?.values?.selectedCoin,
+            wallet,
           );
 
           dispatch(
@@ -222,8 +193,8 @@ const SellCrypto = () => {
               requestId: requestId,
               providerName: item?.provider_name,
               providerDisplayName: item?.title,
-              selectedFromAsset: coinDetails?.selectedCoinDetails,
-              selectedFromWallet: coinDetails?.selectedWalletDetails,
+              selectedFromAsset: coin ?? {},
+              selectedFromWallet: coin ? wallet : {},
             }),
           );
 
@@ -233,7 +204,13 @@ const SellCrypto = () => {
         console.log('error', error);
       }
     },
-    [dispatch, launchWebView, getCoinDetails, handlePageLoading],
+    [
+      dispatch,
+      launchWebView,
+      allWallets,
+      currentWalletClientId,
+      handlePageLoading,
+    ],
   );
 
   const onSubmit = useCallback(
@@ -252,6 +229,7 @@ const SellCrypto = () => {
         chain_name: chainDetails?.chain_name,
         type: chainDetails?.type,
         symbol: chainDetails?.symbol,
+        contractAddress: chainDetails?.contractAddress,
         walletAddress: chainDetails?.walletAddress,
         from_device: 'web',
       };

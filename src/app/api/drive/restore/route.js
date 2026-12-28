@@ -3,7 +3,11 @@ import {google} from 'googleapis';
 import {NextResponse} from 'next/server';
 import {headers} from 'next/headers';
 import {buildAuthOptions} from 'whitelabel/serverAuthOptions';
-import {driveErrorResponse, signInAgainResponse} from 'utils/driveError';
+import {
+  describeDriveError,
+  driveErrorResponse,
+  signInAgainResponse,
+} from 'utils/driveError';
 
 const BACKUP_FILE_NAME = 'wallet_backup_encrypted.json';
 
@@ -49,7 +53,7 @@ export async function GET(req) {
       metadata: files[0],
     });
   } catch (error) {
-    console.error('Restore API Error:', error);
+    console.error('Restore API Error:', describeDriveError(error));
     return driveErrorResponse(error);
   }
 }

@@ -28,6 +28,7 @@ jest.mock('whitelabel/serverAuthOptions', () => ({
   buildAuthOptions: jest.fn(() => ({})),
 }));
 
+import {format} from 'util';
 import {POST} from './route';
 
 const post = () =>
@@ -80,6 +81,31 @@ describe('POST /api/drive/backup', () => {
     const res = await post();
     expect(res.status).toBe(500);
     expect(mockDrive.files.delete).not.toHaveBeenCalled();
+  });
+
+  it('a refused upload never writes the backup or the sign-in into the server log', async () => {
+    const request = {
+      url: 'https://www.googleapis.com/upload/drive/v3/files/newest',
+      headers: {authorization: 'Bearer sign-in-of-the-user'},
+      data: 'v2-gcm:the-whole-backup',
+      body: 'v2-gcm:the-whole-backup',
+    };
+    mockDrive.files.list.mockResolvedValue({data: {files: [{id: 'newest'}]}});
+    mockDrive.files.update.mockRejectedValueOnce(
+      Object.assign(new Error('The Drive storage quota has been exceeded.'), {
+        status: 403,
+        config: request,
+        response: {
+          status: 403,
+          config: request,
+          data: {error: {errors: [{reason: 'storageQuotaExceeded'}]}},
+        },
+      }),
+    );
+    expect((await post()).status).toBe(507);
+    const logged = format(...console.error.mock.calls.flat());
+    expect(logged).not.toMatch(/the-whole-backup|sign-in-of-the-user/);
+    expect(logged).toContain('storageQuotaExceeded');
   });
 });
 

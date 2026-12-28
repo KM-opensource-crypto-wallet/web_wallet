@@ -13,10 +13,12 @@ import {
   setOTCData,
 } from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {addOTC} from 'dok-wallet-blockchain-networks/service/dokApi';
+import {toast} from 'react-toastify';
 import OTC2Screen from './page';
 
 const mockReplace = jest.fn();
 let mockState;
+let mockPick = 0;
 jest.mock('react-redux', () => ({
   useSelector: selector => selector(mockState),
 }));
@@ -49,7 +51,11 @@ jest.mock('theme/ThemeContext', () => ({
 jest.mock('components/GoBackButton', () => () => null);
 jest.mock('components/SelectInputExchange', () => {
   const Select = ({onValueChange, listData}) => (
-    <button onClick={() => onValueChange({target: {value: listData[0].value}})}>
+    <button
+      onClick={() => {
+        const {value} = listData.at(mockPick);
+        onValueChange({target: {value}});
+      }}>
       select
     </button>
   );
@@ -97,4 +103,33 @@ it('sends the request with it', async () => {
   expect(addOTC).toHaveBeenCalledWith(
     expect.objectContaining({fullName: 'A B', email: 'a@b.test'}),
   );
+});
+
+describe('a coin the wallet does not have', () => {
+  beforeEach(() => {
+    mockPick = -1;
+    mockState = {
+      extraData: extraDataSlice.reducer(undefined, setOTCData({email: 'a@b'})),
+    };
+  });
+  afterEach(() => {
+    mockPick = 0;
+  });
+
+  it('is never sent with an empty field, which the server refuses', async () => {
+    await submit();
+    const {chain, asset, walletAddress} = addOTC.mock.calls[0][0];
+    expect([chain, asset, walletAddress]).toEqual([
+      'Other',
+      'Other',
+      'Not given',
+    ]);
+  });
+
+  it('does not hide why the server refused the request', async () => {
+    const error = jest.spyOn(toast, 'error');
+    addOTC.mockResolvedValueOnce({status: 400, error: 'chain is required'});
+    await submit();
+    expect(error).toHaveBeenCalledWith('chain is required');
+  });
 });

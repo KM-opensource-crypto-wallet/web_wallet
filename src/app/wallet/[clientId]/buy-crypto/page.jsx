@@ -9,6 +9,7 @@ import {
   BUY_LINK_MESSAGES,
   getBuyLinkProblem,
   getBuyLinkRequestError,
+  getBuyOrder,
 } from 'dok-wallet-blockchain-networks/helper/buyLink';
 import GoBackButton from 'components/GoBackButton';
 import Image from 'next/image';
@@ -157,14 +158,14 @@ const CryptoProviders = () => {
         setLoadingIndex(index);
         let resp;
         try {
-          resp = await getBuyCryptoUrl({
-            ...item,
-            selectedCoin,
-            fiatCurrency,
-            amount,
-            appVersion: 'web',
-            from_device: 'web',
-          });
+          resp = await getBuyCryptoUrl(
+            getBuyOrder(item, {
+              selectedCoin,
+              fiatCurrency,
+              amount,
+              appVersion: 'web',
+            }),
+          );
         } catch (e) {
           pendingTab.close();
           toast.error(getBuyLinkRequestError(e));

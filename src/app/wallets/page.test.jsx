@@ -21,6 +21,7 @@ const mockWallets = [
     ],
   },
   {clientId: 'b', walletName: 'Savings', coins: []},
+  {clientId: 'h', walletName: 'Hidden', isHidden: true},
 ];
 const mockDispatched = [];
 let mockSortOption = 'default';
@@ -36,13 +37,14 @@ jest.mock('next/image', () => () => null);
 jest.mock(
   'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
   () => ({
-    isWalletHiddenAndLocked: () => false,
+    isWalletHiddenAndLocked: wallet => !!wallet.isHidden,
     selectAllWallets: () => mockWallets,
     selectCurrentWallet: () => mockWallets[0],
     selectRefreshingWalletClientId: () => null,
   }),
 );
 jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
+  findHiddenWalletByCode: async () => ({matched: true, clientId: 'h'}),
   refreshCoins: payload => ['refresh', payload],
   setCurrentWalletClientId: clientId => ['open', clientId],
   sortWallets: payload => ['sort', payload],
@@ -61,8 +63,7 @@ jest.mock(
   }),
 );
 jest.mock('data/currency', () => ({currencySymbol: {}}));
-jest.mock('redux/store', () => ({store: {}}));
-jest.mock('utils/hideWallet', () => ({}));
+jest.mock('redux/store', () => ({store: {getState: () => ({})}}));
 jest.mock('theme/ThemeContext', () => ({
   ThemeContext: require('react').createContext({themeType: 'light'}),
 }));
@@ -77,7 +78,9 @@ jest.mock(
   'components/Sortable/sortable',
   () =>
     function Item({children}) {
-      return typeof children === 'function' ? children({}) : children;
+      return typeof children === 'function'
+        ? children({title: 'drag'})
+        : children;
     },
 );
 
@@ -104,4 +107,16 @@ it.each([
   mockDispatched.length = 0;
   render(<Wallets />);
   expect(mockDispatched).toEqual(expected);
+});
+
+it('cannot be dragged while a search shows a part of the list', async () => {
+  render(<Wallets />);
+  expect(screen.getAllByTitle('drag')).toHaveLength(2);
+  // The code of the hidden wallet, and a part of another name.
+  fireEvent.change(screen.getByPlaceholderText('Search'), {
+    target: {value: 'saving'},
+  });
+  await screen.findByText('Hidden');
+  screen.getByText('Savings');
+  expect(screen.queryByTitle('drag')).toBeNull();
 });

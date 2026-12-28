@@ -453,7 +453,9 @@ describe('web storage', () => {
 
       it('a started save that is dropped never lands, the next one does', async () => {
         const late = sealedStorage.setItem('persist:wallets', 'older');
-        await new Promise(resolve => setTimeout(resolve, 5));
+        while (!vaultCore.encryptString.mock.calls.length) {
+          await new Promise(resolve => setTimeout(resolve, 1));
+        }
         dropStartedSaves('persist:wallets');
         await writeSealed('persist:wallets', 'other tab', stateKey);
         releaseFirst();

@@ -3,7 +3,11 @@ import {google} from 'googleapis';
 import {headers} from 'next/headers';
 import {buildAuthOptions} from 'whitelabel/serverAuthOptions';
 import {NextResponse} from 'next/server';
-import {driveErrorResponse, signInAgainResponse} from 'utils/driveError';
+import {
+  describeDriveError,
+  driveErrorResponse,
+  signInAgainResponse,
+} from 'utils/driveError';
 
 const BACKUP_FILE_NAME = 'wallet_backup_encrypted.json';
 
@@ -72,7 +76,7 @@ export async function POST(req) {
 
     return NextResponse.json({success: true, fileId});
   } catch (error) {
-    console.error('Backup API Error:', error);
+    console.error('Backup API Error:', describeDriveError(error));
     return driveErrorResponse(error);
   }
 }
@@ -110,7 +114,7 @@ export async function DELETE() {
 
     return NextResponse.json({success: true});
   } catch (error) {
-    console.error('Delete Backup API Error:', error);
+    console.error('Delete Backup API Error:', describeDriveError(error));
     return driveErrorResponse(error);
   }
 }

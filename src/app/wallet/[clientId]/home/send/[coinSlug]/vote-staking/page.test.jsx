@@ -143,6 +143,18 @@ it('shows no loader under the results of a search', async () => {
   expect(screen.queryByText('loading')).toBeNull();
 });
 
+it('does not give the row of one validator to another during a search', async () => {
+  await open(null);
+  const row = screen.getByText('Validator 2: 0');
+  await act(async () =>
+    fireEvent.change(screen.getByPlaceholderText('Search'), {
+      target: {value: 'Validator 2'},
+    }),
+  );
+  expect(screen.queryByText('Validator 1: 3')).toBeNull();
+  expect(screen.getByText('Validator 2: 0')).toBe(row);
+});
+
 it('drops a vote whose validator is not listed now, and says so', async () => {
   const store = await open(
     {T1: 3, T2: 5},

@@ -32,7 +32,13 @@ const SelectInputExchange = ({
             )}
           </div>
 
-          {options?.symbol && <span>{options?.symbol}</span>}
+          {options?.symbol && (
+            <span>
+              {[options.symbol, options.contract_label]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          )}
         </div>
       </div>
     ),

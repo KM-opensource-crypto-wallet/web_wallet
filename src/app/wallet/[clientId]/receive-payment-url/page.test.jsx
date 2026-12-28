@@ -10,73 +10,61 @@ import React from 'react';
 import {act, fireEvent, render} from '@testing-library/react';
 import ReceivePaymentUrl from './page';
 
-let mockWallet;
+let mockState;
 jest.mock('react-redux', () => ({
   shallowEqual: jest.fn(),
-  useSelector: selector => selector(mockWallet),
+  useSelector: selector => selector(mockState),
 }));
-jest.mock(
-  'dok-wallet-blockchain-networks/redux/settings/settingsSelectors',
-  () => ({getLocalCurrency: () => 'USD'}),
-);
-jest.mock(
-  'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
-  () => ({
-    getUserCoinsOptions: wallet => wallet.coins,
-    selectCurrentWalletClientId: wallet => wallet.clientId,
-  }),
-);
 jest.mock('whitelabel/whiteLabelInfo', () => ({
   getDesktopWalletUrl: () => 'https://app.test',
 }));
-jest.mock('components/SelectInputExchange', () => {
-  const Select = ({onValueChange, listData}) =>
-    listData.map(({value}) => (
-      <button key={value} onClick={() => onValueChange({target: {value}})}>
-        {value}
-      </button>
-    ));
-  return Select;
-});
 
-const coin = (chain_name, symbol, options) => ({
-  value: `${chain_name}_${symbol}`,
-  label: symbol,
-  options: {chain_name, symbol, type: 'coin', decimal: 4, ...options},
+const coin = (chain_name, symbol, extra) => ({
+  chain_name,
+  symbol,
+  name: `${chain_name} ${symbol}`,
+  type: 'coin',
+  decimal: 4,
+  isInWallet: true,
+  ...extra,
 });
-const wallet = (clientId, addressEnd) => ({
-  clientId,
-  coins: [
-    coin('bitcoin', 'BTC', {
-      walletAddress: `btc-${addressEnd}`,
-      currencyRate: 50000,
-    }),
-    coin('ethereum', 'ETH', {
-      walletAddress: `eth-${addressEnd}`,
-      currencyRate: 2000,
-    }),
+const opened = (clientId, coins) => ({
+  settings: {localCurrency: 'USD'},
+  wallets: {allWallets: [{clientId, coins}], currentWalletClientId: clientId},
+});
+const wallet = (clientId, end, btcRate = 50000) =>
+  opened(clientId, [
+    coin('bitcoin', 'BTC', {address: `btc-${end}`, currencyRate: btcRate}),
+    coin('ethereum', 'ETH', {address: `eth-${end}`, currencyRate: 2000}),
     coin('solana', 'NEW', {
-      walletAddress: `new-${addressEnd}`,
+      address: `new-${end}`,
       type: 'token',
       contractAddress: 'MINT',
     }),
-  ],
-});
+  ]);
 
-const open = () => {
-  mockWallet = wallet('w1', 'one');
+const open = (state = wallet('w1', 'one')) => {
+  mockState = state;
   const page = render(<ReceivePaymentUrl />);
   const {container} = page;
-  const [amount, money] = container.querySelectorAll('input');
+  const inputs = () => [...container.querySelectorAll('input[name=amount]')];
+  const [amount, money] = inputs();
+  const rows = () => {
+    fireEvent.keyDown(page.getByRole('combobox'), {key: 'ArrowDown'});
+    return page.getAllByRole('option');
+  };
   return {
-    choose: name => act(async () => fireEvent.click(page.getByText(name))),
+    rows,
+    choose: text => {
+      const row = rows().find(({textContent}) => textContent.includes(text));
+      return act(async () => fireEvent.click(row));
+    },
     type: (input, value) =>
       act(async () => fireEvent.change(input, {target: {value}})),
-    values: () =>
-      [...container.querySelectorAll('input')].map(({value}) => value),
+    values: () => inputs().map(({value}) => value),
     link: () => /https:\/\/app\.test[^<]*/.exec(container.innerHTML)?.[0],
     show: next => {
-      mockWallet = next;
+      mockState = next;
       page.rerender(<ReceivePaymentUrl />);
     },
     amount,
@@ -86,10 +74,10 @@ const open = () => {
 
 it('works the amount out again for another coin', async () => {
   const page = open();
-  await page.choose('bitcoin_BTC');
+  await page.choose('BTC');
   await page.type(page.money, '100');
   expect(page.values()).toEqual(['0.0020', '100']);
-  await page.choose('ethereum_ETH');
+  await page.choose('ETH');
   expect(page.values()).toEqual(['0.0500', '100']);
   expect(page.link()).toBe(
     'https://app.test/wallet/home/send/ethereum-eth/send-funds?address=eth-one&amp;amount=0.0500',
@@ -98,9 +86,9 @@ it('works the amount out again for another coin', async () => {
 
 it('shows no link and no NaN when the new coin has no price', async () => {
   const page = open();
-  await page.choose('bitcoin_BTC');
+  await page.choose('BTC');
   await page.type(page.money, '100');
-  await page.choose('solana_NEW');
+  await page.choose('NEW');
   expect(page.values()).toEqual(['', '']);
   expect(page.link()).toBeUndefined();
 
@@ -114,15 +102,15 @@ it('shows no link and no NaN when the new coin has no price', async () => {
 it('keeps an amount typed before the coin is chosen', async () => {
   const page = open();
   await page.type(page.amount, '0.5');
-  await page.choose('ethereum_ETH');
+  await page.choose('ETH');
   expect(page.values()).toEqual(['0.5', '1000.00']);
-  await page.choose('bitcoin_BTC');
+  await page.choose('BTC');
   expect(page.values()).toEqual(['0.0200', '1000.00']);
 });
 
 it('starts again when another wallet is opened', async () => {
   const page = open();
-  await page.choose('bitcoin_BTC');
+  await page.choose('BTC');
   await page.type(page.amount, '1');
   expect(page.link()).toContain('btc-one');
   page.show(wallet('w2', 'two'));
@@ -132,12 +120,37 @@ it('starts again when another wallet is opened', async () => {
 
 it('always uses the address and price the wallet has now', async () => {
   const page = open();
-  await page.choose('bitcoin_BTC');
+  await page.choose('BTC');
   await page.type(page.amount, '1');
-  const changed = wallet('w1', 'new');
-  changed.coins[0].options.currencyRate = 60000;
-  page.show(changed);
+  page.show(wallet('w1', 'new', 60000));
   expect(page.link()).toContain('btc-new');
   await page.type(page.amount, '2');
   expect(page.values()).toEqual(['2', '120000.00']);
+});
+
+// Anyone can make a token with the symbol of another one. The link has to ask
+// for the one the user picked, so both must be there to pick.
+it('asks for the picked one of two tokens with one symbol', async () => {
+  const contracts = [`0x${'1'.repeat(40)}`, `0x${'2'.repeat(40)}`];
+  const page = open(
+    opened(
+      'w3',
+      contracts.map(contractAddress =>
+        coin('ethereum', 'USDT', {
+          type: 'token',
+          address: '0xme',
+          contractAddress,
+        }),
+      ),
+    ),
+  );
+  expect(page.rows().map(row => row.textContent)).toEqual([
+    expect.stringContaining('0x1111'),
+    expect.stringContaining('0x2222'),
+  ]);
+  await page.choose('0x2222');
+  await page.type(page.amount, '5');
+  expect(page.link()).toBe(
+    `https://app.test/wallet/home/send/ethereum-usdt/send-funds?address=0xme&amp;amount=5&amp;contract=${contracts[1]}`,
+  );
 });

@@ -10,6 +10,7 @@ import React from 'react';
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {BATCH_PERMISSION_NOTE} from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import {calculateEstimateFee} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
+import {getOrderForm} from 'dok-wallet-blockchain-networks/helper/orderFunds';
 import {setTransferDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {sendFunds} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import CommonTransfer from '.';
@@ -79,6 +80,7 @@ jest.mock(
 jest.mock(
   'dok-wallet-blockchain-networks/redux/exchange/exchangeSelectors',
   () => ({
+    getExchange: () => mockState.exchange ?? null,
     selectExchangeAmountFrom: () => null,
     selectExchangeAmountTo: () => null,
     selectExchangeFromAsset: () => null,
@@ -319,4 +321,48 @@ it('says when a swap has no minimum, and only for a swap', async () => {
   expect(document.body.textContent).toContain(note);
   await change({fromScreen: 'SendFunds'});
   expect(document.body.textContent).not.toContain(note);
+});
+
+it('offers no payment below the smallest one, also when the fee took the rest', async () => {
+  const problem = 'The smallest payment this wallet sends is 0.00000546 BTC.';
+  await open({success: true});
+  const bitcoin = {
+    ...mockState.transferData,
+    currentCoin: {
+      ...mockState.transferData.currentCoin,
+      chain_name: 'bitcoin',
+      symbol: 'BTC',
+      decimal: 8,
+    },
+  };
+  for (const amount of ['0', '0.000001']) {
+    await change({transferData: {...bitcoin, amount}});
+    expect(document.body.textContent).toContain(problem);
+    expect(confirm().disabled).toBe(true);
+  }
+  await change({transferData: {...bitcoin, amount: '0.0001'}});
+  expect(document.body.textContent).not.toContain(problem);
+  expect(confirm().disabled).toBe(false);
+});
+
+// Back, another amount, then Forward: the page would show the new amount and
+// pay it to the address of the old order.
+it('offers no payment for an order whose form was changed behind it', async () => {
+  const problem = 'The swap was changed after this order was made.';
+  const exchange = {
+    selectedFromAsset: {_id: 'btc', address: 'bc1qme'},
+    amountFrom: '0.01',
+  };
+  await open({success: true, exchange}, 'Exchange');
+  const transferData = {
+    ...mockState.transferData,
+    orderForm: getOrderForm(exchange),
+  };
+  await change({transferData});
+  expect(document.body.textContent).not.toContain(problem);
+  expect(confirm().disabled).toBe(false);
+  await change({exchange: {...exchange, amountFrom: '0.5'}});
+  expect(document.body.textContent).toContain(problem);
+  expect(confirm().disabled).toBe(true);
+  await change({exchange: null});
 });

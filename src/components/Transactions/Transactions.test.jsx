@@ -31,7 +31,7 @@ jest.mock('components/Spinner', () => () => null);
 jest.mock('components/ModalCancelPendingTransaction', () => () => null);
 
 const ROW = {link: '0x1', status: 'SUCCESS', amount: '1', to: '0xme'};
-const show = (transactions, isHistoryUnread) =>
+const show = (transactions, isHistoryUnread, coin) =>
   render(
     <Transactions
       renderList={transactions}
@@ -43,6 +43,7 @@ const show = (transactions, isHistoryUnread) =>
         address: '0xMe',
         transactions,
         isHistoryUnread,
+        ...coin,
       }}
     />,
   );
@@ -57,6 +58,19 @@ it('keeps the known payments and says that new ones may be missing', () => {
   show([ROW], true);
   expect(screen.getByRole('status').textContent).toMatch(/may be missing/);
   expect(screen.getByText('Received')).toBeTruthy();
+});
+
+// The history of a Bitcoin coin holds all of its addresses, not only the one
+// that is shown.
+it('shows what came in on another Bitcoin address as received', () => {
+  show([{...ROW, to: 'bc1qother'}], false, {
+    chain_name: 'bitcoin',
+    symbol: 'BTC',
+    address: 'bc1qshown',
+    deriveAddresses: [{address: 'bc1qshown'}, {address: 'bc1qother'}],
+  });
+  expect(screen.getByText('Received')).toBeTruthy();
+  expect(screen.queryByText('Sent')).toBeNull();
 });
 
 it('invites to a first payment when there really is none', () => {

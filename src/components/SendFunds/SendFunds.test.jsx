@@ -207,6 +207,27 @@ describe('when the price refreshes', () => {
   });
 });
 
+describe('the amount typed as money', () => {
+  const coin = {...mockCoin};
+  afterEach(() => Object.assign(mockCoin, coin));
+  const typeFiat = value =>
+    settle(() => fireEvent.change(fiatInput(), {target: {value}}));
+
+  it.each([
+    ['when it is deleted', '2', ['3', '']],
+    ['for a coin without a price', undefined, ['3']],
+  ])('is never shown as NaN %s', async (_, currencyRate, typed) => {
+    Object.assign(mockCoin, {currencyRate});
+    await open({address: '0xto'});
+    for (const value of typed) {
+      await typeFiat(value);
+    }
+    expect(fiatInput().value).toBe(typed.at(-1));
+    // A number field hides a text it cannot read, so not .value here.
+    expect(amountInput().getAttribute('value')).toBe('');
+  });
+});
+
 // A memo or tag from a link is for the link's address only.
 describe('the memo of a link', () => {
   const coin = {...mockCoin};
@@ -262,6 +283,24 @@ it('drops the recipient of an earlier link when the next one is refused', async 
   rerender(<SendFunds />);
   await settle();
   expect(document.body.innerHTML).not.toMatch(/0xearlier|0xfirst|0xsecond/);
+});
+
+// Back or a reload can open the page with the other of two tokens that share a
+// symbol; the address of the page stays that of the link.
+it('fills in a link to pay a token only for that token', async () => {
+  const contract = `0x${'1'.repeat(40)}`;
+  const params = {address: '0xshop', amount: '1', contract};
+  mockCoin = {...ETH, symbol: 'USDT', type: 'token', contractAddress: contract};
+  await open(params);
+  expect(amountInput().value).toBe('1');
+  cleanup();
+  mockCoin = {...mockCoin, contractAddress: `0x${'2'.repeat(40)}`};
+  showToast.mockClear();
+  await open(params);
+  expect(amountInput().value).toBe('');
+  expect(document.body.innerHTML).not.toMatch(/0xshop/);
+  expect(showToast).toHaveBeenCalledTimes(1);
+  mockCoin = ETH;
 });
 
 it('uses a link that repeats the same value', async () => {
@@ -374,6 +413,11 @@ describe('removing the delegation', () => {
   it.each([
     [async () => ({status: 'pending'}), 'successToast', 'Removal submitted'],
     [async () => ({status: 'confirmed'}), 'successToast', 'Delegation Removed'],
+    [
+      async () => ({status: 'maybeSent'}),
+      'warningToast',
+      'Removal not confirmed',
+    ],
     [
       async () => {
         throw new Error('no funds');

@@ -37,6 +37,7 @@ import {
 } from 'dok-wallet-blockchain-networks/helper';
 import {decodeEvmCalldata} from 'dok-wallet-blockchain-networks/helper/evmCalldata';
 import {
+  isReceivedPayment,
   isSettledStatus,
   withOnChainStatus,
 } from 'dok-wallet-blockchain-networks/helper/transactionDetails';
@@ -265,11 +266,7 @@ const TransactionDetails = () => {
           ? 'Unstaking'
           : 'Claimed Rewards';
 
-  const isReceived = isRegularTx
-    ? transaction?.paymentType != null
-      ? transaction.paymentType === 1
-      : transaction?.to?.toUpperCase() === currentCoin?.address?.toUpperCase()
-    : false;
+  const isReceived = isRegularTx && isReceivedPayment(transaction, currentCoin);
 
   const statusKey = transaction?.status?.toUpperCase();
   const statusConfig = STATUS_CONFIG[statusKey] || {

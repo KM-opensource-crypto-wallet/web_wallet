@@ -53,7 +53,11 @@ jest.mock(
     setHideSmallTransactions: jest.fn(),
   }),
 );
-jest.mock('components/ModalSortTransactions', () => () => null);
+let mockApply;
+jest.mock('components/ModalSortTransactions', () => ({onPressAppy}) => {
+  mockApply = onPressAppy;
+  return null;
+});
 jest.mock('components/ModalCancelPendingTransaction', () => () => null);
 jest.mock('components/PageTitle', () => () => null);
 
@@ -116,6 +120,29 @@ it('hides nothing when the setting is off', async () => {
   await expect(
     open({currencyRate: 2, transactions}, false),
   ).resolves.toHaveLength(4);
+});
+
+// The history of a Bitcoin coin holds all of its addresses, not only the one
+// that is shown.
+it('sorts Bitcoin payments of every own address into Received and Send', async () => {
+  const bitcoin = extra => row('7', {transactionType: undefined, ...extra});
+  await open({
+    chain_name: 'bitcoin',
+    symbol: 'BTC',
+    address: 'shown',
+    deriveAddresses: [{address: 'shown'}, {address: 'other'}],
+    transactions: [
+      bitcoin({amount: '1', from: 'payer', to: 'shown'}),
+      bitcoin({amount: '2', from: 'payer', to: 'other'}),
+      bitcoin({amount: '3', from: 'other', to: 'shop'}),
+    ],
+  });
+  const amountsOf = async filter => {
+    await act(async () => mockApply('Amount Ascending', filter, false));
+    return screen.queryAllByText(/ BTC$/).map(node => node.textContent);
+  };
+  expect(await amountsOf('Received')).toEqual(['1 BTC', '2 BTC']);
+  expect(await amountsOf('Send')).toEqual(['3 BTC']);
 });
 
 // The library of the web wallet names the direction with a word; the service

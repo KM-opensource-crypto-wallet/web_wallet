@@ -40,6 +40,7 @@ import {
 import {useRouter} from 'next/navigation';
 import {getRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/extraSelectors';
 import {
+  getExchange,
   selectExchangeAmountFrom,
   selectExchangeAmountTo,
   selectExchangeFromAsset,
@@ -74,7 +75,11 @@ import {
   TRANSFER_CHANGED_MESSAGE,
   TRANSFER_CHANGED_TITLE,
 } from 'dok-wallet-blockchain-networks/helper/transferConfirm';
-import {getOrderFundsProblem} from 'dok-wallet-blockchain-networks/helper/orderFunds';
+import {
+  getChangedOrderProblem,
+  getOrderFundsProblem,
+} from 'dok-wallet-blockchain-networks/helper/orderFunds';
+import {getSmallestPaymentProblem} from 'dok-wallet-blockchain-networks/helper/smallestPayment';
 import {NO_SWAP_MINIMUM_NOTE} from 'dok-wallet-blockchain-networks/helper/swapMemo';
 
 // One label/value line of a details or fee box.
@@ -196,6 +201,11 @@ const CommonTransfer = () => {
   const exchangeToName = useSelector(selectExchangeToName);
   const exchangeToAddress = useSelector(selectExchangeToAddress);
   const selectedExchangeChain = useSelector(selectSelectedExchangeChain);
+  const changedOrder = useSelector(state =>
+    routeStateData?.fromScreen === 'Exchange'
+      ? getChangedOrderProblem(getTransferData(state), getExchange(state))
+      : '',
+  );
 
   const isExchangeScreen = fromScreen === 'Exchange';
   const isSendFundScreen = fromScreen === 'SendFunds';
@@ -655,13 +665,17 @@ const CommonTransfer = () => {
     setIsAdvancedOptionsOpen(prev => !prev);
   };
 
-  // A swap or a sale is paid with its amount or not at all.
-  const orderProblem = getOrderFundsProblem(
-    transferData,
-    isExchangeScreen ? amountFrom : transferData?.amount,
-  );
+  // A swap or a sale is paid with its amount or not at all, and a fee the user
+  // sets can leave less than the network takes.
+  const amountProblem =
+    changedOrder ||
+    getOrderFundsProblem(
+      transferData,
+      isExchangeScreen ? amountFrom : transferData?.amount,
+    ) ||
+    getSmallestPaymentProblem(transferData);
   const isDisabled =
-    !!orderProblem ||
+    !!amountProblem ||
     isBalanceNotAvailable(
       transferData?.selectedUTXOsValue || balance,
       transferData?.transactionFee,
@@ -1098,7 +1112,7 @@ const CommonTransfer = () => {
           )}
           {isDisabled && (
             <p className={s.errorText}>
-              {orderProblem ||
+              {amountProblem ||
                 `You don't have enough balance for make transaction you require ${transferData?.transactionFee} ${transferData?.currentCoin?.chain_symbol} to complete the transaction `}
             </p>
           )}

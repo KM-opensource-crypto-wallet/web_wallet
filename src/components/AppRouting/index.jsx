@@ -20,6 +20,7 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import {persistor, vaultSync} from 'redux/store';
 import {
+  followWalletCodeChange,
   followWalletDeletion,
   lockSession,
   lockWithOtherTab,
@@ -244,6 +245,8 @@ function AppRouting({children, wlData}) {
         reset.onResetDone();
       } else if (type === TAB_MESSAGES.WALLET_DELETED) {
         dispatch(followWalletDeletion());
+      } else if (type === TAB_MESSAGES.WALLET_CODE_CHANGED) {
+        dispatch(followWalletCodeChange());
       } else if (type === TAB_MESSAGES.REPORTS_ON) {
         dispatch(setErrorReporting(true));
       } else if (type === TAB_MESSAGES.REPORTS_OFF) {

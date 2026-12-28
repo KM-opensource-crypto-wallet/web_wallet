@@ -222,11 +222,38 @@ export const isWordList = message => {
   return WORDS.has(text) || listedWords(text).some(word => !EVERYDAY.has(word));
 };
 
+// A phrase without spaces: letters that can be cut into words of the list, with
+// nothing left over.
+const isGluedPhrase = letters => {
+  // At each place: the most words that end there, null when none do.
+  const counts = [0];
+  for (let end = 1; end <= letters.length; end++) {
+    counts[end] = null;
+    for (let size = 3; size <= Math.min(8, end); size++) {
+      const before = counts[end - size];
+      if (
+        before !== null &&
+        before >= (counts[end] ?? 0) &&
+        WORDS.has(letters.slice(end - size, end))
+      ) {
+        counts[end] = before + 1;
+      }
+    }
+  }
+  return counts[letters.length] >= MIN_HITS;
+};
+
+// The names in a list such as [{"word": "ladder", "id": 0}] or w1=ladder&w2=orbit.
+const FIELD_NAME = /[\p{L}_][\p{L}\d_]*["']?\s*[:=]/gu;
+
 const isMnemonic = input => {
   const text = input.toLowerCase();
   const tokens = text.split(/[^a-z0-9]+/).filter(t => t && !/^\d+$/.test(t));
   if (hasPhrase(tokens.map(phraseWord))) return true;
   if (hasPhrase(tokens.map(shortWord), MIN_UNUSUAL)) return true;
+  if ((text.match(/[a-z]+/g) || []).some(isGluedPhrase)) return true;
+  const values = text.replace(FIELD_NAME, ' ').match(/[a-z]+/g) || [];
+  if (hasPhrase(values.map(phraseWord))) return true;
   // The same without the labels, and once more with only the lines that list
   // phrase words: a phrase sent in parts has other messages between them.
   // Without its small words ordinary English comes close, so these two also

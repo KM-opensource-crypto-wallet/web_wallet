@@ -4,7 +4,7 @@ import React from 'react';
 import SelectInputExchange from 'components/SelectInputExchange';
 import {shallowEqual, useSelector} from 'react-redux';
 import {
-  getUserCoinsOptions,
+  getPaymentLinkCoinsOptions,
   selectCurrentWalletClientId,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {copyToClipboard} from 'utils/copyToClipboard';
@@ -25,7 +25,7 @@ import {
 } from 'dok-wallet-blockchain-networks/helper/fiatAmount';
 
 const ReceivePaymentUrl = () => {
-  const coinOptions = useSelector(getUserCoinsOptions, shallowEqual);
+  const coinOptions = useSelector(getPaymentLinkCoinsOptions, shallowEqual);
   const walletClientId = useSelector(selectCurrentWalletClientId);
   const localCurrency = useSelector(getLocalCurrency);
 

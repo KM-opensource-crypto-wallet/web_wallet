@@ -47,6 +47,16 @@ const reasonsOf = error => {
 const statusOf = error =>
   Number(error?.status ?? error?.response?.status ?? error?.code);
 
+/**
+ * What the server log may hold of a Drive error. The library's error carries
+ * the whole request, and for a backup that is the backup file.
+ */
+export const describeDriveError = error => ({
+  status: statusOf(error) || undefined,
+  reasons: reasonsOf(error),
+  message: error?.message,
+});
+
 /** The answer of the Drive routes without a sign-in, or with an old one. */
 export const signInAgainResponse = () =>
   NextResponse.json(

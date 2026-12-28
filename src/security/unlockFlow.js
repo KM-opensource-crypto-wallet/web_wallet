@@ -452,7 +452,14 @@ export const lockWithOtherTab = () => async dispatch => {
  * must not be written over it, so its writes stop, it locks, and the next
  * sign-in reads the saved list again.
  */
-export const followWalletDeletion = () => async dispatch => {
+export const followWalletDeletion = () =>
+  readWalletsAgain('A wallet was deleted in another tab.');
+
+/** Another tab changed the code of a hidden wallet. Its name is not said. */
+export const followWalletCodeChange = () =>
+  readWalletsAgain('Your wallets were changed in another tab.');
+
+const readWalletsAgain = message => async dispatch => {
   sealStorage();
   dropStartedSaves(`persist:${SEALED_PERSIST_CONFIGS.wallets.key}`);
   sealedRehydrated = false;
@@ -460,7 +467,7 @@ export const followWalletDeletion = () => async dispatch => {
     showToast({
       type: 'warningToast',
       title: 'Sign in again',
-      message: 'A wallet was deleted in another tab.',
+      message,
     });
     await dispatch(lockSession());
   }
