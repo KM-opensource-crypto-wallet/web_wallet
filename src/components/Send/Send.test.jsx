@@ -8,7 +8,7 @@
  *   npx jest src/components/Send/Send.test.jsx
  */
 import React from 'react';
-import {act, fireEvent, render, screen} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {copySecret} from 'utils/copySecret';
 import {showToast} from 'utils/toast';
 import {clearSelectedUTXOs} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
@@ -204,4 +204,15 @@ describe('Send', () => {
       message: 'You need to add Ethereum to send Tether',
     });
   });
+});
+
+// The wallet cannot unstake them, so nobody would find them otherwise.
+it('says how much is staked', async () => {
+  mockMarks = {chain_name: 'polkadot', symbol: 'DOT', stakingBalance: '12.5'};
+  await open([]);
+  expect(document.body.textContent).toContain('12.5 DOT ');
+  cleanup();
+  mockMarks = {chain_name: 'polkadot', symbol: 'DOT', stakingBalance: '0.0'};
+  await open([]);
+  expect(document.body.textContent).not.toMatch(/DOT .*in your total/);
 });

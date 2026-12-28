@@ -82,7 +82,25 @@ describe('scrubString', () => {
     expect(scrubString(`/address%2f${address}`)).toBe(
       '/address%2f[REDACTED_ADDRESS]',
     );
-    expect(scrubString(`id${address}`)).toBe(`id${address}`);
+  });
+
+  // With its 0x it cannot be anything else.
+  it('redacts EVM addresses with a letter beside them', () => {
+    const address = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045';
+    expect(scrubString(`wallet${address} failed`)).toBe(
+      'wallet[REDACTED_ADDRESS] failed',
+    );
+    expect(scrubString(`${address}Z failed`)).toBe(
+      '[REDACTED_ADDRESS]Z failed',
+    );
+  });
+
+  it('redacts an address that names a field', () => {
+    const address = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
+    expect(scrubObject({[address]: '1.0', chain: 'bitcoin'})).toEqual({
+      '[REDACTED_ADDRESS]': '1.0',
+      chain: 'bitcoin',
+    });
   });
 
   it('redacts an address after a JSON escape in stringified text', () => {

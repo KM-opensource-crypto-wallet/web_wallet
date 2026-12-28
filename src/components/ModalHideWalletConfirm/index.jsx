@@ -17,13 +17,13 @@ const INFO_BULLETS = [
   "You'll set a secret code to hide it. The code itself is never stored - only a securely scrambled version of it is kept.",
   'To bring a hidden wallet back, search its exact secret code on the Wallets screen. Partial matches do not reveal it.',
   'Choose how it re-hides itself: on page refresh (default), or only when you manually turn this switch off.',
-  'While backing up to Google Drive, hidden wallets are not backed up. Turn off Hide Wallet for this wallet if you want it included in your Google Drive backup.',
+  'Hidden wallets are not added to your Google Drive backup. A wallet you backed up before you hid it stays in that backup until you delete the backup. Turn off Hide Wallet for this wallet if you want it included.',
 ];
 
 const CONFIRM_BULLETS = [
   'This wallet will disappear from the Wallets list and every screen that shows wallets, including Swap and Send/Receive.',
   'The only way to bring it back is to search its exact secret code on the Wallets screen.',
-  'While backing up to Google Drive, hidden wallets are not backed up. Turn off Hide Wallet for this wallet if you want it included in your Google Drive backup.',
+  'Hidden wallets are not added to your Google Drive backup. A wallet you backed up before you hid it stays in that backup until you delete the backup. Turn off Hide Wallet for this wallet if you want it included.',
 ];
 
 const INFO_CONTENT = {

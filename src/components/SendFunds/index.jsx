@@ -69,6 +69,7 @@ import {getPickedUtxos} from 'dok-wallet-blockchain-networks/helper/pickedUtxos'
 import {
   getAvailableAmount,
   getKeptBackNote,
+  getStakedNote,
 } from 'dok-wallet-blockchain-networks/helper/availableAmount';
 import {getSendLinkPrefill} from './linkPrefill';
 
@@ -222,7 +223,10 @@ const SendFunds = () => {
       pickedUtxos.selectedUTXOsValue,
     ],
   );
-  const keptBackNote = getKeptBackNote(currentCoin);
+  const balanceNotes = [
+    getKeptBackNote(currentCoin),
+    getStakedNote(currentCoin),
+  ].filter(Boolean);
 
   const availableAmountCurrency = useMemo(() => {
     return multiplyBNWithFixed(availableAmount, currentCoin?.currencyRate, 2);
@@ -525,9 +529,11 @@ const SendFunds = () => {
                         {availableAmountCurrency}
                       </p>
                     </div>
-                    {keptBackNote && (
-                      <p className={s.boxBalance}>{keptBackNote}</p>
-                    )}
+                    {balanceNotes.map(note => (
+                      <p key={note} className={s.boxBalance}>
+                        {note}
+                      </p>
+                    ))}
 
                     <div className={s.boxInputFull}>
                       <p className={s.listTitle}>Send to</p>

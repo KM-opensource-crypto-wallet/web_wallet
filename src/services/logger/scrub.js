@@ -53,6 +53,8 @@ const hideAddresses = createFormFilter(
   '[REDACTED_ADDRESS]',
   'Program ',
 );
+// With its 0x it cannot be anything else, whatever stands beside it.
+const EVM_ADDRESS_RE = /0[xX][0-9a-fA-F]{40}/g;
 // 12-24 words of 3-8 letters: the BIP39 word shape, separated by spaces or
 // commas. Only the first word may start with a capital; the rest must be
 // lowercase, which keeps prose ("Error in fetch ...") from matching. English
@@ -90,7 +92,9 @@ export const scrubString = value => {
     .replace(LONG_HEX_RE, '[REDACTED_HEX]')
     .replace(ID_RE, '[REDACTED_ID]')
     .replace(LINK_QUERY_RE, '$1[REDACTED]');
-  out = hideAddresses(out).replace(MNEMONIC_RE, '[REDACTED_MNEMONIC]');
+  out = hideAddresses(out)
+    .replace(EVM_ADDRESS_RE, '[REDACTED_ADDRESS]')
+    .replace(MNEMONIC_RE, '[REDACTED_MNEMONIC]');
   out = hideAmounts(hidePhrases(out, '[REDACTED_MNEMONIC]'));
   if (out.length > MAX_STRING_LENGTH) {
     out = `${out.slice(0, MAX_STRING_LENGTH)}…[truncated]`;
@@ -166,7 +170,8 @@ export const scrubObject = (value, options = {}, depth = 0) => {
     if (AXIOS_KEYS.has(key) || SENSITIVE_KEY_RE.test(key)) {
       continue;
     }
-    out[key] = scrubObject(value[key], options, depth + 1);
+    // An object can be keyed by address.
+    out[scrubString(key)] = scrubObject(value[key], options, depth + 1);
   }
   return out;
 };

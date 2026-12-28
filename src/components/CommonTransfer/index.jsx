@@ -75,6 +75,7 @@ import {
   TRANSFER_CHANGED_TITLE,
 } from 'dok-wallet-blockchain-networks/helper/transferConfirm';
 import {getOrderFundsProblem} from 'dok-wallet-blockchain-networks/helper/orderFunds';
+import {NO_SWAP_MINIMUM_NOTE} from 'dok-wallet-blockchain-networks/helper/swapMemo';
 
 // One label/value line of a details or fee box.
 const InfoRow = ({label, value}) => (
@@ -1091,6 +1092,9 @@ const CommonTransfer = () => {
                 </div>
               )}
             </div>
+          )}
+          {isExchangeScreen && transferData?.hasNoSwapMinimum && (
+            <p className={s.swapNote}>{NO_SWAP_MINIMUM_NOTE}</p>
           )}
           {isDisabled && (
             <p className={s.errorText}>

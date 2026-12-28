@@ -56,6 +56,7 @@ import {
 import {showToast} from 'utils/toast';
 import {copyToClipboard} from 'utils/copyToClipboard';
 import {getUnreadCoinNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
+import {getStakedNote} from 'dok-wallet-blockchain-networks/helper/availableAmount';
 import UnreadNote from 'components/UnreadNote';
 
 const SendScreen = () => {
@@ -80,6 +81,7 @@ const SendScreen = () => {
   const isStaking = isStakingChain(
     getStakignKey(currentCoin?.chain_name, currentCoin?.symbol),
   );
+  const stakedNote = getStakedNote(currentCoin);
 
   const [isLoading, setIsLoading] = useState(true);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -289,6 +291,7 @@ const SendScreen = () => {
                 {currencySymbol[localCurrency] || ''}
                 {currentCoin?.totalCourse}
               </p>
+              {stakedNote && <p className={s.stakedNote}>{stakedNote}</p>}
             </div>
             <div className={s.btnList}>
               <Link

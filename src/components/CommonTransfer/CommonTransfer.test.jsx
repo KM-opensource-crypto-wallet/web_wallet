@@ -309,3 +309,14 @@ it('keeps the form when a swap does not fit, so that the fee can be lowered', as
   expect(document.body.textContent).not.toContain(problem);
   expect(confirm().disabled).toBe(false);
 });
+
+it('says when a swap has no minimum, and only for a swap', async () => {
+  const note = 'The provider sets no minimum for this swap.';
+  await open({success: true}, 'Exchange');
+  expect(document.body.textContent).not.toContain(note);
+  const {transferData} = mockState;
+  await change({transferData: {...transferData, hasNoSwapMinimum: true}});
+  expect(document.body.textContent).toContain(note);
+  await change({fromScreen: 'SendFunds'});
+  expect(document.body.textContent).not.toContain(note);
+});

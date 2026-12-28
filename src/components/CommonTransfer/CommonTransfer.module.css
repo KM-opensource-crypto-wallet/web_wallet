@@ -77,6 +77,12 @@
   font-size: 18px;
 }
 
+.swapNote {
+  font-size: 14px;
+  color: var(--font);
+  margin-bottom: 8px;
+}
+
 .errorText {
   font-size: 14px;
   color: red;
