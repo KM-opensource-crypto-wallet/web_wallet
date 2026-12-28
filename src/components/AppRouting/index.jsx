@@ -29,10 +29,6 @@ import {TAB_MESSAGES, listenToOtherTabs} from 'security/tabSync';
 import {createResetFollower} from 'security/resetWallet';
 import {areDatabasesStopped} from 'redux/storage/idb';
 import {useRouter} from 'next/navigation';
-import {
-  checkNewsAvailable,
-  fetchCurrencies,
-} from 'dok-wallet-blockchain-networks/redux/currency/currencySlice';
 import {ToastContainer} from 'react-toastify';
 import {ThemeContext} from 'theme/ThemeContext';
 import {isReduxStoreLoaded} from 'dok-wallet-blockchain-networks/redux/walletConnect/walletConnectSelectors';
@@ -68,6 +64,8 @@ import {
   getLockTime,
 } from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {useIdleLock} from 'src/hooks/useIdleLock';
+import {useIsDisabled} from 'src/hooks/useIsDisabled';
+import {useLaunchTasks} from 'src/hooks/useLaunchTasks';
 import Loading from '../Loading';
 import {
   getWalletConnectDetails,
@@ -97,12 +95,7 @@ const CaptchaSetup = () => {
   }, [executeRecaptcha]);
   return null;
 };
-import {fetchSupportedBuyCryptoCurrency} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProviderSlice';
-import {fetchRPCUrl} from 'dok-wallet-blockchain-networks/rpcUrls/rpcUrls';
-import {
-  getDisableMessage,
-  getGoogleAnalyticsKey,
-} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
+import {getGoogleAnalyticsKey} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
 import DisabledView from 'components/DisabledView';
 import {MainNavigation} from 'utils/navigation';
 
@@ -131,7 +124,8 @@ function AppRouting({children, wlData}) {
   );
   const [rountingDone, setRoutingDone] = useState(false);
 
-  const disableMessage = useSelector(getDisableMessage);
+  useLaunchTasks(isReduxStoreLoad);
+  const isDisabled = useIsDisabled();
   const googleAnalyticsKey = useSelector(getGoogleAnalyticsKey);
   const lockTime = useSelector(getLockTime);
   const masterClientId = useSelector(getMasterClientId);
@@ -307,16 +301,6 @@ function AppRouting({children, wlData}) {
       // Wallet-slice housekeeping (privacy-mode addresses, hidden-wallet
       // reassignment, master client id) moved to the unlock flow: the sealed
       // wallets slice is empty until then.
-      dispatch(fetchSupportedBuyCryptoCurrency({fromDevice: 'web'}));
-      dispatch(checkNewsAvailable({key: 'web'}));
-      fetchRPCUrl();
-      dispatch(fetchCurrencies({checkNewCoins: true, ignoreLimit: true}));
-      setInterval(
-        () => {
-          fetchRPCUrl();
-        },
-        1000 * 60 * 10,
-      );
       let hostname = '';
       if (typeof window !== 'undefined') {
         hostname = window?.location?.hostname;
@@ -460,7 +444,7 @@ function AppRouting({children, wlData}) {
       <ThemeProvider
         theme={createDynamicTheme(isKimlWallet ? '#4F8DD8' : '#F44D03')}>
         <div>
-          {rountingDone && !disableMessage ? (
+          {rountingDone && !isDisabled ? (
             <div className={s.container}>
               <div className={s.navbarWrapper}>{<Header />}</div>
               <div className={s.mainWrapper}>
@@ -472,7 +456,7 @@ function AppRouting({children, wlData}) {
                 </div>
               </div>
             </div>
-          ) : disableMessage ? (
+          ) : isDisabled ? (
             <DisabledView />
           ) : (
             <div className={s.mainContainer}>
@@ -480,12 +464,12 @@ function AppRouting({children, wlData}) {
             </div>
           )}
         </div>
-        <CoinSyncWidget />
+        {!isDisabled && <CoinSyncWidget />}
         <ModalErrorReporting
-          visible={rountingDone && !disableMessage && errorReporting === null}
+          visible={rountingDone && !isDisabled && errorReporting === null}
           onChoose={enabled => dispatch(chooseErrorReporting(enabled))}
         />
-        {rountingDone && !disableMessage && isSupportChatBrand() ? (
+        {rountingDone && !isDisabled && isSupportChatBrand() ? (
           <SupportChat />
         ) : null}
         <ToastContainer

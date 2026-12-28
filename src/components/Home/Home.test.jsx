@@ -20,6 +20,7 @@ jest.mock('react-redux', () => ({
     unwrap: async () => null,
     catch: () => {},
   }),
+  useStore: () => ({getState: () => ({})}),
   useSelector: selector => {
     const [, update] = jest.requireActual('react').useState(0);
     mockUpdate = () => update(count => count + 1);

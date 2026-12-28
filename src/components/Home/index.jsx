@@ -12,7 +12,7 @@ import {useParams, useSearchParams} from 'next/navigation';
 import WalletConnectStatus from 'components/WalletConnectStatus';
 import WalletConnectRequestModal from 'components/WalletConnectRequestModal';
 import WalletConnectTransactionModal from 'components/WalletConnectTransactionModal';
-import {shallowEqual, useDispatch, useSelector} from 'react-redux';
+import {shallowEqual, useDispatch, useSelector, useStore} from 'react-redux';
 import SortMenu from 'components/SortMenu';
 import {getUnreadCoinsNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
 import UnreadNote from 'components/UnreadNote';
@@ -111,6 +111,7 @@ const Home = () => {
   // const { theme } = useConp(ThemeConp);
   // const classNames = myclassNames(theme);
   const dispatch = useDispatch();
+  const store = useStore();
 
   // const [modalVisible, setmodalVisible] = useState(false);
   const [backupModalVisible, setBackupModalVisible] = useState(false);
@@ -195,14 +196,22 @@ const Home = () => {
         runCheck();
       }
     };
+    const onOnline = () => {
+      runCheck();
+      // What a refresh without internet could not read.
+      const {coins} = selectCurrentWallet(store.getState()) || {};
+      if (getUnreadCoinsNote(coins || [])) {
+        dispatch(refreshCoins());
+      }
+    };
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('online', runCheck);
+    window.addEventListener('online', onOnline);
     return () => {
       active = false;
       document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('online', runCheck);
+      window.removeEventListener('online', onOnline);
     };
-  }, [currentWallet?.clientId, ethereumAddress, dispatch]);
+  }, [currentWallet?.clientId, ethereumAddress, dispatch, store]);
 
   // useEffect(() => {}, [newItem, dispatch]);
 
