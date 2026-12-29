@@ -247,7 +247,7 @@ const ConfirmPhrase = () => {
 
                 <p className={styles.checkText}>
                   I acknowledge that I must safely store my seed phrase as I
-                  will not be able to access my funds
+                  will not be able to access my funds without it
                 </p>
               </div>
               <button
