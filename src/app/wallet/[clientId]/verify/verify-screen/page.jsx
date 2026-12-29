@@ -105,7 +105,7 @@ const ConfirmPhrase = () => {
           Verify that you`ve stored seed phrase.
         </p>
         <p className={styles.text}>
-          Enter the correct words of you seed phrase below.
+          Enter the correct words of your seed phrase below.
         </p>
         <div className={styles.wordsList}>
           {list.map((item, index) => (

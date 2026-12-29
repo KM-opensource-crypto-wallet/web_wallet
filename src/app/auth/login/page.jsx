@@ -270,12 +270,12 @@ const LoginScreen = () => {
           )}
         </Formik>
         <div className={styles.reset}>
-          <p className={styles.resetTitle}>Forgot you password?</p>
+          <p className={styles.resetTitle}>Forgot your password?</p>
           <button
             className={styles.resetText}
             onClick={handleReset}
             type='submit'>
-            Reset your wallet by using you seed phrase
+            Reset your wallet by using your seed phrase
           </button>
         </div>
       </div>
