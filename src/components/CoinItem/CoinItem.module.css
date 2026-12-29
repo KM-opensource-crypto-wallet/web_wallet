@@ -13,6 +13,7 @@
   align-items: center;
   border-bottom: 1px solid var(--gray);
   flex: 1;
+  min-width: 0;
   justify-content: space-between;
 }
 
@@ -22,6 +23,7 @@
   align-items: center;
   justify-content: space-between;
   flex: 1;
+  min-width: 0;
 }
 
 .rowStyle {
@@ -29,16 +31,37 @@
   flex-direction: row;
   align-items: center;
   max-height: 24px;
+  width: 100%;
 }
 
 .item {
   align-items: flex-start;
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-width: 0;
 }
 
 .itemNumber {
   align-items: flex-end;
+  margin-left: 8px;
+  max-width: 60%;
+}
+
+/* In a narrow window a long amount or network ends in "…". */
+.title,
+.text,
+.chainDisplayName {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The network gives way, never the symbol. */
+.rowStyle .title {
+  flex-shrink: 0;
+  max-width: 70%;
 }
 
 .title {
