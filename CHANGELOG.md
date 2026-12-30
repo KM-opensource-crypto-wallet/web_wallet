@@ -22,6 +22,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Sentry and logging documentation ([#85](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/85)).
 
 ### Fixed
+- The OTC page names kimelexchange.com as the provider and links to its terms and risk disclosure ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- An address that consists of zeros only is refused as a receiver on EVM networks, Tron, Solana, Stellar, TON and Aptos ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- A swap on an EVM network is never signed with a higher gas limit than the one behind the confirmed fee; if that is too tight, nothing is sent and the new fee is shown ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Restoring a backup: a token is recognised by its contract, and every wallet keeps its keys ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
 - Coin names, icons and order updated by a catalog sync are no longer reverted by a balance refresh that started earlier ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
 - Errors from browser extensions that Safari reports as `webkit-masked-url://hidden/` are no longer reported as app errors ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
 - Google Drive backup keeps every wallet: backing up from the web wallet or another device no longer replaces a different wallet that has the same name, such as "Main Wallet". Entries now match on the wallet's client ID ([#91](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/91)).
