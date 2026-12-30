@@ -272,7 +272,7 @@ const OTC2Screen = () => {
 
       <div>
         <p className={styles.textStyle}>
-          {'This service is provided by ozaraglobal.com.'}
+          {'This service is provided by kimelexchange.com.'}
         </p>
         <CryptoCheckbox
           number={'1'}
