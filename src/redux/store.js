@@ -8,11 +8,13 @@ import {
   combineReducers,
   configureStore,
   createListenerMiddleware,
+  isAnyOf,
 } from '@reduxjs/toolkit';
 import {authSlice} from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
 import {createCloseLightningOnHide} from 'myWallet/lightningSessions';
 import {
   RELOCK_OPTIONS,
+  hideWalletWithCode,
   walletsSlice,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {currencySlice} from 'dok-wallet-blockchain-networks/redux/currency/currencySlice';
@@ -44,6 +46,7 @@ import {
 } from 'dok-wallet-blockchain-networks/security/vaultSync';
 import {captureError, logger} from 'services/logger';
 import {isRestoringFromVault} from 'security/restoreState';
+import {TAB_MESSAGES, tellOtherTabs} from 'security/tabSync';
 import {rejectedActionBreadcrumb} from './sentryMiddleware';
 import {blockWrites, plainStorage} from './storage/plainStorage';
 import {sealedStorage} from './storage/sealedStorage';
@@ -144,7 +147,15 @@ const PLAIN_PERSIST_CONFIGS = {
   [authSlice.name]: makePersistConfig(authSlice, plainStorage, {
     blacklist: AUTH_PERSIST_BLACKLIST,
   }),
-  [settingsSlice.name]: makePersistConfig(settingsSlice, plainStorage),
+  // What older versions kept of the payment request page: an address, readable
+  // without the password.
+  [settingsSlice.name]: makePersistConfig(settingsSlice, plainStorage, {
+    blacklist: [
+      'paymentUrlCoin',
+      'paymentUrlAmount',
+      'paymentUrlCurrencyAmount',
+    ],
+  }),
 };
 
 const SLICES_BY_NAME = Object.fromEntries(
@@ -218,9 +229,29 @@ const persistFlush = createListenerMiddleware();
 persistFlush.startListening({
   predicate: action =>
     IMMEDIATE_VAULT_WRITE_ACTIONS.includes(action?.type) ||
+    action?.type === 'auth/setWipeDue' ||
     action?.type === 'wallets/resetWallet',
   effect: async () => {
     await persistor.flush();
+  },
+});
+
+// The other tabs still list a wallet that is deleted here, and would write it
+// back with their next change.
+persistFlush.startListening({
+  actionCreator: walletsSlice.actions.deleteWallet,
+  effect: () => tellOtherTabs(TAB_MESSAGES.WALLET_DELETED),
+});
+// A tab that has such a wallet open shows and checks the old code. Told once the
+// vault has the change: what that tab still saves then keeps it.
+persistFlush.startListening({
+  matcher: isAnyOf(
+    hideWalletWithCode.fulfilled,
+    walletsSlice.actions.clearWalletHideSettings,
+  ),
+  effect: async () => {
+    await vaultSync.flush();
+    tellOtherTabs(TAB_MESSAGES.WALLET_CODE_CHANGED);
   },
 });
 

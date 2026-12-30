@@ -2,6 +2,7 @@ import {getServerSession} from 'next-auth';
 import {headers} from 'next/headers';
 import {buildAuthOptions} from 'whitelabel/serverAuthOptions';
 import {NextResponse} from 'next/server';
+import {signInAgainResponse} from 'utils/driveError';
 
 /**
  * GET /api/drive/backup/key
@@ -20,7 +21,7 @@ export async function GET() {
     const session = await getServerSession(buildAuthOptions(host));
 
     if (!session || !session.user?.email) {
-      return NextResponse.json({error: 'Unauthorized'}, {status: 401});
+      return signInAgainResponse();
     }
 
     const serverSecret = process.env.WALLET_BACKUP_SECRET;

@@ -54,7 +54,6 @@
   color: var(--gray);
   font-size: 16px;
   text-align: left;
-  text-transform: capitalize;
   align-self: center;
 }
 
@@ -76,6 +75,12 @@
 .buttonTitle {
   color: var(--title);
   font-size: 18px;
+}
+
+.swapNote {
+  font-size: 14px;
+  color: var(--font);
+  margin-bottom: 8px;
 }
 
 .errorText {

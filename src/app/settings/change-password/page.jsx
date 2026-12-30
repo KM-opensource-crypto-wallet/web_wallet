@@ -15,45 +15,72 @@ import {useDispatch} from 'react-redux';
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
 import {VAULT_ERROR_CODES} from 'dok-wallet-blockchain-networks/security/errors';
 import {captureError} from 'services/logger';
+import {
+  secretAccessWaitMessage,
+  verifySecretAccessPassword,
+} from 'security/secretAccess';
 import {toast} from 'react-toastify';
 import {useRouter} from 'next/navigation';
 import {changePasswordSuccess} from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
 import {logOutAllTabs} from 'security/logOut';
 
+const WRONG = 'You have entered an invalid password';
+
 const ChangePassword = () => {
   const [hideCurrentPassword, setHideCurrentPassword] = useState(true);
   const [hideNewPassword, setHideNewPassword] = useState(true);
   const [hideConfirmPassword, setHideConfirmPassword] = useState(true);
-  const [wrong, setWrong] = useState(false);
+  // What is wrong with the current password, or null.
+  const [wrong, setWrong] = useState(null);
   const router = useRouter();
 
   const dispatch = useDispatch();
-  const [busy, setBusy] = useState(false);
+  // One password at a time; a state would only count after the next render.
+  const isBusy = useRef(false);
   const newPasswordRef = useRef();
   const buttonRef = useRef();
   const confirmPasswordRef = useRef();
 
+  const showNotUpdated = error => {
+    captureError(error, {tags: {area: 'vault', op: 'change_password'}});
+    toast.error('Password not updated: secure storage is unavailable.');
+  };
+
   // Re-wraps the vault key under the new password; the current password is
   // enforced by the unwrap (previously a wrong one only set a flag — W3).
   const handleSubmit = async values => {
-    if (busy) {
+    if (isBusy.current) {
       return;
     }
-    setBusy(true);
+    isBusy.current = true;
+    // The same limit as in front of a payment: after 5 wrong passwords the
+    // next try has to wait.
+    const {ok, waitSeconds, error} = await verifySecretAccessPassword(
+      values.currentPassword,
+    );
+    if (error) {
+      isBusy.current = false;
+      showNotUpdated(error);
+      return;
+    }
+    if (!ok) {
+      isBusy.current = false;
+      setWrong(waitSeconds ? secretAccessWaitMessage(waitSeconds) : WRONG);
+      return;
+    }
     try {
       await vault.changePassword(values.currentPassword, values.newPassword);
     } catch (error) {
-      setBusy(false);
+      isBusy.current = false;
       if (error?.code === VAULT_ERROR_CODES.INVALID_PASSWORD) {
-        setWrong(true);
+        setWrong(WRONG);
         return;
       }
-      captureError(error, {tags: {area: 'vault', op: 'change_password'}});
-      toast.error('Password not updated: secure storage is unavailable.');
+      showNotUpdated(error);
       return;
     }
-    setBusy(false);
-    setWrong(false);
+    isBusy.current = false;
+    setWrong(null);
     dispatch(changePasswordSuccess());
     // The message asks to log in again: the session really ends, here and in
     // every other open tab (as Log out does), before the login page shows.
@@ -127,7 +154,7 @@ const ChangePassword = () => {
                   onChange={handleChange('currentPassword')}
                   onKeyDown={onCurrentPasswordKeyDown}
                   onBlur={() => {
-                    setWrong(false);
+                    setWrong(null);
                     handleBlur('currentPassword');
                   }}
                   value={values.currentPassword}
@@ -178,11 +205,7 @@ const ChangePassword = () => {
               {errors.currentPassword && touched.currentPassword && (
                 <p className={styles.textConfirm}>{errors.currentPassword}</p>
               )}
-              {wrong === true && (
-                <p className={styles.textWarning}>
-                  * You have entered an invalid password
-                </p>
-              )}
+              {!!wrong && <p className={styles.textWarning}>{`* ${wrong}`}</p>}
               <FormControl sx={{m: 1}} variant='standard'>
                 <InputLabel
                   sx={{

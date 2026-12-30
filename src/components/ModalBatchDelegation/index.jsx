@@ -9,6 +9,7 @@ import {
   revokeDelegation,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {showToast} from 'src/utils/toast';
+import {delegationRemovalToast} from 'dok-wallet-blockchain-networks/helper/sendErrors';
 import s from 'components/ModalDelegation/ModalDelegation.module.css';
 
 const style = {
@@ -55,15 +56,7 @@ const ModalBatchDelegation = ({notice, onClose}) => {
       const {status} = await dispatch(
         revokeDelegation({coinId: notice.coinId}),
       ).unwrap();
-      showToast(
-        status === 'pending'
-          ? {
-              type: 'successToast',
-              title: 'Removal Submitted',
-              message: 'It should finish within a minute.',
-            }
-          : {type: 'successToast', title: 'Batch Sending Switched Off'},
-      );
+      showToast(delegationRemovalToast(status, 'Batch Sending Switched Off'));
       onClose();
       // Keeps re-checking (a pending revoke still reads as delegated) and
       // marks the address as done once the chain shows the delegation gone.

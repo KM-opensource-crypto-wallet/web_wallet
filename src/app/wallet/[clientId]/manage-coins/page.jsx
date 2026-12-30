@@ -1,5 +1,5 @@
 'use client';
-import React, {useState, useEffect, useCallback} from 'react';
+import React, {useState, useCallback, useMemo} from 'react';
 import s from './ManageCoins.module.css';
 
 const icons = require(`assets/images/icons`).default;
@@ -14,13 +14,18 @@ import {useSelector} from 'react-redux';
 import {selectCoinsForCurrentWallet} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import DraggableCryptoList from 'components/DraggableCryptoList';
 import PageTitle from 'components/PageTitle';
+import {filterCoinsByText} from 'utils/common';
 
 import SwapVert from '@mui/icons-material/SwapVert';
 
 const ManageCoins = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const allCoins = useSelector(selectCoinsForCurrentWallet);
-  const [list, setList] = useState(Array.isArray(allCoins) ? allCoins : []);
+  // Worked out from both, so a refresh does not end the search.
+  const list = useMemo(
+    () => filterCoinsByText(allCoins, searchQuery),
+    [allCoins, searchQuery],
+  );
   const [modalAddCoinsVisible, setModalAddCoinsVisible] = useState(false);
 
   //   const { theme } = useConp(ThemeConp);
@@ -28,36 +33,9 @@ const ManageCoins = () => {
   const [modalAddTokenVisible, setModalAddTokenVisible] = useState(false);
   const [isSortSelected, setIsSortSelected] = useState(false);
 
-  useEffect(() => {
-    // Anonymous function: the react-hooks compiler lint flags setState calls
-    // made directly in an effect body; the same update here is accepted.
-    (() => {
-      if (Array.isArray(allCoins)) {
-        setList(allCoins);
-      }
-    })();
-  }, [allCoins]);
+  const handleSearch = event => setSearchQuery(event.target.value);
 
-  const handleSearch = event => {
-    let query = event.target.value;
-    setSearchQuery(query);
-    if (query) {
-      const newList = allCoins?.filter(item => {
-        return (
-          item?.name?.toLowerCase()?.includes(query?.toLowerCase()) ||
-          item?.symbol?.toUpperCase()?.includes(query?.toUpperCase())
-        );
-      });
-      setList(newList);
-    } else {
-      setList(allCoins);
-    }
-  };
-
-  const clearSearch = () => {
-    setSearchQuery('');
-    setList(allCoins);
-  };
+  const clearSearch = () => setSearchQuery('');
 
   const onPressToggle = useCallback(() => {
     setIsSortSelected(prevState => !prevState);

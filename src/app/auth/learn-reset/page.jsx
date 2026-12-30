@@ -20,7 +20,7 @@ const LearnReset = () => {
           assets.
         </p>
         <p className={styles.info}>
-          Wallet software wiil typically generate a seed phrase and instruct the
+          Wallet software will typically generate a seed phrase and instruct the
           user to write it down on paper.
         </p>
         <p className={styles.info}>

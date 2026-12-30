@@ -3,6 +3,17 @@
 // unrecoverable, so redaction errs on the side of over-matching. Public data
 // support genuinely needs (a tx hash) is re-allowed per call via `allowKeys`.
 
+import {hideAmounts} from 'dok-wallet-blockchain-networks/helper/hideAmounts';
+import {
+  ADDRESS_FORM,
+  KEY_FORM,
+  WIF_FORM,
+  XPRV_FORM,
+  createFormFilter,
+  hidePhrases,
+  isPhrase,
+} from 'dok-wallet-blockchain-networks/helper/secretForms';
+
 export const MAX_STRING_LENGTH = 1024;
 const MAX_DEPTH = 5;
 
@@ -23,29 +34,38 @@ const JSON_SENSITIVE_PAIR_RE =
 // is capped at 31 backslashes for the same reason.
 const ESCAPED_JSON_SENSITIVE_PAIR_RE =
   /(\\{1,31})"(phrase|mnemonic|seed|seedPhrase|privateKey|private_key|privKey|extendedPrivateKey|xprv|wif|secret|password|passwd|pin|salt|authorization|accessToken|access_token|refreshToken)\1"\s*:\s*\1"(?:[^\\"]|\1\1\\\\|\1\1\\"|\1\\(?![\\"]))*?\1"/gi;
-// BIP32 / SLIP-132 extended private keys: mainnet xprv/yprv/zprv, testnet
-// tprv/uprv/vprv, plus the multisig Yprv/Zprv/Uprv/Vprv variants.
-const XPRV_RE = /\b[xyztuvYZUV]prv[1-9A-HJ-NP-Za-km-z]{100,112}\b/g;
 // Solana 64-byte secret keys in base58 (also matches tx signatures).
 const BASE58_SECRET_RE = /\b[1-9A-HJ-NP-Za-km-z]{85,88}\b/g;
-// Stellar secret seeds: StrKey "S" + 55 base32 characters.
-const STELLAR_SEED_RE = /\bS[A-Z2-7]{55}\b/g;
-// Bitcoin WIF, compressed and uncompressed: mainnet 5/K/L, testnet 9/c.
-const WIF_RE = /\b[5KL9c][1-9A-HJ-NP-Za-km-z]{50,51}\b/g;
-// 32- and 64-byte hex: EVM/Solana-style private keys and expanded ed25519
-// keys. Also matches tx hashes, which is why `tx_hash` is allow-listed as a
-// structured attribute instead.
-const HEX64_RE = /\b(?:0x)?[0-9a-fA-F]{64}(?:[0-9a-fA-F]{64})?\b/g;
-// EVM addresses (20-byte hex). Public, but they link a user to their funds.
-// A URL-encoded delimiter (`%22`, `%2F`) or a JSON escape (`\n`) counts as a
-// boundary too.
-const EVM_ADDRESS_RE =
-  /(^|[^0-9a-zA-Z]|%[0-9a-fA-F]{2}|\\[nrt])0[xX][0-9a-fA-F]{40}(?![0-9a-zA-Z])/g;
+// 32 bytes of hex or more: keys (EVM, Solana, XRP with its 00 in front), and
+// call data, which has addresses in it. Also matches tx hashes, which is why
+// `tx_hash` is allow-listed as a structured attribute instead.
+const LONG_HEX_RE = /(?:0[xX])?[0-9a-fA-F]{64,}/g;
+const hideKeys = [
+  XPRV_FORM,
+  KEY_FORM,
+  WIF_FORM,
+  // 32 or 64 bytes as base64: the keys of THORChain.
+  '[A-Za-z0-9+/]{43}=|[A-Za-z0-9+/]{86}==',
+].map(form => createFormFilter(form, '[REDACTED_KEY]'));
+// Which program of Solana refused a transaction is public, and support needs it.
+const hideAddresses = createFormFilter(
+  ADDRESS_FORM,
+  '[REDACTED_ADDRESS]',
+  'Program ',
+);
+// With its 0x it cannot be anything else, whatever stands beside it.
+const EVM_ADDRESS_RE = /0[xX][0-9a-fA-F]{40}/g;
 // 12-24 words of 3-8 letters: the BIP39 word shape, separated by spaces or
 // commas. Only the first word may start with a capital; the rest must be
-// lowercase, which keeps prose ("Error in fetch ...") from matching.
+// lowercase, which keeps prose ("Error in fetch ...") from matching. English
+// phrases in any other form are found by their words (hidePhrases).
 const MNEMONIC_RE =
   /\b[a-zA-Z][a-z]{2,7}(?:(?:\s*,\s*|\s+)[a-z]{3,8}){11,23}\b/g;
+// What follows the "?" or "#" of a link: receiver, amount and memo of a payment
+// link, the key of a node. The length is capped, so that a text full of "a://"
+// takes no time.
+const LINK_QUERY_RE =
+  /([a-z][a-z0-9+.-]{1,30}:\/\/[^\s"'<>\\?#]{0,500}[?#])[^\s"'<>\\]+/gi;
 // Record ids: UUIDs (install, wallet and alert owner ids) and 24-hex database
 // ids. The 32-hex Support ID has no dashes and no word boundary at 24, so it
 // never matches.
@@ -65,19 +85,53 @@ export const scrubString = value => {
   }
   let out = value
     .replace(JSON_SENSITIVE_PAIR_RE, '"$1":"[REDACTED]"')
-    .replace(ESCAPED_JSON_SENSITIVE_PAIR_RE, '$1"$2$1":$1"[REDACTED]$1"')
-    .replace(XPRV_RE, '[REDACTED_KEY]')
+    .replace(ESCAPED_JSON_SENSITIVE_PAIR_RE, '$1"$2$1":$1"[REDACTED]$1"');
+  out = hideKeys
+    .reduce((text, hide) => hide(text), out)
     .replace(BASE58_SECRET_RE, '[REDACTED_KEY]')
-    .replace(STELLAR_SEED_RE, '[REDACTED_KEY]')
-    .replace(WIF_RE, '[REDACTED_KEY]')
-    .replace(HEX64_RE, '[REDACTED_HEX]')
+    .replace(LONG_HEX_RE, '[REDACTED_HEX]')
     .replace(ID_RE, '[REDACTED_ID]')
-    .replace(EVM_ADDRESS_RE, '$1[REDACTED_ADDRESS]')
+    .replace(LINK_QUERY_RE, '$1[REDACTED]');
+  out = hideAddresses(out)
+    .replace(EVM_ADDRESS_RE, '[REDACTED_ADDRESS]')
     .replace(MNEMONIC_RE, '[REDACTED_MNEMONIC]');
+  out = hideAmounts(hidePhrases(out, '[REDACTED_MNEMONIC]'));
   if (out.length > MAX_STRING_LENGTH) {
     out = `${out.slice(0, MAX_STRING_LENGTH)}…[truncated]`;
   }
   return out;
+};
+
+// A list, also one the SDK turned into {"0": …, "1": …} (a Uint8Array).
+const toList = value => {
+  if (Array.isArray(value)) {
+    return value;
+  }
+  return '0' in value && '1' in value ? Object.values(value) : [];
+};
+
+// A key as a list of its bytes.
+const isByteList = list =>
+  list.length >= 32 &&
+  list.every(item => Number.isInteger(item) && item >= 0 && item <= 255);
+
+const isWord = item => typeof item === 'string' && /^\s*\S+\s*$/.test(item);
+
+// The words of a phrase in a list or an object: ['…', …], also with a few words
+// in each entry, {word1: '…', …} or one in each entry, as in
+// [{word: '…', id: 1}, …]. Longer texts are filtered on their own.
+const wordsOf = value => {
+  const isList = toList(value).length > 0;
+  return Object.values(value).flatMap(item => {
+    if (typeof item === 'string') {
+      return isList || isWord(item) ? [item] : [];
+    }
+    if (!item || typeof item !== 'object') {
+      return [];
+    }
+    const words = Object.values(item).filter(isWord);
+    return words.length === 1 ? words : [];
+  });
 };
 
 export const scrubObject = (value, options = {}, depth = 0) => {
@@ -94,6 +148,13 @@ export const scrubObject = (value, options = {}, depth = 0) => {
   if (depth >= MAX_DEPTH) {
     return '[depth limit]';
   }
+  if (ArrayBuffer.isView(value) || isByteList(toList(value))) {
+    return '[REDACTED_KEY]';
+  }
+  // A phrase as single words: none of them gives it away alone.
+  if (isPhrase(wordsOf(value))) {
+    return '[REDACTED_MNEMONIC]';
+  }
   if (Array.isArray(value)) {
     return value.map(item => scrubObject(item, options, depth + 1));
   }
@@ -109,7 +170,8 @@ export const scrubObject = (value, options = {}, depth = 0) => {
     if (AXIOS_KEYS.has(key) || SENSITIVE_KEY_RE.test(key)) {
       continue;
     }
-    out[key] = scrubObject(value[key], options, depth + 1);
+    // An object can be keyed by address.
+    out[scrubString(key)] = scrubObject(value[key], options, depth + 1);
   }
   return out;
 };

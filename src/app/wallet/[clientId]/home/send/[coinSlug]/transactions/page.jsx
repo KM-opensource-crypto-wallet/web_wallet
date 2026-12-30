@@ -24,7 +24,12 @@ import {
   isBitcoinChain,
   isPendingTransactionSupportedChain,
 } from 'dok-wallet-blockchain-networks/helper';
-import {isSettledStatus} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
+import {
+  isHiddenAsSmall,
+  isReceivedPayment,
+  isSentPayment,
+  isSettledStatus,
+} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
 import {useRouter} from 'next/navigation';
 
 const ALL_TRANSACTION_TYPES = [
@@ -42,23 +47,14 @@ function computeRenderList(
   currencyRate,
   filter,
   sort,
-  mineAddress,
+  currentCoin,
 ) {
   const list = Array.isArray(transactions) ? [...transactions] : [];
   const filtered = list.filter(tx => {
-    const isRegularTx = tx?.transactionType === 'regular';
-    if (hideSmallTx && isRegularTx) {
-      const usdValue =
-        tx.totalCourse != null
-          ? parseFloat(tx.totalCourse)
-          : parseFloat(tx.amount) * (currencyRate || 0);
-      if (usdValue < 1) return false;
-    }
+    if (hideSmallTx && isHiddenAsSmall(tx, currencyRate)) return false;
     if (!filter || filter === 'None') return true;
-    if (filter === 'Received')
-      return mineAddress?.toUpperCase() === tx?.to?.toUpperCase();
-    if (filter === 'Send')
-      return mineAddress?.toUpperCase() === tx?.from?.toUpperCase();
+    if (filter === 'Received') return isReceivedPayment(tx, currentCoin);
+    if (filter === 'Send') return isSentPayment(tx, currentCoin);
     if (filter === 'Pending') return !isSettledStatus(tx.status);
     return true;
   });
@@ -166,18 +162,11 @@ const TransactionsList = () => {
           currentCoin?.currencyRate,
           filter,
           sort,
-          currentCoin?.address,
+          currentCoin,
         ),
       );
     })();
-  }, [
-    typedTransactions,
-    hideSmallTx,
-    currentCoin?.currencyRate,
-    currentCoin?.address,
-    filter,
-    sort,
-  ]);
+  }, [typedTransactions, hideSmallTx, currentCoin, filter, sort]);
 
   const onPressViewAll = useCallback(() => {
     const chain_name = currentCoin?.chain_name;

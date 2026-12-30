@@ -1,9 +1,9 @@
 import {MainNavigation} from './navigation';
 import {store} from 'src/redux/store';
 import {
+  selectAllWallets,
   selectCurrentCoin,
   selectCurrentWalletClientId,
-  selectUserCoins,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 
 jest.mock('src/redux/store', () => ({
@@ -14,12 +14,22 @@ jest.mock(
   () => ({
     selectCurrentCoin: jest.fn(),
     selectCurrentWalletClientId: jest.fn(),
-    selectUserCoins: jest.fn(),
+    selectAllWallets: jest.fn(),
   }),
 );
 
-const BTC = {_id: 'btc', chain_name: 'bitcoin', symbol: 'BTC'};
-const ETH = {_id: 'eth', chain_name: 'ethereum', symbol: 'ETH'};
+const BTC = {
+  _id: 'btc',
+  chain_name: 'bitcoin',
+  symbol: 'BTC',
+  isInWallet: true,
+};
+const ETH = {
+  _id: 'eth',
+  chain_name: 'ethereum',
+  symbol: 'ETH',
+  isInWallet: true,
+};
 const HASH = '0x' + 'ab'.repeat(32);
 
 describe('MainNavigation.navigate: TransactionDetails', () => {
@@ -30,7 +40,10 @@ describe('MainNavigation.navigate: TransactionDetails', () => {
     MainNavigation.setNavigator(navigator);
     selectCurrentWalletClientId.mockReturnValue('w1');
     selectCurrentCoin.mockReturnValue(BTC);
-    selectUserCoins.mockReturnValue([BTC, ETH]);
+    selectAllWallets.mockReturnValue([
+      {clientId: 'w1', coins: [BTC, ETH]},
+      {clientId: 'w2', coins: [ETH]},
+    ]);
   });
 
   it('opens the coin the transaction was sent from, not the selected coin', () => {
@@ -82,6 +95,26 @@ describe('MainNavigation.navigate: TransactionDetails', () => {
     expect(navigator).toHaveBeenCalledWith(
       `/wallet/w1/home/send/bitcoin-btc/transactions/${HASH}`,
     );
+  });
+
+  // The coin's id is the same in every wallet, so the link names the wallet
+  // that paid.
+  it('opens a payment of another wallet in that wallet', () => {
+    MainNavigation.navigate({
+      name: 'TransactionDetails',
+      params: {
+        transaction: {link: HASH, currentCoin: ETH},
+        walletClientId: 'w2',
+      },
+    });
+    expect(navigator).toHaveBeenLastCalledWith(
+      `/wallet/w2/home/send/ethereum-eth/transactions/${HASH}`,
+    );
+    MainNavigation.navigate({
+      name: 'ExchangeTransactionDetails',
+      params: {transactionId: 'x1', walletClientId: 'w2'},
+    });
+    expect(navigator).toHaveBeenLastCalledWith('/wallet/w2/swap/history/x1');
   });
 
   it('does nothing without a transaction hash', () => {

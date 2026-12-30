@@ -3,6 +3,11 @@ import {google} from 'googleapis';
 import {headers} from 'next/headers';
 import {buildAuthOptions} from 'whitelabel/serverAuthOptions';
 import {NextResponse} from 'next/server';
+import {
+  describeDriveError,
+  driveErrorResponse,
+  signInAgainResponse,
+} from 'utils/driveError';
 
 const BACKUP_FILE_NAME = 'wallet_backup_encrypted.json';
 
@@ -17,7 +22,7 @@ export async function POST(req) {
     const session = await getBrandSession();
 
     if (!session || !session.accessToken) {
-      return NextResponse.json({error: 'Unauthorized'}, {status: 401});
+      return signInAgainResponse();
     }
 
     const {fileContent} = await req.json();
@@ -71,22 +76,8 @@ export async function POST(req) {
 
     return NextResponse.json({success: true, fileId});
   } catch (error) {
-    console.error('Backup API Error:', error);
-    // Check for auth errors
-    if (
-      error.code === 401 ||
-      error.code === 403 ||
-      error.message?.includes('invalid authentication credentials')
-    ) {
-      return NextResponse.json(
-        {error: 'Session expired. Please sign in again.', code: 'AUTH_EXPIRED'},
-        {status: 401},
-      );
-    }
-    return NextResponse.json(
-      {error: error.message || 'Internal Server Error'},
-      {status: 500},
-    );
+    console.error('Backup API Error:', describeDriveError(error));
+    return driveErrorResponse(error);
   }
 }
 
@@ -95,7 +86,7 @@ export async function DELETE() {
     const session = await getBrandSession();
 
     if (!session || !session.accessToken) {
-      return NextResponse.json({error: 'Unauthorized'}, {status: 401});
+      return signInAgainResponse();
     }
 
     const auth = new google.auth.OAuth2();
@@ -123,20 +114,7 @@ export async function DELETE() {
 
     return NextResponse.json({success: true});
   } catch (error) {
-    console.error('Delete Backup API Error:', error);
-    if (
-      error.code === 401 ||
-      error.code === 403 ||
-      error.message?.includes('invalid authentication credentials')
-    ) {
-      return NextResponse.json(
-        {error: 'Session expired. Please sign in again.', code: 'AUTH_EXPIRED'},
-        {status: 401},
-      );
-    }
-    return NextResponse.json(
-      {error: error.message || 'Internal Server Error'},
-      {status: 500},
-    );
+    console.error('Delete Backup API Error:', describeDriveError(error));
+    return driveErrorResponse(error);
   }
 }

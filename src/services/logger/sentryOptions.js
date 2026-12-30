@@ -9,8 +9,9 @@ import {scrubObject, scrubString} from './scrub';
 import {ignoreErrors} from './ignoreErrors';
 import {shouldDropEvent} from './eventFilters';
 import {captureCallerStack, isForeignLog} from './logFilters';
+import {analyticsPathOf} from 'utils/analyticsPath';
 
-// Support wants `tx_hash` searchable; it is public chain data.
+// Support searches for the `tx_hash` of a failed payment.
 // `white_label_id` is the brand's public id (a 24-hex id the id scrubber would
 // otherwise remove), used to filter events and logs by white label.
 export const EVENT_ALLOW_KEYS = ['tx_hash', 'white_label_id'];
@@ -38,6 +39,20 @@ export const environment = () => (isDev() ? 'development' : 'production');
 export const releaseName = () =>
   `${process.env.APP_NAME}@${process.env.APP_VERSION}`;
 
+// A page address names the wallet and, in a payment link, receiver and amount.
+// Only its route is kept. A script file is no page, also not on our server. The
+// SDK writes `app://` for our own site before it asks beforeSend.
+const SCRIPT_FILE = /\.[cm]?jsx?$/i;
+const routeOf = url => {
+  const [, origin = '', path] =
+    (typeof url === 'string' &&
+      url.match(/^((?:https?|app):\/\/[^/?#]*)?(\/.*)$/is)) ||
+    [];
+  return !path || SCRIPT_FILE.test(path.split(/[?#]/)[0])
+    ? url
+    : `${origin}${analyticsPathOf(path)}`;
+};
+
 export const beforeSend = event => {
   // Browsers below the bundle's syntax baseline and non-browser runtimes
   // (headless scrapers) cannot run the app; their errors are not ours.
@@ -47,11 +62,24 @@ export const beforeSend = event => {
   if (event.message) {
     event.message = scrubString(event.message);
   }
+  // On the server the name of a request: "GET /wallet/…".
+  if (typeof event.transaction === 'string') {
+    const at = event.transaction.indexOf('/');
+    if (at !== -1) {
+      event.transaction =
+        event.transaction.slice(0, at) + routeOf(event.transaction.slice(at));
+    }
+  }
   if (event.exception?.values) {
     event.exception.values.forEach(exception => {
       if (exception.value) {
         exception.value = scrubString(exception.value);
       }
+      // A script inside of the page has the page's address as its file name.
+      exception.stacktrace?.frames?.forEach(frame => {
+        frame.filename = routeOf(frame.filename);
+        frame.abs_path = routeOf(frame.abs_path);
+      });
     });
   }
   if (event.extra) {
@@ -65,6 +93,9 @@ export const beforeSend = event => {
   }
   // URL, headers, cookies: the host is already a tag and the rest is PII.
   delete event.request;
+  // The same address in the report of a server error; the pattern of the
+  // route stays in `router_path`.
+  delete event.contexts?.nextjs?.request_path;
   return event;
 };
 
@@ -88,6 +119,14 @@ export const beforeBreadcrumb = breadcrumb => {
   }
   if (breadcrumb.message) {
     breadcrumb.message = scrubString(breadcrumb.message);
+  }
+  if (breadcrumb.category === 'navigation' && breadcrumb.data) {
+    const {from, to} = breadcrumb.data;
+    breadcrumb.data = {
+      ...breadcrumb.data,
+      from: routeOf(from),
+      to: routeOf(to),
+    };
   }
   if (breadcrumb.data) {
     breadcrumb.data = scrubObject(breadcrumb.data, {

@@ -82,6 +82,14 @@
   background-color: var(--walletItemColor);
   border-radius: 4px;
   padding: 1px 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* In a narrow window the network gives way, never the symbol. */
+.rowStyle .title {
   flex-shrink: 0;
 }
 

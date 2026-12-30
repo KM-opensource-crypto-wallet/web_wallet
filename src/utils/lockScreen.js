@@ -1,4 +1,5 @@
 import {allPublicRoutes, publicRoutes} from 'utils/common';
+import {stripTrailingSlash} from 'utils/routes';
 
 // One-shot "don't replay the redirectRoute on the next full page load".
 //
@@ -34,18 +35,28 @@ export const clearSkipLockScreen = () => {
   }
 };
 
+// Under /auth, but open only after sign-in: a new wallet needs the vault to
+// save its keys, and a phrase may be typed there.
+const WALLET_SETUP_PATHS = [
+  '/auth/reset-wallet',
+  '/auth/create-wallet',
+  '/auth/import-wallet',
+  '/auth/import-wallet-by-private-key',
+];
+
 /**
- * A page that shows wallet data: anything but the start page, the sign-in
- * pages (/auth/...) and the public pages. Such a page is shown only while the
+ * A page that shows wallet data or makes a wallet: anything but the start page,
+ * the sign-in pages and the public pages. Such a page is shown only while the
  * vault is unlocked.
  */
 export const isProtectedPath = pathname =>
   typeof pathname === 'string' &&
-  pathname !== '/' &&
-  pathname !== '/auth' &&
-  !pathname.startsWith('/auth/') &&
-  !publicRoutes.includes(pathname) &&
-  !allPublicRoutes.includes(pathname);
+  (WALLET_SETUP_PATHS.includes(stripTrailingSlash(pathname)) ||
+    (pathname !== '/' &&
+      pathname !== '/auth' &&
+      !pathname.startsWith('/auth/') &&
+      !publicRoutes.includes(pathname) &&
+      !allPublicRoutes.includes(pathname)));
 
 /**
  * Where a locked page goes: the login page, which returns to it afterwards with

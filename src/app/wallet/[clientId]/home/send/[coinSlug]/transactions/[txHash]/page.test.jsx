@@ -49,7 +49,7 @@ jest.mock(
 jest.mock('components/PageTitle', () => () => null);
 jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 
-const open = async (status, transactions) => {
+const open = async (status, transactions, coin) => {
   mockState = {
     coin: {
       chain_name: 'ethereum',
@@ -58,6 +58,7 @@ const open = async (status, transactions) => {
       transactions: transactions ?? [
         {link: TX, status, amount: '1', date: Date.now()},
       ],
+      ...coin,
     },
   };
   await act(async () => {
@@ -79,6 +80,50 @@ it('does not ask again for a settled transaction from the list', async () => {
   await open('SUCCESS');
   await act(async () => jest.advanceTimersByTime(90000));
   expect(fetchTransactionByHash).toHaveBeenCalledTimes(1);
+});
+
+// The history of a Bitcoin coin holds all of its addresses, not only the one
+// that is shown.
+it('says that Bitcoin came in on another address of the coin', async () => {
+  await open(
+    'SUCCESS',
+    [
+      {
+        link: TX,
+        status: 'SUCCESS',
+        amount: '0.5',
+        date: Date.now(),
+        from: 'bc1qpayer',
+        to: 'bc1qother',
+      },
+    ],
+    {
+      chain_name: 'bitcoin',
+      symbol: 'BTC',
+      type: 'coin',
+      address: 'bc1qshown',
+      deriveAddresses: [{address: 'bc1qshown'}, {address: 'bc1qother'}],
+    },
+  );
+  const page = document.body.textContent;
+  expect(page).toContain('Received');
+  expect(page).toContain('+0.5 BTC');
+  expect(page).not.toContain('Sent');
+});
+
+// COMP for staked USDC.
+it('names the coin of a reward', async () => {
+  await open('SUCCESS', [
+    {
+      link: TX,
+      status: 'SUCCESS',
+      amount: '1.5',
+      date: Date.now(),
+      isStakingRewards: true,
+      rewardSymbol: 'COMP',
+    },
+  ]);
+  expect(document.body.textContent).toContain('1.5 COMP');
 });
 
 it.each([

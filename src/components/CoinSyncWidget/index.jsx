@@ -7,6 +7,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Box from '@mui/material/Box';
 import {
   selectShouldShowWidget,
+  selectSyncingWalletClientId,
   selectWidgetData,
 } from 'dok-wallet-blockchain-networks/redux/coinSync/coinSyncSelectors';
 import {syncAllCoins} from 'dok-wallet-blockchain-networks/redux/coinSync/coinSyncSlice';
@@ -20,17 +21,18 @@ const CoinSyncWidget = () => {
   const shouldShowWidget = useSelector(selectShouldShowWidget);
   const widgetData = useSelector(selectWidgetData);
   const currentWalletClientId = useSelector(selectCurrentWalletClientId);
+  const syncingWalletClientId = useSelector(selectSyncingWalletClientId);
+  // As on the banner: the page of another wallet removes the coins found.
+  const scanPage = walletRoutes.coinSync(
+    syncingWalletClientId || currentWalletClientId,
+  );
 
   const handlePress = useCallback(() => {
-    router.push(walletRoutes.coinSync(currentWalletClientId));
-  }, [router, currentWalletClientId]);
+    router.push(scanPage);
+  }, [router, scanPage]);
 
   // Hidden on the coin-sync screen itself (pathname carries a trailing slash).
-  if (
-    !shouldShowWidget ||
-    stripTrailingSlash(pathname) ===
-      walletRoutes.coinSync(currentWalletClientId)
-  ) {
+  if (!shouldShowWidget || stripTrailingSlash(pathname) === scanPage) {
     return null;
   }
 

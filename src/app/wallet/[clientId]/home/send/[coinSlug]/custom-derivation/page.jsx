@@ -328,8 +328,12 @@ const CustomDerivation = () => {
         <button
           className={s.exportButton}
           onClick={() => {
+            // A coin without extra addresses has its own one only.
+            const addresses = allDeriveAddress.length
+              ? allDeriveAddress
+              : [{address: currentCoin?.address}];
             downloadCsv(
-              allDeriveAddress.map(item => ({
+              addresses.map(item => ({
                 address: item.address,
                 derivePath: item.derivePath,
               })),

@@ -30,6 +30,7 @@ import {wallet} from 'data/data';
 // import MaterialCommunityIcons from "react-native-vector-icons/MaterialCommunityIcons";
 // import ModalDelete from "components/ModalDelete";
 import {
+  isLastPublicWallet,
   isWalletHiddenAndLocked,
   selectCurrentWalletClientId,
   selectVisibleWalletNames,
@@ -51,7 +52,7 @@ import useCoinScanCooldown from 'src/hooks/useCoinScanCooldown';
 // import Spinner from "components/Spinner";
 
 import s from './CreateOrUpdateWallet.module.css';
-import {useRouter, useSearchParams} from 'next/navigation';
+import {usePathname, useRouter, useSearchParams} from 'next/navigation';
 import allWallets from 'data/tmpAllWallets';
 const icons = require(`assets/images/icons`).default;
 import ModalDelete from 'components/ModalDelete';
@@ -68,14 +69,15 @@ import {
   getPrivateKey,
 } from 'dok-wallet-blockchain-networks/redux/extraData/extraSelectors';
 import {toast} from 'react-toastify';
+import {showToast} from 'utils/toast';
 import GoBackButton from '../GoBackButton';
 import {
   setChainName,
   setPhrase,
   setPrivateKey,
 } from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
-import {resetPaymentUrl} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
 import {sameOriginUrl} from 'utils/postUnlockRoute';
+import {IMPORT_PARAM, withoutImportMark} from 'utils/importLink';
 
 const CreateOrUpdateWallet = () => {
   // const { theme } = useContext(ThemeContext);
@@ -84,23 +86,37 @@ const CreateOrUpdateWallet = () => {
   const dispatch = useDispatch();
   const searchParams = useSearchParams();
   const walletClientId = searchParams.get('walletClientId');
-  // An edit link carries a name too, but only for old links: what is shown,
-  // renamed and deleted is the wallet its id names.
-  const isEditing = !!walletClientId || !!searchParams.get('walletName');
   const phrase = useSelector(getPhrase);
   const privateKey = useSelector(getPrivateKey);
   const chain_name = useSelector(getChainName);
   const router = useRouter();
+  const path = usePathname();
 
   const currentWallet = useSelector(selectCurrentWallet);
   const currentWalletClientId = useSelector(selectCurrentWalletClientId);
   const allWalletName = useSelector(selectVisibleWalletNames, shallowEqual);
   const allWallets = useSelector(selectAllWallets);
+  // The import pages say so in the address. A phrase or key typed there is
+  // used for that import only; after a reload it is gone.
+  const isImport = searchParams.get(IMPORT_PARAM) === '1';
+  const isSecretMissing = isImport && !phrase && !privateKey;
+  // An edit link carries a name too, but only for old links: what is shown,
+  // renamed and deleted is the wallet its id names. The first wallet is made,
+  // never edited, whatever fields the link has.
+  const [hadWallets] = useState(allWallets.length > 0);
+  const isEditing =
+    !isImport &&
+    hadWallets &&
+    (!!walletClientId || !!searchParams.get('walletName'));
   // The wallet being edited, as opposed to `currentWallet` which is the
   // globally active wallet.
   const editingWallet =
     allWallets.find(item => item?.clientId === walletClientId) || null;
   const walletName = isEditing ? (editingWallet?.walletName ?? '') : null;
+  // Whether the user confirmed the phrase of this wallet, or typed it in.
+  const isBackedUp = !!editingWallet?.isBackedup;
+  // A wallet made from a private key has no phrase to back up.
+  const hasPhrase = !editingWallet?.isImportWalletWithPrivateKey;
   // The other wallets' names, captured once at mount (the schema below is
   // rebuilt every render, so this must not be a ref read during render).
   const [finalAllWallets] = useState(() =>
@@ -170,6 +186,22 @@ const CreateOrUpdateWallet = () => {
     }
   }, [isEditingHiddenWallet, isEditingMissingWallet, router]);
 
+  // Without this a new, empty wallet would be made in place of the import.
+  const isCreated = useRef(false);
+  useEffect(() => {
+    if (isSecretMissing && !isSubmitting && !isCreated.current) {
+      showToast({
+        type: 'warningToast',
+        title: 'Enter it again',
+        message:
+          'Your phrase or private key is no longer here, because the page was loaded again or the wallet was locked.',
+      });
+      router.replace(
+        `${path.startsWith('/auth') ? '/auth' : '/wallets'}/import-wallet${withoutImportMark(searchParams)}`,
+      );
+    }
+  }, [isSecretMissing, isSubmitting, path, router, searchParams]);
+
   // useLayoutEffect(() => {
   //   if (!isCurrentWallet && walletName) {
   //     navigation.setOptions({
@@ -212,6 +244,15 @@ const CreateOrUpdateWallet = () => {
 
   const onPressYes = () => {
     setShowDeleteModal(false);
+    if (isLastPublicWallet(allWallets, walletClientId)) {
+      showToast({
+        type: 'warningToast',
+        title: 'Wallet not deleted',
+        message:
+          'All your other wallets are hidden or have no keys. Create or import another wallet first.',
+      });
+      return;
+    }
     router.push(walletRoutes.home(currentWalletClientId));
     setTimeout(() => {
       if (walletClientId) {
@@ -246,15 +287,13 @@ const CreateOrUpdateWallet = () => {
           toast.dismiss(toastId);
           toast.success('Wallet updated successfully');
         } else {
-          dispatch(resetPaymentUrl());
           const created = await dispatch(
             createWallet({
               walletName: values.name || 'Main Wallet',
-              phrase,
-              privateKey,
-              chain_name,
+              ...(isImport ? {phrase, privateKey, chain_name} : {}),
             }),
           ).unwrap();
+          isCreated.current = true;
           // The reducer makes the new wallet current, but this closure still
           // holds the previous id; land on the wallet that was just created.
           const newWalletClientId =
@@ -267,6 +306,7 @@ const CreateOrUpdateWallet = () => {
           // field is refused by the page it opens.
           const forwarded = new URLSearchParams(searchParams);
           forwarded.delete('redirectRoute');
+          forwarded.delete(IMPORT_PARAM);
           const searchParamsString = forwarded.toString();
           if (redirectRoute) {
             // Same as login: an unknown deep link reloads into the 404 page.
@@ -287,14 +327,22 @@ const CreateOrUpdateWallet = () => {
             dispatch(setPrivateKey(null));
             dispatch(setChainName(null));
           }, 500);
-          setIsSubmitting(false);
+          // The button stays off until the next page is there: pressed again
+          // it would make a second wallet.
           toast.dismiss(toastId);
           toast.success('Wallet created successfully');
         }
       } catch (e) {
         setIsSubmitting(false);
         toast.dismiss(toastId);
-        toast.error('Something went wrong');
+        // Only a text written for the user: other errors are technical.
+        toast.error(
+          typeof e === 'string'
+            ? e
+            : e?.userTitle
+              ? e.message
+              : 'Something went wrong',
+        );
         console.error('error in create wallet', e);
       }
     }, 300);
@@ -308,7 +356,11 @@ const CreateOrUpdateWallet = () => {
       .notOneOf(finalAllWallets, 'The name of wallet already existed'),
   });
 
-  if (isEditingHiddenWallet || isEditingMissingWallet) {
+  if (
+    isEditingHiddenWallet ||
+    isEditingMissingWallet ||
+    (isSecretMissing && !isSubmitting)
+  ) {
     return null;
   }
 
@@ -369,7 +421,7 @@ const CreateOrUpdateWallet = () => {
                       * Choose a different wallet name
                     </p>
                   )}
-                  {walletName ? (
+                  {walletName && hasPhrase ? (
                     <div>
                       <p className={s.listTitle}>Secret phrase backups</p>
                       {wallet.map((item, index) => (
@@ -390,10 +442,8 @@ const CreateOrUpdateWallet = () => {
                             <p className={s.itemName}>{item.title}</p>
                             <p
                               className={s.itemText}
-                              style={{
-                                color: item.body === 'Active' ? 'green' : 'red',
-                              }}>
-                              {item.body}
+                              style={{color: isBackedUp ? 'green' : 'red'}}>
+                              {isBackedUp ? 'Active' : 'Not active'}
                             </p>
                           </div>
                         </button>

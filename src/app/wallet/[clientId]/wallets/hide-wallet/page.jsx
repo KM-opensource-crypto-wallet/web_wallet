@@ -29,6 +29,7 @@ import {
   SECRET_CODE_MAX_LENGTH,
   SECRET_CODE_MIN_LENGTH,
 } from 'utils/hideWallet';
+import {showToast} from 'utils/toast';
 import s from './HideWallet.module.css';
 
 const RELOCK_OPTIONS_UI = [
@@ -227,6 +228,14 @@ const HideWallet = () => {
     setIsSaving(true);
     try {
       await doHideSave();
+    } catch (e) {
+      // Nothing was hidden: the wallet is still open, as before.
+      console.error('Hiding the wallet failed', e?.message);
+      showToast({
+        type: 'errorToast',
+        title: 'Wallet not hidden',
+        message: 'Your changes were not saved. Please try again.',
+      });
     } finally {
       setIsSaving(false);
     }

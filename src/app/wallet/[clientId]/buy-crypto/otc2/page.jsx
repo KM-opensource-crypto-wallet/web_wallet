@@ -13,6 +13,7 @@ import GoBackButton from 'components/GoBackButton';
 import {shallowEqual, useSelector} from 'react-redux';
 import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {addOTC} from 'dok-wallet-blockchain-networks/service/dokApi';
+import {getOtcCoin} from 'dok-wallet-blockchain-networks/helper/otcCoin';
 import {getUserCoinsOptions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {ThemeContext} from 'theme/ThemeContext';
 import {getOTCData} from 'dok-wallet-blockchain-networks/redux/extraData/extraSelectors';
@@ -116,46 +117,42 @@ const OTC2Screen = () => {
 
   const {isBuy, risk, selectedAmount, selectedCryptoCoin, sourceOfFund, terms} =
     state;
-  const selectedChainName = selectedCryptoCoin?.options?.chain_name;
-  const selectedSymbol = selectedCryptoCoin?.options?.symbol;
-  const selectedWalletAddress = selectedCryptoCoin?.options?.walletAddress;
 
   const onSubmit = useCallback(async () => {
+    if (!otcData?.email) {
+      // Kept in memory only, so a reload of this page loses it.
+      toast.error('Please fill in your personal data again');
+      router.replace('/contact-us/otc');
+      return;
+    }
     const toastId = toast.loading('OTC Request Submitting', {
       autoClose: false,
     });
     try {
-      const previousOTCData = otcData;
-      if (previousOTCData) {
-        setIsSubmitting(true);
-        const postCode = previousOTCData?.zipcode;
-        const payload = {
-          fullName: previousOTCData?.fullname,
-          email: previousOTCData?.email,
-          address1: previousOTCData?.address1,
-          city: previousOTCData?.city,
-          postCode: postCode,
-          country: previousOTCData?.country,
-          fundSource: sourceOfFund?.toLowerCase(),
-          chain: selectedChainName,
-          asset: selectedSymbol,
-          type: isBuy ? 'buy' : 'sell',
-          amount: `${selectedAmount} ${localCurrency}`,
-          walletAddress: selectedWalletAddress,
-        };
-        if (previousOTCData?.address2) {
-          payload.address2 = previousOTCData?.address2;
-        }
-        const resp = await addOTC(payload);
-        setIsSubmitting(false);
-        if (resp?.status === 200) {
-          toast.dismiss(toastId);
-          toast.success('OTC Request submitted successfully');
-          router.push(walletRoutes.home(clientId));
-        } else {
-          toast.dismiss(toastId);
-          toast.error('Something went wrong');
-        }
+      setIsSubmitting(true);
+      const payload = {
+        fullName: otcData.fullname,
+        email: otcData.email,
+        address1: otcData.address1,
+        city: otcData.city,
+        postCode: otcData.zipcode,
+        country: otcData.country,
+        fundSource: sourceOfFund?.toLowerCase(),
+        ...getOtcCoin(selectedCryptoCoin),
+        type: isBuy ? 'buy' : 'sell',
+        amount: `${selectedAmount} ${localCurrency}`,
+      };
+      if (otcData.address2) {
+        payload.address2 = otcData.address2;
+      }
+      const resp = await addOTC(payload);
+      setIsSubmitting(false);
+      toast.dismiss(toastId);
+      if (resp?.status === 200) {
+        toast.success('OTC Request submitted successfully');
+        router.push(walletRoutes.home(clientId));
+      } else {
+        toast.error(resp?.error || 'Something went wrong');
       }
     } catch (e) {
       console.error(' Error in add OTC', e);
@@ -166,9 +163,7 @@ const OTC2Screen = () => {
   }, [
     otcData,
     sourceOfFund,
-    selectedChainName,
-    selectedSymbol,
-    selectedWalletAddress,
+    selectedCryptoCoin,
     isBuy,
     selectedAmount,
     localCurrency,
@@ -179,7 +174,7 @@ const OTC2Screen = () => {
   const isDisabled =
     !risk ||
     !selectedAmount ||
-    !selectedCryptoCoin ||
+    !selectedCryptoCoin?.label ||
     !sourceOfFund ||
     !terms ||
     isSubmitting;

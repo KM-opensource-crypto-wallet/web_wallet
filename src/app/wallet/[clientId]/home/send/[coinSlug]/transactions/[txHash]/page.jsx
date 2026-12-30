@@ -14,7 +14,7 @@ import {setRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/
 import {currencySymbol} from 'data/currency';
 import dayjs from 'dayjs';
 import PageTitle from 'components/PageTitle';
-import {showToast} from 'utils/toast';
+import {copyToClipboard} from 'utils/copyToClipboard';
 import s from './TransactionDetails.module.css';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import TrendingDownIcon from '@mui/icons-material/TrendingDown';
@@ -37,6 +37,7 @@ import {
 } from 'dok-wallet-blockchain-networks/helper';
 import {decodeEvmCalldata} from 'dok-wallet-blockchain-networks/helper/evmCalldata';
 import {
+  isReceivedPayment,
   isSettledStatus,
   withOnChainStatus,
 } from 'dok-wallet-blockchain-networks/helper/transactionDetails';
@@ -55,13 +56,7 @@ const STATUS_CONFIG = {
 
 const CopyRow = ({value}) => {
   const stringValue = typeof value === 'string' ? value : undefined;
-  const handleCopy = () => {
-    if (stringValue) {
-      navigator.clipboard?.writeText(stringValue).then(() => {
-        showToast({type: 'successToast', title: 'Copied to clipboard'});
-      });
-    }
-  };
+  const handleCopy = () => copyToClipboard(stringValue, 'Copied to clipboard');
   return (
     <button className={s.rowValueRow} onClick={handleCopy}>
       <span className={s.rowValue}>
@@ -271,11 +266,7 @@ const TransactionDetails = () => {
           ? 'Unstaking'
           : 'Claimed Rewards';
 
-  const isReceived = isRegularTx
-    ? transaction?.paymentType != null
-      ? transaction.paymentType === 1
-      : transaction?.to?.toUpperCase() === currentCoin?.address?.toUpperCase()
-    : false;
+  const isReceived = isRegularTx && isReceivedPayment(transaction, currentCoin);
 
   const statusKey = transaction?.status?.toUpperCase();
   const statusConfig = STATUS_CONFIG[statusKey] || {
@@ -329,7 +320,11 @@ const TransactionDetails = () => {
         <>
           <div className={s.divider} />
           <div className={s.row}>
-            <span className={s.rowLabel}>Tx Hash</span>
+            <span className={s.rowLabel}>
+              {currentCoin?.chain_name === 'bitcoin_lightning'
+                ? 'Payment ID'
+                : 'Tx Hash'}
+            </span>
             <CopyRow value={transaction.link} />
           </div>
         </>
@@ -509,7 +504,8 @@ const TransactionDetails = () => {
             <span className={s.txType}>{stakingLabel}</span>
             {!!transaction.amount && (
               <span className={s.amount} style={{color: amountColor}}>
-                {transaction.amount} {currentCoin?.symbol}
+                {transaction.amount}{' '}
+                {transaction.rewardSymbol || currentCoin?.symbol}
               </span>
             )}
             {transaction.totalCourse != null && (

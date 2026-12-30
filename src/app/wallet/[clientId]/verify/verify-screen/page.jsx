@@ -105,7 +105,7 @@ const ConfirmPhrase = () => {
           Verify that you`ve stored seed phrase.
         </p>
         <p className={styles.text}>
-          Enter the correct words of you seed phrase below.
+          Enter the correct words of your seed phrase below.
         </p>
         <div className={styles.wordsList}>
           {list.map((item, index) => (
@@ -246,8 +246,8 @@ const ConfirmPhrase = () => {
                 />
 
                 <p className={styles.checkText}>
-                  I acknowledge that I must safely store me seed phrase as I
-                  wiil not be able to access my funds
+                  I acknowledge that I must safely store my seed phrase as I
+                  will not be able to access my funds without it
                 </p>
               </div>
               <button

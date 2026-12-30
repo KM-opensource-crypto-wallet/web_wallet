@@ -1,4 +1,8 @@
-import {reattachPrivateKeys, stripPrivateKeys} from 'utils/electrumPrivateKeys';
+import {
+  ELECTRUM_FIELDS,
+  pickListedFields,
+} from 'dok-wallet-blockchain-networks/config/requestFields';
+import {reattachPrivateKeys} from 'utils/electrumPrivateKeys';
 
 /**
  * Electrum transport for the browser — the web half of the
@@ -6,8 +10,8 @@ import {reattachPrivateKeys, stripPrivateKeys} from 'utils/electrumPrivateKeys';
  *
  * Browsers cannot open raw TCP sockets, so a query is an HTTP round trip to
  * /api/bitcoin, which runs the real Electrum client server-side (see
- * utils/electrumServer). Private keys are stripped before the request leaves
- * and re-attached to the response.
+ * utils/electrumServer). Only listed fields leave the browser: no path, no key.
+ * The keys are re-attached to the response.
  *
  * Deliberately browser-only. This module is in the client bundle graph
  * (bitcoinDataSource -> BitcoinChain -> 'use client' pages), so it must never
@@ -35,7 +39,10 @@ export const runElectrumQuery = async (op, payload = {}) => {
     const resp = await fetch(ENDPOINT, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({op, payload: stripPrivateKeys(payload)}),
+      body: JSON.stringify({
+        op,
+        payload: pickListedFields(ELECTRUM_FIELDS[op], payload).data,
+      }),
       signal: controller.signal,
     });
     const json = await resp.json().catch(() => null);
@@ -43,8 +50,9 @@ export const runElectrumQuery = async (op, payload = {}) => {
       // json.error verbatim, never a generic message: broadcast idempotency in
       // bitcoinDataSource matches the server's own wording ("already known",
       // "inputs missing or spent") to tell a landed broadcast from a failed one.
-      throw new Error(
-        json?.error || `web electrum ${op} failed (${resp.status})`,
+      throw Object.assign(
+        new Error(json?.error || `web electrum ${op} failed (${resp.status})`),
+        json?.notReached ? {notReached: true} : {},
       );
     }
     return reattachPrivateKeys(op, payload, json.result);

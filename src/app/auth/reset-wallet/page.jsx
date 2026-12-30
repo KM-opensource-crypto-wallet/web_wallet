@@ -3,6 +3,13 @@ import styles from './ResetWallet.module.css';
 import React, {useContext, useState} from 'react';
 import {useRouter, useSearchParams} from 'next/navigation';
 import Link from 'next/link';
+import {useDispatch} from 'react-redux';
+import {
+  setChainName,
+  setPhrase,
+  setPrivateKey,
+} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
+import {withoutImportMark} from 'utils/importLink';
 import Image from 'next/image';
 import {getAppAssets} from 'whitelabel/whiteLabelInfo';
 import {ThemeContext} from 'theme/ThemeContext';
@@ -15,6 +22,7 @@ import ImportWalletSVG from 'assets/images/icons/import_wallet.svg';
 
 const ResetWallet = () => {
   const router = useRouter();
+  const dispatch = useDispatch();
   const [modal, setModal] = useState(true);
   const {themeType} = useContext(ThemeContext);
   const searchParams = useSearchParams();
@@ -67,10 +75,12 @@ const ResetWallet = () => {
             {/* Create Wallet */}
             <button
               onClick={() => {
+                // A new wallet never takes over what was typed for an import.
+                dispatch(setPhrase(null));
+                dispatch(setPrivateKey(null));
+                dispatch(setChainName(null));
                 router.push(
-                  `/auth/create-wallet${
-                    searchParams ? `?${searchParams}` : ''
-                  }`,
+                  `/auth/create-wallet${withoutImportMark(searchParams)}`,
                 );
               }}
               className={styles.card}>

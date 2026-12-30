@@ -11,6 +11,7 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
 import {useDispatch} from 'react-redux';
 import GoBackButton from '../GoBackButton';
+import {withImportMark} from 'utils/importLink';
 import SelectInput from '../SelectInput';
 import {PrivateKeyList} from 'dok-wallet-blockchain-networks/helper';
 import {getChain} from 'dok-wallet-blockchain-networks/cryptoChain';
@@ -27,18 +28,22 @@ const ImportWalletByPrivateKey = () => {
     async values => {
       try {
         const chainName = networkInput;
-        const privateKey = values?.privateKey;
+        // A copied key often ends in a space or a line break.
+        const privateKey = values?.privateKey?.trim();
         if (chainName && privateKey) {
           const chain = getChain(chainName);
           // Several chains validate asynchronously; an un-awaited Promise is
           // always truthy and would let any key through.
-          const isValid = await chain.isValidPrivateKey({privateKey});
+          const isValid = await chain.isValidPrivateKey({
+            privateKey,
+            chain_name: chainName,
+          });
           if (isValid) {
             dispatch(setPhrase(null));
             dispatch(setChainName(chainName));
             dispatch(setPrivateKey(privateKey));
             const pathname = `/${path.split('/')[1]}`;
-            const searchParamsStr = `${searchParams ? `?${searchParams}` : ''}`;
+            const searchParamsStr = withImportMark(searchParams);
 
             if (pathname === '/auth') {
               router.push(`/auth/create-wallet${searchParamsStr}`);
@@ -48,7 +53,10 @@ const ImportWalletByPrivateKey = () => {
           } else {
             formikRef.current?.setFieldError(
               'privateKey',
-              'Invalid privateKey',
+              chain.getPrivateKeyProblem?.({
+                privateKey,
+                chain_name: chainName,
+              }) || 'Invalid privateKey',
             );
           }
         }
@@ -139,11 +147,13 @@ const ImportWalletByPrivateKey = () => {
                 className={s.button}
                 onClick={handleSubmit}
                 style={
-                  !networkInput || !values.privateKey || isSubmitting
+                  !networkInput || !values.privateKey.trim() || isSubmitting
                     ? {backgroundColor: 'var(--gray)'}
                     : {}
                 }
-                disabled={!networkInput || !values.privateKey || isSubmitting}>
+                disabled={
+                  !networkInput || !values.privateKey.trim() || isSubmitting
+                }>
                 <p className={s.buttonTitle}>Import</p>
               </button>
             </div>

@@ -2,6 +2,9 @@
 import React, {useState, useEffect, useCallback} from 'react';
 import {useSelector, useDispatch} from 'react-redux';
 import {selectAllWallets} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
+import {getLocalCurrency} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
+import {getRestoreToast} from 'dok-wallet-blockchain-networks/helper/restoreResult';
+import {currencySymbol} from 'data/currency';
 import {createWalletsBatch} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {
   fetchEncryptedBackup,
@@ -26,6 +29,8 @@ const RestorePage = () => {
   const dispatch = useDispatch();
   const router = useRouter();
   const existingWallets = useSelector(selectAllWallets);
+  const localCurrency = useSelector(getLocalCurrency);
+  const symbol = currencySymbol[localCurrency] || '$';
   const {data: session, status} = useSession();
 
   const [restorableWallets, setRestorableWallets] = useState([]);
@@ -40,6 +45,7 @@ const RestorePage = () => {
   const [passwordError, setPasswordError] = useState('');
   // An old backup without a backup password, waiting for the user's choice.
   const [legacyBackup, setLegacyBackup] = useState(null);
+  const [isLegacyDeclined, setIsLegacyDeclined] = useState(false);
   const [hasMounted, setHasMounted] = useState(false);
 
   // Mark as mounted to prevent hydration mismatch
@@ -110,6 +116,7 @@ const RestorePage = () => {
         setShowPasswordModal(true);
       } else if (isLegacy) {
         // Opens without a password: the user decides first.
+        setIsLegacyDeclined(false);
         setLegacyBackup(encryptedData);
       } else {
         processBackupData(await decryptBackup(encryptedData));
@@ -242,6 +249,7 @@ const RestorePage = () => {
 
   const handleLegacyCancel = () => {
     setLegacyBackup(null);
+    setIsLegacyDeclined(true);
     setRestorableWallets([]);
   };
 
@@ -306,25 +314,17 @@ const RestorePage = () => {
         const result = await dispatch(
           createWalletsBatch(walletsToRestore),
         ).unwrap();
-        const successCount = result?.newWallets?.length || 0;
-        const failCount = result?.failedWallets?.length || 0;
-        const fromLegacyBackup = walletsToRestore.some(w => w.fromLegacyBackup);
-
-        if (successCount > 0) {
-          showToast({
-            type: 'successToast',
-            title: 'Restore Complete',
-            message: fromLegacyBackup
-              ? `Restored ${successCount} wallets. Back up again to protect your backup with a password.`
-              : `Restored ${successCount} wallets.`,
-          });
+        const restored = result?.newWallets?.length || 0;
+        showToast(
+          getRestoreToast({
+            restored,
+            failed: result?.failedWallets?.length,
+            skippedCoins: result?.skippedCoins,
+            fromLegacyBackup: walletsToRestore.some(w => w.fromLegacyBackup),
+          }),
+        );
+        if (restored) {
           router.push('/settings');
-        } else if (failCount > 0) {
-          showToast({
-            type: 'errorToast',
-            title: 'Restore Issues',
-            message: `Failed to restore ${failCount} wallets.`,
-          });
         }
       } catch (err) {
         showToast({
@@ -435,7 +435,11 @@ const RestorePage = () => {
 
         {restorableWallets.length === 0 ? (
           <div className={`${s.container} ${s.center}`}>
-            <p className={s.text}>No backups found in your Drive.</p>
+            <p className={s.text}>
+              {isLegacyDeclined
+                ? 'The older backup was not opened.'
+                : 'No backups found in your Drive.'}
+            </p>
           </div>
         ) : (
           <div className={s.walletSection}>
@@ -448,6 +452,7 @@ const RestorePage = () => {
                 isSelected={selectedWalletIds.includes(wallet.clientId)}
                 toggleSelect={toggleSelect}
                 isRestored={isWalletRestored(wallet)}
+                currencySymbol={symbol}
               />
             ))}
           </div>

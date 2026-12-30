@@ -34,19 +34,36 @@ const customView = (title, message, onViewTransaction) => {
   );
 };
 
-const RpcErrorMsg = ({chain_name, toastId}) => {
-  const {useDispatch} = require('react-redux');
+const RpcErrorMsg = ({chain_name, customRpcUrl, toastId}) => {
+  const {useDispatch, useStore} = require('react-redux');
   const {
     deleteCustomRpc,
   } = require('dok-wallet-blockchain-networks/redux/customRpc/customRpcSlice');
+  const {
+    getWalletsOfCustomRpc,
+    selectAllCustomRpc,
+  } = require('dok-wallet-blockchain-networks/redux/customRpc/customRpcSelectors');
+  const {
+    selectVisibleWallets,
+  } = require('dok-wallet-blockchain-networks/redux/wallets/walletsSelector');
   const dispatch = useDispatch();
+  const store = useStore();
   const displayName = chain_name
     ? chain_name.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
     : 'Unknown';
 
   const onPress = () => {
     if (!chain_name) return;
-    dispatch(deleteCustomRpc({chain_name}));
+    // Only the wallets that use this server: another one can have its own for
+    // the same network.
+    const state = store.getState();
+    getWalletsOfCustomRpc(
+      selectAllCustomRpc(state),
+      selectVisibleWallets(state),
+      {chain_name, customRpcUrl},
+    ).forEach(walletClientId =>
+      dispatch(deleteCustomRpc({chain_name, walletClientId})),
+    );
     if (toastId) toast.dismiss(toastId);
   };
 
@@ -96,18 +113,31 @@ export const showToast = ({type, title, message, props, ...options}) => {
     }
     const toastId = `rpcError_${props?.chain_name}`;
     return toast.error(
-      <RpcErrorMsg chain_name={props?.chain_name} toastId={toastId} />,
+      <RpcErrorMsg
+        chain_name={props?.chain_name}
+        customRpcUrl={props?.customRpcUrl}
+        toastId={toastId}
+      />,
       {autoClose: false, toastId},
     );
   } else if (type === 'progressToast') {
     return toast.loading(customView(title, message, props?.onViewTransaction), {
       autoClose: false,
     });
-  } else if (type === 'successToast') {
-    return toast.success(customView(title, message, props?.onViewTransaction));
+  }
+  // As on the phone: such a message stays until the user closes it.
+  const stays = options?.autoHide === false ? {autoClose: false} : undefined;
+  if (type === 'successToast') {
+    return toast.success(
+      customView(title, message, props?.onViewTransaction),
+      stays,
+    );
   } else if (type === 'warningToast') {
-    return toast.warning(customView(title, message));
+    return toast.warning(customView(title, message), stays);
   } else if (type === 'errorToast') {
-    return toast.error(customView(title, message));
+    return toast.error(
+      customView(title, message, props?.onViewTransaction),
+      stays,
+    );
   }
 };

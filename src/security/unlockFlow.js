@@ -8,7 +8,8 @@
 //   3. for each sealed slice: getStoredState(config) + persist/REHYDRATE
 //      (redux-persist has no "already rehydrated" guard, so a second
 //      rehydrate simply runs the normal reconciler)
-//   4. hydrateWalletSecrets(payload); refuse wallets that still have no key
+//   4. hydrateWalletSecrets(payload); refuse when no wallet has a key, else
+//      the ones without one are named after step 6
 //   5. enableSealedWrites(): only now may the persistoid write, otherwise the
 //      initial state that PersistGate opened with would overwrite real data
 //   6. mark the session unlocked; post-load wallet thunks; finalise migration
@@ -16,6 +17,7 @@ import {REHYDRATE, getStoredState} from 'redux-persist';
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
 import {VAULT_ERROR_CODES} from 'dok-wallet-blockchain-networks/security/errors';
 import {
+  addHiddenWalletPlaceholders,
   clearWalletSecrets,
   createIfNotExistsMasterClientId,
   hydrateWalletSecrets,
@@ -33,13 +35,16 @@ import {
 import {getHasAccount} from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import {addBreadcrumb, captureError, logger} from 'services/logger';
 import {clearPhraseAccess} from 'security/phraseAccess';
+import {showToast} from 'utils/toast';
 import {isWipeRunning} from 'security/wipeLock';
 import {disconnectAllLightning} from 'myWallet/lightningSessions';
+import {forgetUnaddedScan} from 'dok-wallet-blockchain-networks/redux/coinSync/coinSyncSlice';
 import {SEALED_PERSIST_CONFIGS, persistor, vaultSync} from 'redux/store';
 import * as secureStore from 'security/secureStore';
 import {stopDatabases} from 'redux/storage/idb';
 import {stateDatabase} from 'redux/storage/stateDb';
 import {
+  dropStartedSaves,
   enableSealedWrites,
   isSealedWritable,
   listSealedKeys,
@@ -58,6 +63,11 @@ import {
   withoutVaultWallets,
 } from 'dok-wallet-blockchain-networks/security/vaultOnlyWallets';
 import {
+  canOpenOtherWallets,
+  leaveWalletsWithoutKeys,
+} from 'dok-wallet-blockchain-networks/security/walletsWithoutKeys';
+import {
+  forgetWallet,
   isWalletSealed,
   loadSealedWallets,
   prepareHiddenWalletsForUnlock,
@@ -147,6 +157,7 @@ const describeMissingSecrets = (missing, payload, allWallets) => {
 
 // Once per page load: after that the in-memory slices are the freshest copy
 // (an idle-lock re-login must not roll them back to the throttled disk copy).
+// Again after another tab deleted a wallet (followWalletDeletion).
 let sealedRehydrated = false;
 
 // The vault this page created for an orphan commit that then failed: it holds
@@ -199,7 +210,7 @@ const rollbackUnlock = dispatch => {
 // sealed wallets are still on disk is unlocked exactly like a login.
 // Rebuilds, in the background, the wallets the saved list lost. Counts only
 // in the report: the entries carry the phrases and keys.
-const recoverLostWallets = (dispatch, {carry, rebuild, deleted}) => {
+const recoverLostWallets = (dispatch, {carry, rebuild, hidden, deleted}) => {
   const kept = Object.keys(carry).length;
   if (kept || deleted.length) {
     captureError(new Error('Vault holds wallets the wallet list does not'), {
@@ -208,6 +219,9 @@ const recoverLostWallets = (dispatch, {carry, rebuild, deleted}) => {
       extra: {kept, rebuild: rebuild.length, dropped: deleted.length},
     });
   }
+  if (hidden.length) {
+    dispatch(addHiddenWalletPlaceholders({wallets: hidden}));
+  }
   if (rebuild.length) {
     const entries = Object.fromEntries(rebuild.map(id => [id, carry[id]]));
     dispatch(recoverVaultOnlyWallets({entries}));
@@ -215,6 +229,7 @@ const recoverLostWallets = (dispatch, {carry, rebuild, deleted}) => {
 };
 
 export const completeUnlock = async (dispatch, getState, payload, via) => {
+  let missing;
   try {
     unsealStorage(await vault.getStateKey());
     if (!sealedRehydrated) {
@@ -241,7 +256,7 @@ export const completeUnlock = async (dispatch, getState, payload, via) => {
       dispatch(setWalletHideSettings(settings));
     }
     const allWallets = getState().wallets?.allWallets;
-    const missing = findWalletsWithoutKeys(allWallets).filter(
+    missing = findWalletsWithoutKeys(allWallets).filter(
       clientId =>
         !(
           isWalletSealed(clientId) &&
@@ -258,7 +273,10 @@ export const completeUnlock = async (dispatch, getState, payload, via) => {
           ...describeMissingSecrets(missing, payload, allWallets),
         },
       });
-      throw new MissingSecretsError(missing);
+      // The others open; these are named below.
+      if (!canOpenOtherWallets(missing, payload)) {
+        throw new MissingSecretsError(missing);
+      }
     }
   } catch (error) {
     rollbackUnlock(dispatch);
@@ -272,14 +290,21 @@ export const completeUnlock = async (dispatch, getState, payload, via) => {
     getState().wallets?.allWallets,
     getState().wallets?.deletedWalletIds,
   );
+  vaultOnly.deleted.forEach(forgetWallet);
   vaultSync.markSynced(withoutVaultWallets(payload, vaultOnly.deleted), {
     carryForward: vaultOnly.carry,
+    deleted: vaultOnly.deleted,
   });
   enableSealedWrites();
   dispatch(vaultUnlocked());
   addBreadcrumb('auth', 'vault.unlocked', {via});
   runPostUnlockThunks(dispatch);
   recoverLostWallets(dispatch, vaultOnly);
+  if (missing.length) {
+    dispatch(leaveWalletsWithoutKeys(missing));
+    // The old storage stays: it can hold the only copy of their keys.
+    return;
+  }
   try {
     await finalizeLegacyMigration({getState});
   } catch (error) {
@@ -397,6 +422,9 @@ export const createAccount =
  * render behind the lock; re-login hydrates the secrets back.
  */
 export const lockSession = () => async dispatch => {
+  if (dispatch(forgetUnaddedScan())) {
+    await persistor.flush().catch(() => {});
+  }
   await vaultSync.flush().catch(() => {});
   dispatch(clearWalletSecrets());
   resetHiddenWalletVault();
@@ -404,13 +432,43 @@ export const lockSession = () => async dispatch => {
   vault.lock();
   dispatch(vaultLocked());
   clearPhraseAccess();
-  await disconnectAllLightning();
   addBreadcrumb('auth', 'vault.locked', {});
+  // Not waited for: a connection that hangs must not keep the other tabs open
+  // (logOutAllTabs tells them when this is done).
+  disconnectAllLightning().catch(error =>
+    captureError(error, {tags: {area: 'lightning', op: 'disconnect_on_lock'}}),
+  );
 };
 
 /** Another tab logged out: the same here, without telling it back. */
 export const lockWithOtherTab = () => async dispatch => {
   if (vault.isUnlocked()) {
+    await dispatch(lockSession());
+  }
+};
+
+/**
+ * Another tab deleted a wallet. This tab's list is older than the saved one and
+ * must not be written over it, so its writes stop, it locks, and the next
+ * sign-in reads the saved list again.
+ */
+export const followWalletDeletion = () =>
+  readWalletsAgain('A wallet was deleted in another tab.');
+
+/** Another tab changed the code of a hidden wallet. Its name is not said. */
+export const followWalletCodeChange = () =>
+  readWalletsAgain('Your wallets were changed in another tab.');
+
+const readWalletsAgain = message => async dispatch => {
+  sealStorage();
+  dropStartedSaves(`persist:${SEALED_PERSIST_CONFIGS.wallets.key}`);
+  sealedRehydrated = false;
+  if (vault.isUnlocked()) {
+    showToast({
+      type: 'warningToast',
+      title: 'Sign in again',
+      message,
+    });
     await dispatch(lockSession());
   }
 };

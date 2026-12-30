@@ -40,6 +40,7 @@ import {
 import {useRouter} from 'next/navigation';
 import {getRouteStateData} from 'dok-wallet-blockchain-networks/redux/extraData/extraSelectors';
 import {
+  getExchange,
   selectExchangeAmountFrom,
   selectExchangeAmountTo,
   selectExchangeFromAsset,
@@ -57,8 +58,10 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
 import icons from 'assets/images/icons';
 import ValidatorItem from 'components/ValidatorItem';
+import {setTransferDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSlice';
 import {getSellCryptoRequestDetails} from 'dok-wallet-blockchain-networks/redux/sellCrypto/sellCryptoSelectors';
 import BatchTransactionItem from 'components/BatchTransactionItem';
+import {BATCH_PERMISSION_NOTE} from 'dok-wallet-blockchain-networks/helper/evmTxReview';
 import dayjs from 'dayjs';
 import DuplicateTransactionModal from 'components/DuplicateTransactionModal';
 import AdvancedFeesSheet from 'components/AdvancedFeesSheet';
@@ -72,6 +75,12 @@ import {
   TRANSFER_CHANGED_MESSAGE,
   TRANSFER_CHANGED_TITLE,
 } from 'dok-wallet-blockchain-networks/helper/transferConfirm';
+import {
+  getChangedOrderProblem,
+  getOrderFundsProblem,
+} from 'dok-wallet-blockchain-networks/helper/orderFunds';
+import {getSmallestPaymentProblem} from 'dok-wallet-blockchain-networks/helper/smallestPayment';
+import {NO_SWAP_MINIMUM_NOTE} from 'dok-wallet-blockchain-networks/helper/swapMemo';
 
 // One label/value line of a details or fee box.
 const InfoRow = ({label, value}) => (
@@ -192,6 +201,11 @@ const CommonTransfer = () => {
   const exchangeToName = useSelector(selectExchangeToName);
   const exchangeToAddress = useSelector(selectExchangeToAddress);
   const selectedExchangeChain = useSelector(selectSelectedExchangeChain);
+  const changedOrder = useSelector(state =>
+    routeStateData?.fromScreen === 'Exchange'
+      ? getChangedOrderProblem(getTransferData(state), getExchange(state))
+      : '',
+  );
 
   const isExchangeScreen = fromScreen === 'Exchange';
   const isSendFundScreen = fromScreen === 'SendFunds';
@@ -317,42 +331,26 @@ const CommonTransfer = () => {
                     ? 'Confirm Batch Transactions'
                     : '';
 
-  // Latch the render/poll state machine on the first successful estimate.
-  // The screen can mount while the first estimate is still in flight, so this
-  // fires whenever feeSuccess arrives rather than at mount.
+  // How the newest estimate ended, the first one and every poll alike. A
+  // failed one starts the poll too, so the screen recovers on a later tick.
+  // Without a coin there is nothing to ask for: the payment was refused
+  // before this screen.
+  const hasTransferCoin = !!transferData?.currentCoin;
   useEffect(() => {
     // see comment on the first wrapped effect above
     (() => {
       if (feeSuccess) {
         setEstimateStatus('success');
+      } else if (hasTransferCoin && !isLoading && !isExchangeLoading) {
+        setEstimateStatus('failed');
       }
     })();
-  }, [feeSuccess]);
-
-  // Exchange mode used to start polling from quote creation and self-heal a
-  // failed FIRST estimate every 10s. Keep that: when the initial estimate
-  // settles unsuccessfully (loading finished, no success), enter 'failed' so
-  // the poll below starts and the screen can recover on a later tick.
-  useEffect(() => {
-    // see comment on the first wrapped effect above
-    (() => {
-      if (isExchangeScreen && !isLoading && !isExchangeLoading && !feeSuccess) {
-        setEstimateStatus(prev => (prev === 'pending' ? 'failed' : prev));
-      }
-    })();
-  }, [isExchangeScreen, isLoading, isExchangeLoading, feeSuccess]);
+  }, [feeSuccess, hasTransferCoin, isLoading, isExchangeLoading]);
 
   useEffect(() => {
     // VoteStaking was never part of the polling mode set — keep it out so
     // its one-shot estimate isn't re-run every 10s.
-    // 'failed' keeps polling too: a transient RPC error on one re-estimate
-    // must not kill the interval permanently — the next successful tick
-    // dispatches setCurrentTransferSuccess(true), the feeSuccess latch flips
-    // estimateStatus back to 'success', and the form self-heals.
-    if (
-      (estimateStatus === 'success' || estimateStatus === 'failed') &&
-      !isVoteStakingScreen
-    ) {
+    if (estimateStatus !== 'pending' && !isVoteStakingScreen) {
       let interval = setInterval(() => {
         if (
           !isFetchingRef.current &&
@@ -430,22 +428,18 @@ const CommonTransfer = () => {
                 : null,
               feesType: selectedFeesTypeRef.current,
               estimateGas: freshTransferData?.estimateGas,
+              // No toasts: the reason of a failed try is on the screen.
+              isRefresh: true,
             }),
           )
             .unwrap()
-            .then(resp => {
+            // calculateEstimateFee rethrows expired-quote errors; the slice
+            // already set customError, which the screen shows.
+            .catch(() => {})
+            .finally(() => {
+              // Without this the polling would stop for good.
               setIsFetchingFeesAgain(false);
               isFetchingRef.current = false;
-              setEstimateStatus(resp ? 'success' : 'failed');
-            })
-            .catch(() => {
-              // calculateEstimateFee rethrows expired-quote errors; the slice
-              // already set customError, so flipping estimateStatus swaps the
-              // form for that message. Reset the in-flight flags or polling
-              // would stop permanently.
-              setIsFetchingFeesAgain(false);
-              isFetchingRef.current = false;
-              setEstimateStatus('failed');
             });
         }
       }, 10000);
@@ -457,6 +451,10 @@ const CommonTransfer = () => {
   }, [estimateStatus]);
 
   const submitTransferData = useCallback(async () => {
+    if (isSellCryptoScreen) {
+      // Paid from here on: a lock must not bring this order back.
+      dispatch(setTransferDetails(null));
+    }
     await dispatch(
       sendFunds({
         to: transferData.toAddress,
@@ -612,6 +610,11 @@ const CommonTransfer = () => {
     ],
   );
 
+  // A custom fee stays as it was typed: no new estimate while it is chosen.
+  const resumeFeePolling = useCallback(() => {
+    isPauseCalculateFees.current = selectedFeesTypeRef.current === 'custom';
+  }, [selectedFeesTypeRef]);
+
   const onSuccess = useCallback(async () => {
     setShowConfirmModal(false);
     await delay(300);
@@ -639,9 +642,9 @@ const CommonTransfer = () => {
     } finally {
       // Resume fee polling after a failed/expired send; a successful send
       // navigates away anyway.
-      isPauseCalculateFees.current = false;
+      resumeFeePolling();
     }
-  }, [submitTransferData, quoteExpiresAt, readShownTransfer]);
+  }, [submitTransferData, quoteExpiresAt, readShownTransfer, resumeFeePolling]);
 
   const handleSubmitForm = () => {
     // The panel can be collapsed with an invalid tip, so re-check here.
@@ -662,15 +665,28 @@ const CommonTransfer = () => {
     setIsAdvancedOptionsOpen(prev => !prev);
   };
 
-  const isDisabled = isBalanceNotAvailable(
-    transferData?.selectedUTXOsValue || balance,
-    transferData?.transactionFee,
-    isExchangeScreen && selectedFromAsset?.type === 'coin'
-      ? amountFrom
-      : isBatchTransaction
-        ? nativeBalanceForBatchTransactions
-        : null,
-  );
+  // A swap or a sale is paid with its amount or not at all, and a fee the user
+  // sets can leave less than the network takes.
+  const amountProblem =
+    changedOrder ||
+    getOrderFundsProblem(
+      transferData,
+      isExchangeScreen ? amountFrom : transferData?.amount,
+    ) ||
+    getSmallestPaymentProblem(transferData);
+  const isDisabled =
+    !!amountProblem ||
+    isBalanceNotAvailable(
+      transferData?.selectedUTXOsValue || balance,
+      transferData?.transactionFee,
+      isExchangeScreen && selectedFromAsset?.type === 'coin'
+        ? amountFrom
+        : isSellCryptoScreen && transferData?.currentCoin?.type === 'coin'
+          ? transferData?.amount
+          : isBatchTransaction
+            ? nativeBalanceForBatchTransactions
+            : null,
+    );
 
   const feeSummaryProps = {
     isRefreshing: isFetchingFeesAgain,
@@ -703,7 +719,12 @@ const CommonTransfer = () => {
   const priceValue = currentRateBN.multipliedBy(amountBN);
   const fiatEstimateFee = transferData?.fiatEstimateFee || '0';
   const fiatEstimateFeeBN = new BigNumber(fiatEstimateFee);
-  const totalValue = priceValue.plus(fiatEstimateFeeBN).toFixed(2);
+  // Rewards and stakes come in: only the fee is paid.
+  const isComingBack =
+    isStakingRewards || isWithdrawStaking || isDeactivateStaking;
+  const totalValue = (
+    isComingBack ? fiatEstimateFeeBN : priceValue.plus(fiatEstimateFeeBN)
+  ).toFixed(2);
 
   const renderSendFundUI = () => {
     return (
@@ -748,9 +769,7 @@ const CommonTransfer = () => {
           {!!transferData?.validName && (
             <div className={s.itemView}>
               <p className={s.title}>{'DNS'}</p>
-              <p className={s.boxBalance} style={{textTransform: 'none'}}>
-                {transferData?.validName}
-              </p>
+              <p className={s.boxBalance}>{transferData?.validName}</p>
             </div>
           )}
           {!!transferData?.memo && (
@@ -830,9 +849,7 @@ const CommonTransfer = () => {
           {!!transferData?.validName && (
             <div className={s.itemView}>
               <p className={s.title}>{'DNS'}</p>
-              <p className={s.boxBalance} style={{textTransform: 'none'}}>
-                {transferData?.validName}
-              </p>
+              <p className={s.boxBalance}>{transferData?.validName}</p>
             </div>
           )}
           {!!transferData?.memo && (
@@ -942,13 +959,15 @@ const CommonTransfer = () => {
   const renderStakingUI = () => {
     return (
       <div className={s.formInput}>
-        <div className={s.amountTitle}>{`-${
+        <div className={s.amountTitle}>{`${isComingBack ? '+' : '-'}${
           transferData?.amount || 0
-        } ${transferData?.currentCoin?.symbol || ''}`}</div>
-        <div className={s.boxBalance}>
-          {currencySymbol[localCurrency] || ''}
-          {priceValue?.toFixed(2) || '0'}
-        </div>
+        } ${transferData?.rewardSymbol || transferData?.currentCoin?.symbol || ''}`}</div>
+        {!transferData?.rewardSymbol && (
+          <div className={s.boxBalance}>
+            {currencySymbol[localCurrency] || ''}
+            {priceValue?.toFixed(2) || '0'}
+          </div>
+        )}
         <div className={s.box}>
           <div className={s.itemView}>
             <div className={s.title}>{'Chain'}</div>
@@ -958,10 +977,10 @@ const CommonTransfer = () => {
           </div>
           <div className={s.itemView}>
             <div className={s.title}>{'Asset'}</div>
-            <div
-              className={
-                s.boxBalance
-              }>{`${transferData?.currentCoin?.name} (${transferData?.currentCoin?.symbol})`}</div>
+            <div className={s.boxBalance}>
+              {transferData?.rewardSymbol ||
+                `${transferData?.currentCoin?.name} (${transferData?.currentCoin?.symbol})`}
+            </div>
           </div>
           <div className={s.itemView}>
             <div className={s.title}>{'From'}</div>
@@ -1036,6 +1055,7 @@ const CommonTransfer = () => {
             localCurrency={localCurrency}
           />
         ))}
+        <p className={s.title}>{BATCH_PERMISSION_NOTE}</p>
         <FeeSummaryBox {...feeSummaryProps} />
       </div>
     );
@@ -1087,11 +1107,14 @@ const CommonTransfer = () => {
               )}
             </div>
           )}
+          {isExchangeScreen && transferData?.hasNoSwapMinimum && (
+            <p className={s.swapNote}>{NO_SWAP_MINIMUM_NOTE}</p>
+          )}
           {isDisabled && (
-            <p
-              className={
-                s.errorText
-              }>{`You don't have enough balance for make transaction you require ${transferData?.transactionFee} ${transferData?.currentCoin?.chain_symbol} to complete the transaction `}</p>
+            <p className={s.errorText}>
+              {amountProblem ||
+                `You don't have enough balance for make transaction you require ${transferData?.transactionFee} ${transferData?.currentCoin?.chain_symbol} to complete the transaction `}
+            </p>
           )}
           {isQuoteExpired && (
             <p className={s.errorText}>
@@ -1140,7 +1163,7 @@ const CommonTransfer = () => {
       <ModalConfirmTransaction
         hideModal={() => {
           setShowConfirmModal(false);
-          isPauseCalculateFees.current = false;
+          resumeFeePolling();
         }}
         visible={showConfirmModal}
         onSuccess={onSuccess}

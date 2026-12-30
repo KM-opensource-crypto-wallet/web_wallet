@@ -3,10 +3,13 @@
 // log in again only once this tab has saved the empty wallet list (RESET_DONE),
 // so none of them can write the old wallets back or read them at login.
 // Connected sites and Lightning are let go (best effort) before the wallets
-// are removed.
+// are removed, and what Lightning stored is deleted at the end.
 import {resetWallet} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {disconnectAllWalletConnectSessions} from 'dok-wallet-blockchain-networks/service/walletconnect';
-import {disconnectAllLightning} from 'myWallet/lightningSessions';
+import {
+  disconnectAllLightning,
+  removeLightningStorage,
+} from 'myWallet/lightningSessions';
 import {persistor, vaultSync} from 'redux/store';
 import {TAB_MESSAGES, tellOtherTabs} from 'security/tabSync';
 
@@ -21,6 +24,11 @@ export const resetWalletAllTabs = () => async dispatch => {
   dispatch(resetWallet());
   await Promise.all([persistor.flush(), vaultSync.flush()]).catch(() => {});
   tellOtherTabs(TAB_MESSAGES.RESET_DONE);
+  // The payments of the removed wallets, which the library keeps readable.
+  // Not waited for: another tab can still hold its database for a while.
+  removeLightningStorage().catch(error =>
+    console.warn('Lightning data not removed', error?.message),
+  );
 };
 
 // How long another tab waits for RESET_DONE before it logs in again anyway

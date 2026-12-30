@@ -2,8 +2,14 @@
 // backup. Every device and the web app of one brand share that backup, and
 // each one names its first wallet "Main Wallet", so the name cannot tell two
 // wallets apart: entries are the same wallet only when their client IDs match.
-// Name + chain still matches an older entry that has no client ID, which then
-// takes the new entry's ID.
+// An older entry that has no client ID is the same wallet only with the same
+// name, chain and key; it then takes the new entry's ID. With another key it is
+// another wallet, and both are kept.
+const hasSameKey = (oldW, newW) =>
+  newW.phrase
+    ? oldW.phrase === newW.phrase
+    : !oldW.phrase && oldW.privateKey === newW.privateKey;
+
 const findBackupMatch = (wallets, newW) => {
   if (newW.clientId) {
     const byId = wallets.findIndex(oldW => oldW.clientId === newW.clientId);
@@ -15,7 +21,8 @@ const findBackupMatch = (wallets, newW) => {
     oldW =>
       !oldW.clientId &&
       oldW.walletName === newW.walletName &&
-      oldW.chain_name === newW.chain_name,
+      oldW.chain_name === newW.chain_name &&
+      hasSameKey(oldW, newW),
   );
 };
 

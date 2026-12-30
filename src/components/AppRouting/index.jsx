@@ -19,15 +19,17 @@ import {
   getIsVaultUnlocked,
 } from 'dok-wallet-blockchain-networks/redux/auth/authSelectors';
 import {persistor, vaultSync} from 'redux/store';
-import {lockSession, lockWithOtherTab, stopForWipe} from 'security/unlockFlow';
+import {
+  followWalletCodeChange,
+  followWalletDeletion,
+  lockSession,
+  lockWithOtherTab,
+  stopForWipe,
+} from 'security/unlockFlow';
 import {TAB_MESSAGES, listenToOtherTabs} from 'security/tabSync';
 import {createResetFollower} from 'security/resetWallet';
 import {areDatabasesStopped} from 'redux/storage/idb';
 import {useRouter} from 'next/navigation';
-import {
-  checkNewsAvailable,
-  fetchCurrencies,
-} from 'dok-wallet-blockchain-networks/redux/currency/currencySlice';
 import {ToastContainer} from 'react-toastify';
 import {ThemeContext} from 'theme/ThemeContext';
 import {isReduxStoreLoaded} from 'dok-wallet-blockchain-networks/redux/walletConnect/walletConnectSelectors';
@@ -42,6 +44,7 @@ import {
   setWhiteLabelContext,
 } from 'services/logger';
 import {setSentryEnabled} from 'services/logger/errorReporting';
+import {chooseErrorReporting} from 'services/logger/chooseErrorReporting';
 import ModalErrorReporting from 'components/ModalErrorReporting';
 import {setErrorReporting} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
 import {initWalletConnect} from 'dok-wallet-blockchain-networks/service/walletconnect';
@@ -56,13 +59,14 @@ import {
 import {
   clearWalletConnectStorageCache,
   createAIDIfNotExists,
-  getLastActiveTime,
-  setLastActiveTime,
 } from 'utils/localStorageData';
 import {
   getErrorReporting,
   getLockTime,
 } from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
+import {useIdleLock} from 'src/hooks/useIdleLock';
+import {useIsDisabled} from 'src/hooks/useIsDisabled';
+import {useLaunchTasks} from 'src/hooks/useLaunchTasks';
 import Loading from '../Loading';
 import {
   getWalletConnectDetails,
@@ -92,12 +96,7 @@ const CaptchaSetup = () => {
   }, [executeRecaptcha]);
   return null;
 };
-import {fetchSupportedBuyCryptoCurrency} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProviderSlice';
-import {fetchRPCUrl} from 'dok-wallet-blockchain-networks/rpcUrls/rpcUrls';
-import {
-  getDisableMessage,
-  getGoogleAnalyticsKey,
-} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
+import {getGoogleAnalyticsKey} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
 import DisabledView from 'components/DisabledView';
 import {MainNavigation} from 'utils/navigation';
 
@@ -126,7 +125,8 @@ function AppRouting({children, wlData}) {
   );
   const [rountingDone, setRoutingDone] = useState(false);
 
-  const disableMessage = useSelector(getDisableMessage);
+  useLaunchTasks(isReduxStoreLoad);
+  const isDisabled = useIsDisabled();
   const googleAnalyticsKey = useSelector(getGoogleAnalyticsKey);
   const lockTime = useSelector(getLockTime);
   const masterClientId = useSelector(getMasterClientId);
@@ -185,37 +185,6 @@ function AppRouting({children, wlData}) {
   }, [routing]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') {
-      return;
-    }
-    const ACTIVITY_THROTTLE_MS = 5000;
-    let lastWrite = 0;
-    const isReloadShortcut = e =>
-      e.type === 'keydown' &&
-      (e.key === 'F5' ||
-        ((e.ctrlKey || e.metaKey) && e.key?.toLowerCase() === 'r'));
-    const handleActivity = e => {
-      if (isReloadShortcut(e)) {
-        return;
-      }
-      const now = Date.now();
-      if (now - lastWrite > ACTIVITY_THROTTLE_MS) {
-        lastWrite = now;
-        setLastActiveTime();
-      }
-    };
-    const activityEvents = ['mousedown', 'keydown', 'touchstart', 'wheel'];
-    activityEvents.forEach(event =>
-      window.addEventListener(event, handleActivity, {passive: true}),
-    );
-    return () => {
-      activityEvents.forEach(event =>
-        window.removeEventListener(event, handleActivity),
-      );
-    };
-  }, []);
-
-  useEffect(() => {
     const setUpWindowHeight = () => {
       const appHeight = () => {
         const doc = document.documentElement;
@@ -233,36 +202,18 @@ function AppRouting({children, wlData}) {
     }
   }, []);
 
-  const redirectToLoginOnTimeout = useCallback(() => {
+  const lockWhenIdle = useCallback(() => {
     // Zeroise before showing the lock screen: keys leave memory, sealed
     // persistence pauses, and only re-login brings them back.
     dispatch(lockSession());
-    routing.replace(loginPathFor(pathname, searchParams));
+    if (isProtectedPath(pathname)) {
+      routing.replace(loginPathFor(pathname, searchParams));
+    }
   }, [dispatch, pathname, searchParams, routing]);
+  useIdleLock({isUnlocked: isVaultUnlocked, lockTime, onIdle: lockWhenIdle});
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || !hasAccount || !(lockTime > 0)) {
-      return;
-    }
-    if (!isProtectedPath(pathname)) {
-      return;
-    }
-    const AUTO_LOCK_CHECK_INTERVAL_MS = 5000;
-    const intervalId = setInterval(() => {
-      const lastActiveTime = getLastActiveTime();
-      const elapsedMinutesSinceLastActive = lastActiveTime
-        ? (Date.now() - lastActiveTime) / (1000 * 60)
-        : Infinity;
-      if (elapsedMinutesSinceLastActive >= lockTime) {
-        clearInterval(intervalId);
-        redirectToLoginOnTimeout();
-      }
-    }, AUTO_LOCK_CHECK_INTERVAL_MS);
-    return () => clearInterval(intervalId);
-  }, [hasAccount, lockTime, pathname, redirectToLoginOnTimeout]);
-
-  // Logged out, all data deleted, or the wallets reset in another tab
-  // (security/tabSync). The effect below then sends a wallet page to the
+  // Logged out, all data or one wallet deleted, or the wallets reset in another
+  // tab (security/tabSync). The effect below then sends a wallet page to the
   // login page.
   useEffect(() => {
     let timer;
@@ -292,6 +243,14 @@ function AppRouting({children, wlData}) {
         reset.onReset();
       } else if (type === TAB_MESSAGES.RESET_DONE) {
         reset.onResetDone();
+      } else if (type === TAB_MESSAGES.WALLET_DELETED) {
+        dispatch(followWalletDeletion());
+      } else if (type === TAB_MESSAGES.WALLET_CODE_CHANGED) {
+        dispatch(followWalletCodeChange());
+      } else if (type === TAB_MESSAGES.REPORTS_ON) {
+        dispatch(setErrorReporting(true));
+      } else if (type === TAB_MESSAGES.REPORTS_OFF) {
+        dispatch(setErrorReporting(false));
       }
     });
     return () => {
@@ -345,16 +304,6 @@ function AppRouting({children, wlData}) {
       // Wallet-slice housekeeping (privacy-mode addresses, hidden-wallet
       // reassignment, master client id) moved to the unlock flow: the sealed
       // wallets slice is empty until then.
-      dispatch(fetchSupportedBuyCryptoCurrency({fromDevice: 'web'}));
-      dispatch(checkNewsAvailable({key: 'web'}));
-      fetchRPCUrl();
-      dispatch(fetchCurrencies({checkNewCoins: true, ignoreLimit: true}));
-      setInterval(
-        () => {
-          fetchRPCUrl();
-        },
-        1000 * 60 * 10,
-      );
       let hostname = '';
       if (typeof window !== 'undefined') {
         hostname = window?.location?.hostname;
@@ -498,7 +447,7 @@ function AppRouting({children, wlData}) {
       <ThemeProvider
         theme={createDynamicTheme(isKimlWallet ? '#4F8DD8' : '#F44D03')}>
         <div>
-          {rountingDone && !disableMessage ? (
+          {rountingDone && !isDisabled ? (
             <div className={s.container}>
               <div className={s.navbarWrapper}>{<Header />}</div>
               <div className={s.mainWrapper}>
@@ -510,7 +459,7 @@ function AppRouting({children, wlData}) {
                 </div>
               </div>
             </div>
-          ) : disableMessage ? (
+          ) : isDisabled ? (
             <DisabledView />
           ) : (
             <div className={s.mainContainer}>
@@ -518,12 +467,12 @@ function AppRouting({children, wlData}) {
             </div>
           )}
         </div>
-        <CoinSyncWidget />
+        {!isDisabled && <CoinSyncWidget />}
         <ModalErrorReporting
-          visible={rountingDone && !disableMessage && errorReporting === null}
-          onChoose={enabled => dispatch(setErrorReporting(enabled))}
+          visible={rountingDone && !isDisabled && errorReporting === null}
+          onChoose={enabled => dispatch(chooseErrorReporting(enabled))}
         />
-        {rountingDone && !disableMessage && isSupportChatBrand() ? (
+        {rountingDone && !isDisabled && isSupportChatBrand() ? (
           <SupportChat />
         ) : null}
         <ToastContainer

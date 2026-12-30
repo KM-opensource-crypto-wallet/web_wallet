@@ -30,9 +30,8 @@
   color: var(--gray);
   flex-shrink: 0;
   max-width: 40%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .msgRowValueWrap {
@@ -50,10 +49,8 @@
   text-align: right;
   flex-shrink: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  word-break: break-all;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .msgCopyIcon {

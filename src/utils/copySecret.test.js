@@ -5,6 +5,8 @@
  *
  *   npx jest src/utils/copySecret.test.js
  */
+jest.mock('utils/toast', () => ({showToast: jest.fn()}));
+
 const KEY = '0x' + '11'.repeat(32);
 
 const load = () => {
@@ -61,11 +63,11 @@ describe('copySecret', () => {
     expect(writeText).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves the clipboard alone after another copy made through the app', async () => {
-    const {copySecret, forgetCopiedSecret} = load();
+  it('does not take away an address that was copied with another button later', async () => {
+    const {copySecret} = load();
+    const {copyToClipboard} = require('utils/copyToClipboard');
     await copySecret(KEY);
-    clipboard = 'an address';
-    forgetCopiedSecret();
+    await copyToClipboard('an address');
     jest.advanceTimersByTime(60000);
     await flush();
     expect(clipboard).toBe('an address');

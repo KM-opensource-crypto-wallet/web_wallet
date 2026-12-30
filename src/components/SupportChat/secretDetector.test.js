@@ -7,3 +7,9 @@ describe('findSecret fixture parity', () => {
     expect(findSecret(text)).toBe(expected);
   });
 });
+
+test('a very long word is read quickly', () => {
+  const start = Date.now();
+  expect(findSecret('a'.repeat(60000))).toBe(findSecret('a'.repeat(600)));
+  expect(Date.now() - start).toBeLessThan(1500);
+});

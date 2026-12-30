@@ -10,6 +10,11 @@
  *  reset   another tab is removing every wallet (Reset Wallet): stop
  *          writing and drop what is not written yet.
  *  reset_done  the empty wallet list is saved: log in again.
+ *  wallet_deleted  another tab deleted a wallet: stop writing, lock, and read
+ *          the saved wallet list again at the next login.
+ *  wallet_code_changed  another tab set, changed or removed the code of a
+ *          hidden wallet: the same, or this one would seal it with the old code.
+ *  reports_on, reports_off  error reports were switched on or off.
  */
 export const TAB_MESSAGES = Object.freeze({
   LOCKED: 'locked',
@@ -17,6 +22,10 @@ export const TAB_MESSAGES = Object.freeze({
   WIPED: 'wiped',
   RESET: 'reset',
   RESET_DONE: 'reset_done',
+  WALLET_DELETED: 'wallet_deleted',
+  WALLET_CODE_CHANGED: 'wallet_code_changed',
+  REPORTS_ON: 'reports_on',
+  REPORTS_OFF: 'reports_off',
 });
 
 const CHANNEL_NAME = 'dokwallet.session';

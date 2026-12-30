@@ -5,8 +5,9 @@ import s from './Transactions.module.css';
 
 const icons = require(`assets/images/icons`).default;
 import dayjs from 'dayjs';
+import {isReceivedPayment} from 'dok-wallet-blockchain-networks/helper/transactionDetails';
 
-const getTxTypeConfig = (item, walletAddress) => {
+const getTxTypeConfig = (item, currentCoin) => {
   // `isNFT`: saved by older versions, which could send NFTs themselves.
   if (item?.isNFT || item?.transactionType === 'nftTransfer') {
     return {
@@ -80,11 +81,7 @@ const getTxTypeConfig = (item, walletAddress) => {
       label: 'Delegation',
     };
   }
-  const isReceived =
-    item?.paymentType != null
-      ? item.paymentType === 1
-      : item?.to?.toUpperCase() === walletAddress?.toUpperCase();
-  return isReceived
+  return isReceivedPayment(item, currentCoin)
     ? {
         icon: icons.receive,
         bg: '#e8f7e0',
@@ -97,6 +94,8 @@ import {useRouter} from 'next/navigation';
 import {useDispatch, useSelector} from 'react-redux';
 import {getPendingTransferData} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSelector';
 import Spinner from 'components/Spinner';
+import {getUnreadHistoryNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
+import UnreadNote from 'components/UnreadNote';
 import ModalCancelPendingTransaction from 'components/ModalCancelPendingTransaction';
 import {sendPendingTransactions} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {calculateEstimateFeeForPendingTransaction} from 'dok-wallet-blockchain-networks/redux/currentTransfer/currentTransferSlice';
@@ -121,6 +120,9 @@ const Transactions = ({renderList, currentCoin, localCurrency}) => {
       isTransactionListNotSupported(currentCoin?.chain_name, currentCoin?.type),
     [currentCoin?.chain_name, currentCoin?.type],
   );
+  const unreadNote = isTransactionNotSupported
+    ? ''
+    : getUnreadHistoryNote(currentCoin);
 
   // The fee is worked out for the action chosen, from the same replacement
   // transaction that is signed if the user goes on.
@@ -177,19 +179,22 @@ const Transactions = ({renderList, currentCoin, localCurrency}) => {
   return (
     <>
       <div>
+        <UnreadNote text={unreadNote} />
         {renderList?.length === 0 ? (
           <div className={{...s.section, marginTop: 40}}>
             {/* <TransactionsIcon height="114" width="114" /> */}
             <p className={s.info}>
               {isTransactionNotSupported
                 ? 'To view the latest transactions, simply click on the “View All” button'
-                : 'Your transactions will be shown here. Make a payment by using wallet address or scan a QR Code'}
+                : unreadNote
+                  ? 'No transactions to show.'
+                  : 'Your transactions will be shown here. Make a payment by using wallet address or scan a QR Code'}
             </p>
           </div>
         ) : (
           <>
             {renderList?.map((item, index) => {
-              const txConfig = getTxTypeConfig(item, currentCoin?.address);
+              const txConfig = getTxTypeConfig(item, currentCoin);
               const title = txConfig.label || '—';
               return (
                 <button

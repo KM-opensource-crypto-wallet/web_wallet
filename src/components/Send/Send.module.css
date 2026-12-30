@@ -112,6 +112,13 @@
   font-size: 14px;
 }
 
+.stakedNote {
+  color: var(--gray);
+  font-size: 13px;
+  margin-top: 8px;
+  text-align: center;
+}
+
 .titleTrans {
   margin-top: 15px;
   color: var(--font);
