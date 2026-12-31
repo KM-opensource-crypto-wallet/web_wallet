@@ -9,6 +9,7 @@ import React from 'react';
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {useSelector} from 'react-redux';
 import {walletConnect} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
+import {checkWalletConnectApprovalToken} from 'dok-wallet-blockchain-networks/service/walletConnectApprovalToken';
 import {fetchEvmWalletConnectFeeEstimate} from 'dok-wallet-blockchain-networks/service/walletConnectFee';
 import {fetchWalletConnectNetworkFee} from 'dok-wallet-blockchain-networks/service/walletConnectNetworkFee';
 import {fetchWalletConnectSimulation} from 'dok-wallet-blockchain-networks/service/walletConnectSimulation';
@@ -46,6 +47,21 @@ jest.mock('dok-wallet-blockchain-networks/service/walletconnect', () => ({
 jest.mock(
   'dok-wallet-blockchain-networks/service/walletConnectSimulation',
   () => ({fetchWalletConnectSimulation: jest.fn(() => new Promise(() => {}))}),
+);
+// Asks a node about a token the wallet does not hold.
+jest.mock(
+  'dok-wallet-blockchain-networks/service/walletConnectApprovalToken',
+  () => {
+    const actual = jest.requireActual(
+      'dok-wallet-blockchain-networks/service/walletConnectApprovalToken',
+    );
+    return {
+      ...actual,
+      checkWalletConnectApprovalToken: jest.fn(
+        actual.checkWalletConnectApprovalToken,
+      ),
+    };
+  },
 );
 jest.mock('dok-wallet-blockchain-networks/service/walletConnectDecode', () => ({
   fetchWalletConnectDecodedRequest: jest.fn(() => new Promise(() => {})),
@@ -445,7 +461,7 @@ it.each([
 });
 
 // The window for a request of another network, signed by `coin`.
-const openFor = async (coin, method, params) => {
+const openFor = async (coin, method, params, peerMeta) => {
   cleanup();
   const otherState = {
     ...state,
@@ -455,6 +471,7 @@ const openFor = async (coin, method, params) => {
         chainId: coin.key,
         method,
         params,
+        ...(peerMeta && {peerMeta}),
       },
     },
     wallets: {
@@ -526,6 +543,65 @@ it('names the characters of a message that nobody can see', async () => {
     message: 'pay 12\u200b34 \u202eyes',
   });
   expect(document.body.textContent).toContain('pay 12[U+200B]34 [U+202E]yes');
+});
+
+// A site decides what is in a request, so a field can be anything.
+const permitFor = (owner, type, verifyingContract) =>
+  JSON.stringify({
+    types: {
+      EIP712Domain: [
+        {name: 'chainId', type: 'uint256'},
+        {name: 'verifyingContract', type},
+      ],
+      Any: [{name: 'x', type: 'uint256'}],
+      Permit: [
+        {name: 'owner', type: 'address'},
+        {name: 'spender', type: 'address'},
+        {name: 'value', type: 'uint256'},
+        {name: 'nonce', type: 'uint256'},
+        {name: 'deadline', type: 'uint256'},
+      ],
+    },
+    primaryType: 'Permit',
+    domain: {chainId: 1, verifyingContract},
+    message: {
+      owner,
+      spender: owner,
+      value: '1000',
+      nonce: 0,
+      deadline: 1798761600,
+    },
+  });
+
+describe('a request the wallet cannot read', () => {
+  it('asks for the tick when the token is not an address', async () => {
+    await openFor(ethereum, 'eth_signTypedData_v4', [
+      ethereum.address,
+      permitFor(ethereum.address, 'Any', {x: 1}),
+    ]);
+    expect(tick()).toBeTruthy();
+    expect(confirmButton().disabled).toBe(true);
+  });
+
+  it('can only be rejected when it cannot be shown', async () => {
+    checkWalletConnectApprovalToken.mockReturnValueOnce(new Promise(() => {}));
+    await openFor(
+      ethereum,
+      'eth_signTypedData_v4',
+      [
+        ethereum.address,
+        permitFor(ethereum.address, 'address', ethereum.address),
+      ],
+      // Has no form as a text.
+      {name: 'Swap', url: {toString: 1, valueOf: 1}, icons: []},
+    );
+    expect(document.body.textContent).toContain(
+      'This request could not be read',
+    );
+    expect(confirmButton().disabled).toBe(true);
+    fireEvent.keyDown(screen.getByRole('presentation'), {key: 'Escape'});
+    expect(rejectSessionRequest).toHaveBeenCalled();
+  });
 });
 
 // The wallet signs the text as the site wrote it, so that is what is shown.

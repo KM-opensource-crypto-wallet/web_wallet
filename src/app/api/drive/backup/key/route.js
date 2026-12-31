@@ -2,7 +2,7 @@ import {getServerSession} from 'next-auth';
 import {headers} from 'next/headers';
 import {buildAuthOptions} from 'whitelabel/serverAuthOptions';
 import {NextResponse} from 'next/server';
-import {signInAgainResponse} from 'utils/driveError';
+import {describeDriveError, signInAgainResponse} from 'utils/driveError';
 
 /**
  * GET /api/drive/backup/key
@@ -38,7 +38,7 @@ export async function GET() {
       {headers: {'Cache-Control': 'no-store'}},
     );
   } catch (error) {
-    console.error('Backup key error:', error);
+    console.error('Backup key error:', describeDriveError(error));
     return NextResponse.json(
       {error: 'Failed to fetch backup secret'},
       {status: 500},

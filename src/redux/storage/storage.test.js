@@ -55,7 +55,9 @@ jest.mock('services/logger', () => ({
     error: jest.fn(),
   },
 }));
-jest.mock('redux/storage/oldReports', () => ({removeOldReports: jest.fn()}));
+jest.mock('redux/storage/oldReports', () => ({
+  removeOldReports: jest.fn(async () => {}),
+}));
 jest.mock('utils/localStorageData', () => ({
   clearAIDFromLocalStorage: jest.fn(),
   clearWalletConnectStorageCache: jest.fn(async () => {}),
@@ -156,9 +158,7 @@ describe('web storage', () => {
     });
 
     it('removes what the old error reports left, and opens without that too', async () => {
-      removeOldReports.mockImplementationOnce(() => {
-        throw new Error('storage is blocked');
-      });
+      removeOldReports.mockRejectedValueOnce(new Error('storage is blocked'));
       await bootstrapStorage();
       expect(removeOldReports).toHaveBeenCalledTimes(1);
       expect(isStorageReady()).toBe(true);

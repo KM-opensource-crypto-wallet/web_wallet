@@ -57,7 +57,6 @@ const nextConfig = {
     REDUX_WEB_KEY: process.env.REDUX_WEB_KEY,
     WALLET_CONNECT_ID: process.env.WALLET_CONNECT_ID,
     BREEZ_API_KEY: process.env.BREEZ_API_KEY,
-    ENV_MODE: process.env.ENV_MODE,
   },
   trailingSlash: true,
   reactStrictMode: false,

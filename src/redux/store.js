@@ -147,12 +147,13 @@ const PLAIN_PERSIST_CONFIGS = {
     blacklist: AUTH_PERSIST_BLACKLIST,
   }),
   // What older versions kept of the payment request page: an address, readable
-  // without the password.
+  // without the password. And the answer about error reports.
   [settingsSlice.name]: makePersistConfig(settingsSlice, plainStorage, {
     blacklist: [
       'paymentUrlCoin',
       'paymentUrlAmount',
       'paymentUrlCurrencyAmount',
+      'errorReporting',
     ],
   }),
 };

@@ -116,7 +116,7 @@ export async function GET(request, props) {
     // Return the configuration
     return NextResponse.json(jsonContent, {headers});
   } catch (error) {
-    console.error(`[Well-Known] Error serving file:`, error);
+    console.error('[Well-Known] Error serving file:', error?.message);
     return NextResponse.json(
       {
         error: 'Internal server error',

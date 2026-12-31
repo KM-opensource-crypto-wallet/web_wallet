@@ -720,15 +720,6 @@ const WalletConnectTransactionModal = props => {
     networkFeeGate,
   });
   const acknowledged = acknowledgedWarning === warningKey;
-  const approveDisabled =
-    !!evmReview?.error ||
-    feeCheckPending ||
-    !!batchReview?.error ||
-    isSignBlocked ||
-    !!requestReview?.blocked ||
-    networkFeeGate.pending ||
-    networkFeeGate.blocked ||
-    (needsAcknowledgement && !acknowledged);
 
   const fiatSymbol = currencySymbol[localCurrency] || '';
   // What the screen shows, built from the reviews above and the preview.
@@ -789,9 +780,24 @@ const WalletConnectTransactionModal = props => {
     ],
   );
 
+  // A request that cannot be shown can only be rejected.
+  const approveDisabled =
+    !!view.isUnreadable ||
+    !!evmReview?.error ||
+    feeCheckPending ||
+    !!batchReview?.error ||
+    isSignBlocked ||
+    !!requestReview?.blocked ||
+    networkFeeGate.pending ||
+    networkFeeGate.blocked ||
+    (needsAcknowledgement && !acknowledged);
+
   // Transactions show the request in the raw view; signatures show it here.
   const showMessage =
-    !evmReview && !batchReview && view.assets.state === 'none';
+    !evmReview &&
+    !batchReview &&
+    !view.isUnreadable &&
+    view.assets.state === 'none';
   // Network fee card (view.networkFee): the fee in the chain's coin and fiat.
   const feeView = view.networkFee;
   const feeFiatBN = BigNumber(feeView?.native || '0').multipliedBy(

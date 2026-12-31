@@ -93,11 +93,10 @@ const run = async () => {
       'Storage bootstrap must run in the browser',
     );
   }
-  try {
-    removeOldReports();
-  } catch (error) {
-    captureError(error, {tags: {area: 'storage', op: 'remove_old_reports'}});
-  }
+  // The start does not wait for it; what is left is tried again next time.
+  removeOldReports().catch(error =>
+    captureError(error, {tags: {area: 'storage', op: 'remove_old_reports'}}),
+  );
   if (!isIndexedDbAvailable()) {
     throw new SecureStoreError(
       SECURE_STORE_ERROR_CODES.UNAVAILABLE,

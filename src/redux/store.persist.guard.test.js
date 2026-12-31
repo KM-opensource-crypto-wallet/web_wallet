@@ -119,6 +119,7 @@ describe('web store persistence guard', () => {
         localCurrency: '"EUR"',
         paymentUrlCoin: '{"walletAddress":"0xMe"}',
         paymentUrlAmount: '"5"',
+        errorReporting: 'true',
         _persist: '{"version":1,"rehydrated":true}',
       }),
     );
@@ -126,11 +127,11 @@ describe('web store persistence guard', () => {
     await waitFor(() => persistor.getState().bootstrapped);
   });
 
-  it('drops what older versions kept of the payment request page', async () => {
+  it('drops what older versions kept of the payment request page and error reports', async () => {
     await persistor.flush();
     const saved = await plainKv.get('persist:settings');
     expect(parsePersistEnvelope(saved).localCurrency).toBe('EUR');
-    expect(saved).not.toMatch(/paymentUrl|0xMe/);
+    expect(saved).not.toMatch(/paymentUrl|0xMe|errorReporting/);
   });
 
   it('plain slices persist before unlock; sealed writes are dropped', async () => {

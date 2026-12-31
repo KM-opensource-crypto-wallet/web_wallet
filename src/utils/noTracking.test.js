@@ -15,13 +15,16 @@ const read = file => fs.readFileSync(file, 'utf8');
 
 const PACKAGES = [
   '@amplitude/',
+  '@bugfender/',
   '@bugsnag/',
   '@datadog/',
+  '@firebase/analytics',
   '@google-analytics/',
   '@microsoft/applicationinsights',
   '@microsoft/clarity',
   '@mixpanel/',
   '@newrelic/',
+  '@next/third-parties',
   '@openreplay/',
   '@react-native-firebase/analytics',
   '@react-native-firebase/crashlytics',
@@ -52,6 +55,9 @@ const PACKAGES = [
 const HOSTS =
   /sentry\.io|google-analytics\.com|googletagmanager\.com|bugfender|bugsnag\.com|amplitude\.com|mixpanel\.com|segment\.(?:io|com)|posthog\.com|datadoghq|crashlytics|pulse\.walletconnect/i;
 
+// Names them only to delete what older versions left.
+const CLEANER = path.join('src', 'redux', 'storage', 'oldReports.js');
+
 const SOURCES = ['src', 'public', 'dok-wallet-blockchain-networks'];
 const SKIP = /^(?:node_modules|docs|\..*)$/;
 const CODE = /\.(?:jsx?|mjs|tsx?|html)$/;
@@ -80,5 +86,16 @@ it('no package of such a service is installed, not even through another', () => 
 it('no code names a server of such a service', () => {
   const all = ['next.config.js', ...SOURCES.flatMap(files)];
   expect(all.length).toBeGreaterThan(500);
-  expect(all.filter(file => HOSTS.test(read(file)))).toEqual([]);
+  expect(all.filter(file => HOSTS.test(read(file)))).toEqual([CLEANER]);
+  expect(read(CLEANER)).not.toContain('http');
+});
+
+// Loading it gives WalletConnect's library the name and version of the app and
+// the system, and the library puts them into the address it connects to.
+it('nobody loads the package of WalletConnect for phones', () => {
+  const IMPORT =
+    /(?:from|import|require\()\s*['"]@walletconnect\/react-native-compat/;
+  expect(
+    SOURCES.flatMap(files).filter(file => IMPORT.test(read(file))),
+  ).toEqual([]);
 });
