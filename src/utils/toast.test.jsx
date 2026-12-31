@@ -12,7 +12,7 @@ import {configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
 import {toast} from 'react-toastify';
 import {customRpcSlice} from 'dok-wallet-blockchain-networks/redux/customRpc/customRpcSlice';
-import {closeWalletToasts, showToast} from 'utils/toast';
+import {showToast} from 'utils/toast';
 
 jest.mock('react-toastify', () => ({
   toast: {
@@ -67,43 +67,4 @@ it.each([
   expect(toast[name].mock.lastCall[1]).toEqual({autoClose: false});
   showToast({type, title: 'a'});
   expect(toast[name].mock.lastCall[1]).toBeUndefined();
-});
-
-it('closes the message of a wallet that is not open any more', () => {
-  toast.dismiss.mockClear();
-  toast.warning.mockReturnValueOnce('other').mockReturnValueOnce('of b');
-  showToast({type: 'warningToast', title: 'Other'});
-  showToast({
-    type: 'warningToast',
-    title: 'Addresses to add again',
-    autoHide: false,
-    props: {walletClientId: 'b'},
-  });
-  closeWalletToasts({except: ['a', 'b']});
-  expect(toast.dismiss).not.toHaveBeenCalled();
-  closeWalletToasts({except: ['a']});
-  closeWalletToasts({except: ['a']});
-  expect(toast.dismiss.mock.calls).toEqual([['of b']]);
-});
-
-it('tells only a close by the user', () => {
-  const onDismiss = jest.fn();
-  const show = id => {
-    toast.warning.mockReturnValueOnce(id);
-    showToast({
-      type: 'warningToast',
-      title: 'Addresses to add again',
-      autoHide: false,
-      props: {walletClientId: 'b'},
-      onDismiss,
-    });
-    return toast.warning.mock.lastCall[1].onClose;
-  };
-  // The library calls `onClose` for every close.
-  const closedWithWallet = show('first');
-  closeWalletToasts({except: ['a']});
-  closedWithWallet();
-  expect(onDismiss).not.toHaveBeenCalled();
-  show('second')();
-  expect(onDismiss).toHaveBeenCalledTimes(1);
 });

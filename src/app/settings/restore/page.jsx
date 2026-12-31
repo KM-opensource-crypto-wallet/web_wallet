@@ -326,7 +326,7 @@ const RestorePage = () => {
             restored,
             failed: result?.failedWallets?.length,
             skippedCoins: result?.skippedCoins,
-            missingAddresses: result?.missingAddresses,
+            hasMissingAddresses: result?.hasMissingAddresses,
             fromLegacyBackup: walletsToRestore.some(w => w.fromLegacyBackup),
           }),
         );

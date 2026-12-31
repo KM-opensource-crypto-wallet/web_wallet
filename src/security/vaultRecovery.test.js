@@ -175,7 +175,9 @@ const makeStore = ({failOn, missingAddresses} = {}) => {
         privateKey,
         ...(staysHidden && {hideSettings}),
       });
-      return {unwrap: () => Promise.resolve({missingAddresses})};
+      return {
+        unwrap: () => Promise.resolve({newStoreWallet: {missingAddresses}}),
+      };
     }
     if (action.type === 'wallets/addHiddenWalletPlaceholders') {
       state.wallets.allWallets.push(...action.payload.wallets);
@@ -333,7 +335,7 @@ describe('restoreFromVault', () => {
         : (created.push(action.data), dispatch(action));
     const result = await store.dispatch(restoreFromVault('old-pw'));
     expect(created.find(data => data?.phrase)).toMatchObject({deriveKeys});
-    expect(result.missingAddresses).toEqual(['path']);
+    expect(result.hasMissingAddresses).toBe(true);
   });
 
   it('keeps the key of a wallet it cannot rebuild', async () => {

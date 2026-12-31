@@ -92,30 +92,7 @@ const RpcErrorMsg = ({chain_name, customRpcUrl, toastId}) => {
   );
 };
 
-// The messages that belong to one wallet: their id and whose they are.
-const walletToasts = new Map();
-
-/** Closes the messages of all wallets but these (security/vaultSync). */
-export const closeWalletToasts = ({except}) => {
-  walletToasts.forEach((walletClientId, toastId) => {
-    if (!except.includes(walletClientId)) {
-      // First: this is no close by the user (`onDismiss`).
-      walletToasts.delete(toastId);
-      toast.dismiss(toastId);
-    }
-  });
-};
-
-// `props.walletClientId`: the message closes with this wallet. `onDismiss`: the
-// user closed it before that.
-export const showToast = ({
-  type,
-  title,
-  message,
-  props,
-  onDismiss,
-  ...options
-}) => {
+export const showToast = ({type, title, message, props, ...options}) => {
   // Every error/warning the user sees becomes context on the next report.
   // Title only: messages can carry addresses or amounts.
   const breadcrumbLevel = TOAST_BREADCRUMB_LEVEL[type];
@@ -156,19 +133,7 @@ export const showToast = ({
       stays,
     );
   } else if (type === 'warningToast') {
-    if (!props?.walletClientId) {
-      return toast.warning(customView(title, message), stays);
-    }
-    const toastId = toast.warning(customView(title, message), {
-      ...stays,
-      onClose: () => {
-        if (walletToasts.delete(toastId)) {
-          onDismiss?.();
-        }
-      },
-    });
-    walletToasts.set(toastId, props.walletClientId);
-    return toastId;
+    return toast.warning(customView(title, message), stays);
   } else if (type === 'errorToast') {
     return toast.error(
       customView(title, message, props?.onViewTransaction),

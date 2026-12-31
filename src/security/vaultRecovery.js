@@ -253,7 +253,7 @@ const restoreByRebuild = async (dispatch, getState, password, payload) => {
   // be persisted at all. The vault itself stays locked until they are verified.
   unsealStorage(stateKey);
   enableSealedWrites();
-  const missingAddresses = [];
+  let hasMissingAddresses = false;
   let saving = false;
   try {
     await clearWallets(dispatch);
@@ -267,8 +267,9 @@ const restoreByRebuild = async (dispatch, getState, password, payload) => {
       const created = await dispatch(
         createWallet({walletName, ...item, isVaultRestore: true}),
       ).unwrap();
-      if (!item.staysHidden) {
-        missingAddresses.push(...(created?.missingAddresses ?? []));
+      // Nothing here says that a hidden wallet exists.
+      if (!item.staysHidden && created?.newStoreWallet?.missingAddresses) {
+        hasMissingAddresses = true;
       }
     }
     // Hidden wallets whose keys are sealed with their code cannot be
@@ -332,7 +333,7 @@ const restoreByRebuild = async (dispatch, getState, password, payload) => {
   return {
     wallets: plan.filter(item => !item.staysHidden).length,
     skipped,
-    ...(missingAddresses.length && {missingAddresses}),
+    ...(hasMissingAddresses && {hasMissingAddresses}),
   };
 };
 
@@ -391,8 +392,7 @@ export const restoreFromVault = password => async (dispatch, getState) => {
   dispatch(signUpSuccess());
   dispatch(logInSuccess());
   await persistor.flush();
-  const {missingAddresses: _paths, ...logged} = counts;
-  addBreadcrumb('auth', 'vault.restored', logged);
-  logger.info('vault.restored', logged);
+  addBreadcrumb('auth', 'vault.restored', counts);
+  logger.info('vault.restored', counts);
   return counts;
 };

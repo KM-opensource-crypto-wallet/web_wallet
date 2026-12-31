@@ -8,6 +8,7 @@
  */
 import React from 'react';
 import {act, fireEvent, render, screen} from '@testing-library/react';
+import {MISSING_ADDRESSES_NOTE} from 'dok-wallet-blockchain-networks/helper/restoreResult';
 import {showToast} from 'utils/toast';
 import RestoreFromDevice from './page';
 
@@ -52,28 +53,15 @@ it.each([
   expect(await restore({wallets, skipped: 0, via: 'unlock'})).toMatch(text);
 });
 
-it('names what did not come back', async () => {
+it('says what did not come back, and where the addresses are named', async () => {
   expect(
     await restore({
       wallets: 2,
       skipped: 1,
-      missingAddresses: [
-        {
-          chain_name: 'ethereum',
-          derivePath: "m/44'/60'/7'/0/0",
-          walletName: 'Restored wallet 2',
-        },
-      ],
+      hasMissingAddresses: true,
       via: 'rebuild',
     }),
   ).toBe(
-    "Restored 2 wallets. 1 could not be rebuilt. 1 address with its own path is missing. Add it again (Ethereum m/44'/60'/7'/0/0 in Restored wallet 2).",
+    `Restored 2 wallets. 1 could not be rebuilt. ${MISSING_ADDRESSES_NOTE}`,
   );
-  // Nothing else names the paths.
-  expect(showToast.mock.lastCall[0].autoHide).toBe(false);
-});
-
-it('closes by itself when nothing is missing', async () => {
-  await restore({wallets: 1, skipped: 0, via: 'rebuild'});
-  expect(showToast.mock.lastCall[0].autoHide).toBeUndefined();
 });

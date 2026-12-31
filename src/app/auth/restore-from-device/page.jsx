@@ -16,7 +16,7 @@ import {
   loadingOn,
 } from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
 import {refreshCoins} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
-import {getMissingAddressesNote} from 'dok-wallet-blockchain-networks/helper/restoreResult';
+import {MISSING_ADDRESSES_NOTE} from 'dok-wallet-blockchain-networks/helper/restoreResult';
 import {isInvalidPassword} from 'security/unlockFlow';
 import {RESTORE_ERROR_CODES, restoreFromVault} from 'security/vaultRecovery';
 import {store} from 'redux/store';
@@ -24,7 +24,7 @@ import {resolvePostUnlockRoute} from 'utils/postUnlockRoute';
 import {setLastActiveTime} from 'utils/localStorageData';
 import {showToast} from 'utils/toast';
 
-const restoredMessage = ({wallets, skipped, via, missingAddresses}) => {
+const restoredMessage = ({wallets, skipped, via, hasMissingAddresses}) => {
   if (!wallets) {
     return 'Create or import a wallet to go on. A wallet you have hidden opens with its secret code.';
   }
@@ -37,7 +37,7 @@ const restoredMessage = ({wallets, skipped, via, missingAddresses}) => {
     skipped
       ? `${skipped} could not be rebuilt.`
       : 'Add any other coins you used from Manage coins.',
-    getMissingAddressesNote(missingAddresses),
+    hasMissingAddresses && MISSING_ADDRESSES_NOTE,
   ]
     .filter(Boolean)
     .join(' ');
@@ -70,8 +70,6 @@ const RestoreFromDeviceScreen = () => {
         type: 'successToast',
         title: 'Wallets restored',
         message: restoredMessage(counts),
-        // The paths are named only here: time to write them down.
-        ...(counts.missingAddresses && {autoHide: false}),
       });
       // Read the store now: the wallets slice was empty until the restore.
       const {route, hasWallet} = resolvePostUnlockRoute(
