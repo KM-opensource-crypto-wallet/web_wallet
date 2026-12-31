@@ -700,11 +700,12 @@ describe('web storage', () => {
       await plainStorage.setItem('persist:auth', '{}');
       localStorage.setItem(LEGACY_ROOT_KEY, 'legacy');
       const persistor = {purge: jest.fn(async () => {})};
+      removeOldReports.mockClear();
 
       await wipeAllLocalData({persistor});
 
       expect(persistor.purge).toHaveBeenCalled();
-      expect(removeOldReports).toHaveBeenCalled();
+      expect(removeOldReports).toHaveBeenCalledTimes(1);
       expect(vault.isUnlocked()).toBe(false);
       expect(isSealedWritable()).toBe(false);
       expect(isStorageReady()).toBe(false);
