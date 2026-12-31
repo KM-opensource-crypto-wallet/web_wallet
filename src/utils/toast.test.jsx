@@ -85,3 +85,25 @@ it('closes the message of a wallet that is not open any more', () => {
   closeWalletToasts({except: ['a']});
   expect(toast.dismiss.mock.calls).toEqual([['of b']]);
 });
+
+it('tells only a close by the user', () => {
+  const onDismiss = jest.fn();
+  const show = id => {
+    toast.warning.mockReturnValueOnce(id);
+    showToast({
+      type: 'warningToast',
+      title: 'Addresses to add again',
+      autoHide: false,
+      props: {walletClientId: 'b'},
+      onDismiss,
+    });
+    return toast.warning.mock.lastCall[1].onClose;
+  };
+  // The library calls `onClose` for every close.
+  const closedWithWallet = show('first');
+  closeWalletToasts({except: ['a']});
+  closedWithWallet();
+  expect(onDismiss).not.toHaveBeenCalled();
+  show('second')();
+  expect(onDismiss).toHaveBeenCalledTimes(1);
+});

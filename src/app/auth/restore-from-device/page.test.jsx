@@ -57,11 +57,17 @@ it('names what did not come back', async () => {
     await restore({
       wallets: 2,
       skipped: 1,
-      missingAddresses: [{derivePath: "m/44'/60'/7'/0/0"}],
+      missingAddresses: [
+        {
+          chain_name: 'ethereum',
+          derivePath: "m/44'/60'/7'/0/0",
+          walletName: 'Restored wallet 2',
+        },
+      ],
       via: 'rebuild',
     }),
   ).toBe(
-    "Restored 2 wallets. 1 could not be rebuilt. 1 address with its own path is missing. Add it again (m/44'/60'/7'/0/0).",
+    "Restored 2 wallets. 1 could not be rebuilt. 1 address with its own path is missing. Add it again (Ethereum m/44'/60'/7'/0/0 in Restored wallet 2).",
   );
   // Nothing else names the paths.
   expect(showToast.mock.lastCall[0].autoHide).toBe(false);
