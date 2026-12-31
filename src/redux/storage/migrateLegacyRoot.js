@@ -411,19 +411,21 @@ export const migrateInOneTab = () =>
     await plainKv.set(STORAGE_KEYS.schemaVersion, SCHEMA_VERSION.finalized);
   });
 
-const readLegacyState = () =>
+const readLegacyState = allWallets =>
   splitLegacyRoot(
     parseLegacyRoot(readLegacyRoot(), {decodeValue: decodeLegacyValue}).slices,
+    allWallets,
   );
 
 /**
  * The keys in the old storage (as a vault payload) while it is kept because a
  * wallet has none in the vault (2); null when there is nothing to read.
+ * `allWallets`: the wallets of the list, for their ids.
  */
-export const readLegacyKeys = async () =>
+export const readLegacyKeys = async allWallets =>
   hasLegacyRoot() &&
   (await plainKv.get(STORAGE_KEYS.schemaVersion)) === SCHEMA_VERSION.migrated
-    ? readLegacyState().vaultPayload
+    ? readLegacyState(allWallets).vaultPayload
     : null;
 
 /** Whether the legacy blob is still there and `password` is the one in it. */

@@ -458,11 +458,31 @@ describe('every form of a secret', () => {
     );
   });
 
+  // Signed tokens can be that long.
+  it('hides a login, a query and a key also in a very long address', () => {
+    const long = 'aB3_'.repeat(400);
+    expect(scrubString(`at https://me:${long}@node.test/v3 (1)`)).toBe(
+      'at https://[REDACTED]@node.test/v3 (1)',
+    );
+    expect(scrubString(`https://${long}@node.test/v3?key=Ab1`)).toBe(
+      'https://[REDACTED]@node.test/v3?[REDACTED]',
+    );
+    expect(scrubString(`https://node.test/${long}?key=Ab1`)).toBe(
+      'https://node.test/[REDACTED]?[REDACTED]',
+    );
+    expect(scrubString(`https://node.test/${long}/v2/${long}/v3`)).toBe(
+      'https://node.test/[REDACTED]/v2/[REDACTED]/v3',
+    );
+  });
+
   it('takes no time for a long text full of links', () => {
     const texts = [
       'https://a:'.repeat(20000),
       `https://${'a'.repeat(200000)}`,
       `https://${'a@'.repeat(100000)}`,
+      `https://a${'/a1b2c3d4e5f6a7b8c.'.repeat(20000)}`,
+      `https://a/${'a1'.repeat(100000)}.b`,
+      `https://a/a1b2c3d4e5f6a7b8c${'.'.repeat(200000)}b`,
     ];
     const start = Date.now();
     texts.forEach(text => scrubString(text));

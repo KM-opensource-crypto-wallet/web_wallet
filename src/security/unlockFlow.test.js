@@ -994,6 +994,19 @@ describe('web unlock flow', () => {
       resetBootstrap();
       await bootstrapStorage();
     };
+    const fillOldStorage = oldWallet =>
+      localStorage.setItem(
+        LEGACY_ROOT_KEY,
+        legacyRoot({
+          auth: {isLogin: true, password: PASSWORD},
+          wallets: {
+            allWallets: [oldWallet],
+            currentWalletIndex: 0,
+            masterClientId: 'master',
+          },
+          settings: {theme: 'dark'},
+        }),
+      );
     const changeVault = async change => {
       await vault.unlockWithPassword(PASSWORD);
       await change();
@@ -1020,18 +1033,7 @@ describe('web unlock flow', () => {
       await stateDatabase.close();
       await secureStore.close();
       global.indexedDB = new IDBFactory();
-      localStorage.setItem(
-        LEGACY_ROOT_KEY,
-        legacyRoot({
-          auth: {isLogin: true, password: PASSWORD},
-          wallets: {
-            allWallets: [wallet],
-            currentWalletIndex: 0,
-            masterClientId: 'master',
-          },
-          settings: {theme: 'dark'},
-        }),
-      );
+      fillOldStorage(wallet);
       await migrate();
       const {store} = require('redux/store');
       const {
@@ -1068,7 +1070,11 @@ describe('web unlock flow', () => {
       expect((await signIn(PASSWORD)).wallets.allWallets).toHaveLength(1);
     });
 
-    it('gives a wallet its keys back next to a newer one', async () => {
+    it.each([
+      ['a wallet', wallet],
+      ['one from before wallets had an id', {...wallet, clientId: undefined}],
+    ])('gives %s its keys back next to a newer one', async (_, oldWallet) => {
+      fillOldStorage(oldWallet);
       // The vault lost the keys of the first wallet; it was used since.
       const newer = {clientId: 'w2', walletName: 'New', phrase: 'zoo wrong'};
       await changeVault(async () => {

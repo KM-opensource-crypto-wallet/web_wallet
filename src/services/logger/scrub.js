@@ -69,15 +69,15 @@ const EVM_ADDRESS_RE = /0[xX](?:[0-9a-fA-F]{40}|[0-9A-Za-z]{40,})/g;
 const MNEMONIC_RE =
   /\b[a-zA-Z][a-z]{2,7}(?:(?:\s*,\s*|\s+)[a-z]{3,8}){11,23}\b/g;
 // What follows the "?" or "#" of a link: receiver, amount and memo of a payment
-// link, the key of a node. The length is capped, so that a text full of "a://"
-// takes no time.
-const LINK_QUERY_RE =
-  /([a-z][a-z0-9+.-]{1,30}:\/\/[^\s"'<>\\?#]{0,500}[?#])[^\s"'<>\\]+/gi;
+// link, the key of a node. The whole link is taken at once and has no limit in
+// its length: a key can be long, and each sign is read once.
+const LINK_RE = /[a-z][a-z0-9+.-]{1,30}:\/\/[^\s"'<>\\]+/gi;
+const LINK_QUERY_RE = /([?#]).+/;
 // The key in the address of a server: a name and password, or a long part of the
 // host or the path. A password can hold the signs that end a link in a text, so
 // it goes first.
-const LINK_LOGIN_RE = /\b((?:https?|wss?):\/\/)[^\s/?#"<>\\]{1,500}@/gi;
-const WEB_LINK_RE = /\b(?:https?|wss?):\/\/[^\s"'<>\\,;)]{1,1000}/gi;
+const LINK_LOGIN_RE = /\b((?:https?|wss?):\/\/)[^\s/?#"<>\\]+@/gi;
+const WEB_LINK_RE = /\b(?:https?|wss?):\/\/[^\s"'<>\\,;)]+/gi;
 const LINK_HOST_RE = /(:\/\/(?:\[REDACTED\]@)?)([^/?#]+)/;
 const LINK_KEY_RE =
   /\/(?:(?=[\w-]*\d)[\w-]{16,}|[\w-]{32,})(?=[/?#]|[^\w-]*$)/g;
@@ -118,7 +118,7 @@ export const scrubString = value => {
     .replace(BASE58_SECRET_RE, '[REDACTED_KEY]')
     .replace(LONG_HEX_RE, '[REDACTED_HEX]')
     .replace(ID_RE, '[REDACTED_ID]')
-    .replace(LINK_QUERY_RE, '$1[REDACTED]');
+    .replace(LINK_RE, link => link.replace(LINK_QUERY_RE, '$1[REDACTED]'));
   out = hideLinkKeys(
     hideAddresses(out).replace(EVM_ADDRESS_RE, '[REDACTED_ADDRESS]'),
   ).replace(MNEMONIC_RE, '[REDACTED_MNEMONIC]');

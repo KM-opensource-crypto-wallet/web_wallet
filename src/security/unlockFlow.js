@@ -251,7 +251,7 @@ const findMissing = allWallets =>
  */
 const takeKeysFromOldStorage = async ({missing, allWallets, payload}) => {
   try {
-    const oldPayload = await readLegacyKeys();
+    const oldPayload = await readLegacyKeys(allWallets);
     if (!oldPayload) {
       return null;
     }
