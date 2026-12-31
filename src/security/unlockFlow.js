@@ -59,6 +59,7 @@ import {
   isLegacyPassword,
   migrateAgain,
   peekOrphanLegacyState,
+  readLegacyKeys,
 } from 'redux/storage/migrateLegacyRoot';
 import {
   findVaultOnlyWallets,
@@ -66,6 +67,7 @@ import {
 } from 'dok-wallet-blockchain-networks/security/vaultOnlyWallets';
 import {
   canOpenOtherWallets,
+  findKeysInOldStorage,
   leaveWalletsWithoutKeys,
 } from 'dok-wallet-blockchain-networks/security/walletsWithoutKeys';
 import {
@@ -230,6 +232,52 @@ const recoverLostWallets = (dispatch, {carry, rebuild, hidden, deleted}) => {
   }
 };
 
+// A hidden wallet has its keys in its sealed copy.
+const findMissing = allWallets =>
+  findWalletsWithoutKeys(allWallets).filter(
+    clientId =>
+      !(
+        isWalletSealed(clientId) &&
+        allWallets.find(wallet => wallet?.clientId === clientId)?.hideSettings
+          ?.isHidden
+      ),
+  );
+
+/**
+ * Wallets without keys in the vault: the old storage is kept for them, and only
+ * this app can read it. Its keys go into the vault first, then into the list,
+ * so they no longer depend on it. Null when it has none, or when that fails:
+ * then it stays, and the next sign-in tries again.
+ */
+const takeKeysFromOldStorage = async ({missing, allWallets, payload}) => {
+  try {
+    const oldPayload = await readLegacyKeys();
+    if (!oldPayload) {
+      return null;
+    }
+    // Into what the vault holds now: another tab can have written it since
+    // `payload` was read.
+    const stored = await vault.readSecrets();
+    const wallets = findKeysInOldStorage({
+      missing,
+      allWallets,
+      payload: stored,
+      oldPayload,
+    });
+    const count = Object.keys(wallets).length;
+    if (!count) {
+      return null;
+    }
+    const add = to => ({...to, wallets: {...to.wallets, ...wallets}});
+    await vault.saveSecrets(add(stored));
+    logger.warn('vault.keys_from_old_storage', {count});
+    return {payload: add(payload), wallets};
+  } catch (error) {
+    captureError(error, {tags: {area: 'vault', op: 'keys_from_old_storage'}});
+    return null;
+  }
+};
+
 export const completeUnlock = async (dispatch, getState, payload, via) => {
   let missing;
   try {
@@ -257,22 +305,30 @@ export const completeUnlock = async (dispatch, getState, payload, via) => {
     for (const settings of hiddenWallets.rehide) {
       dispatch(setWalletHideSettings(settings));
     }
-    const allWallets = getState().wallets?.allWallets;
-    missing = findWalletsWithoutKeys(allWallets).filter(
-      clientId =>
-        !(
-          isWalletSealed(clientId) &&
-          allWallets.find(wallet => wallet?.clientId === clientId)?.hideSettings
-            ?.isHidden
-        ),
-    );
+    missing = findMissing(getState().wallets?.allWallets);
+    if (missing.length) {
+      const found = await takeKeysFromOldStorage({
+        missing,
+        allWallets: getState().wallets?.allWallets,
+        payload,
+      });
+      if (found) {
+        payload = found.payload;
+        dispatch(hydrateWalletSecrets({v: 1, wallets: found.wallets}));
+        missing = findMissing(getState().wallets?.allWallets);
+      }
+    }
     if (missing.length) {
       captureError(new Error('Wallets without secrets after unlock'), {
         tags: {area: 'vault', op: 'missing_secrets'},
         extra: {
           count: missing.length,
           via,
-          ...describeMissingSecrets(missing, payload, allWallets),
+          ...describeMissingSecrets(
+            missing,
+            payload,
+            getState().wallets?.allWallets,
+          ),
         },
       });
       // The others open; these are named below.

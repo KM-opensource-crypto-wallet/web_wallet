@@ -7,14 +7,17 @@
  */
 import React from 'react';
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {createWalletsBatch} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {showToast} from 'utils/toast';
 import RestorePage from './page';
 
 const mockSession = {data: {}, status: 'authenticated'};
 const mockResult = {current: null};
 const mockRouter = {replace: jest.fn(), push: jest.fn()};
-const mockExisting = [];
-const mockBackup = {
+const mockStore = {getState: () => undefined};
+let mockExisting = [];
+let mockBackup;
+const BACKUP = {
   wallets: [
     {clientId: 'w1', walletName: 'One', phrase: 'a'},
     {clientId: 'w2', walletName: 'Two', phrase: 'b'},
@@ -24,6 +27,7 @@ const mockBackup = {
 jest.mock('react-redux', () => ({
   useDispatch: () => () => ({unwrap: async () => mockResult.current}),
   useSelector: selector => selector(),
+  useStore: () => mockStore,
 }));
 jest.mock(
   'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
@@ -71,8 +75,12 @@ jest.mock(
 jest.mock(
   'components/WalletSelectionCard',
   () =>
-    function Card({item, currencySymbol}) {
-      return <p>{`${item.walletName} ${currencySymbol}`}</p>;
+    function Card({item, currencySymbol, isRestored}) {
+      return (
+        <p>
+          {`${item.walletName} ${currencySymbol}${isRestored ? ' here' : ''}`}
+        </p>
+      );
     },
 );
 jest.mock('components/ModalBackupPassword', () => () => null);
@@ -81,7 +89,11 @@ jest.mock('components/ModalDeleteBackup', () => () => null);
 jest.mock('components/GoBackButton', () => () => null);
 jest.mock('components/UserMenu', () => () => null);
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockExisting = [];
+  mockBackup = BACKUP;
+});
 
 const restore = async result => {
   mockResult.current = result;
@@ -119,4 +131,16 @@ it('an older backup that is left alone is not called "no backup"', async () => {
     await screen.findByText('The older backup was not opened.'),
   ).toBeTruthy();
   expect(screen.queryByText('No backups found in your Drive.')).toBeNull();
+});
+
+it('of two wallets with one id, restores the one that is not here', async () => {
+  const [one, two] = BACKUP.wallets;
+  // The empty entry is left out.
+  mockBackup = {wallets: [null, one, {...two, clientId: 'w1'}]};
+  mockExisting = [one];
+  await restore({newWallets: [{}]});
+  expect(screen.getByText('One € here')).toBeTruthy();
+  expect(
+    createWalletsBatch.mock.lastCall[0].map(wallet => wallet.walletName),
+  ).toEqual(['Two']);
 });

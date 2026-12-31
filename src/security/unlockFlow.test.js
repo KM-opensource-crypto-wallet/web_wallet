@@ -1068,6 +1068,67 @@ describe('web unlock flow', () => {
       expect((await signIn(PASSWORD)).wallets.allWallets).toHaveLength(1);
     });
 
+    it('gives a wallet its keys back next to a newer one', async () => {
+      // The vault lost the keys of the first wallet; it was used since.
+      const newer = {clientId: 'w2', walletName: 'New', phrase: 'zoo wrong'};
+      await changeVault(async () => {
+        const stateKey = await vault.getStateKey();
+        const {writeSealed} = require('redux/storage/sealedStorage');
+        await writeSealed(
+          'persist:wallets',
+          buildPersistEnvelope({
+            allWallets: [strippedWallet, {...newer, phrase: undefined}],
+          }),
+          stateKey,
+        );
+        await vault.saveSecrets({
+          v: 1,
+          wallets: {
+            w1: {coins: {}, chainExisting: {}, deriveKeys: {}},
+            w2: {phrase: 'zoo wrong'},
+          },
+        });
+      });
+
+      const phrases = state => state.wallets.allWallets.map(w => w.phrase);
+      expect(phrases(await signIn(PASSWORD))).toEqual([MNEMONIC, 'zoo wrong']);
+      const {wallets} = await vault.readSecrets();
+      expect(wallets.w1.phrase).toBe(MNEMONIC);
+      expect(wallets.w1.coins.ethereum_ETH.privateKey).toBe(HEX(1));
+      expect(wallets.w2.phrase).toBe('zoo wrong');
+      // Nothing depends on the old storage any more.
+      expect(localStorage.getItem(LEGACY_ROOT_KEY)).toBeNull();
+      vault.lock();
+      expect(phrases(await signIn(PASSWORD))).toEqual([MNEMONIC, 'zoo wrong']);
+    });
+
+    it('keeps a wallet that another tab saves meanwhile', async () => {
+      await changeVault(() => vault.saveSecrets({v: 1, wallets: {}}));
+      const {get} = plainKv;
+      const other = {v: 1, wallets: {w9: {phrase: 'of the other tab'}}};
+      let isSaved = false;
+      const spy = jest.spyOn(plainKv, 'get').mockImplementation(async key => {
+        if (
+          key === STORAGE_KEYS.schemaVersion &&
+          vault.isUnlocked() &&
+          !isSaved
+        ) {
+          isSaved = true;
+          await vault.saveSecrets(other);
+        }
+        return get(key);
+      });
+      try {
+        await signIn(PASSWORD);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(isSaved).toBe(true);
+      const {wallets} = await vault.readSecrets();
+      expect(wallets.w1.phrase).toBe(MNEMONIC);
+      expect(wallets.w9).toEqual(other.wallets.w9);
+    });
+
     it('a wrong password stays a wrong password, and changes nothing', async () => {
       await mix(secureStore, DEK);
       const before = [await secureStore.get(DEK), await secureStore.get(BLOB)];

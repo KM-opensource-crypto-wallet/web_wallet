@@ -416,6 +416,16 @@ const readLegacyState = () =>
     parseLegacyRoot(readLegacyRoot(), {decodeValue: decodeLegacyValue}).slices,
   );
 
+/**
+ * The keys in the old storage (as a vault payload) while it is kept because a
+ * wallet has none in the vault (2); null when there is nothing to read.
+ */
+export const readLegacyKeys = async () =>
+  hasLegacyRoot() &&
+  (await plainKv.get(STORAGE_KEYS.schemaVersion)) === SCHEMA_VERSION.migrated
+    ? readLegacyState().vaultPayload
+    : null;
+
 /** Whether the legacy blob is still there and `password` is the one in it. */
 export const isLegacyPassword = password => {
   try {
