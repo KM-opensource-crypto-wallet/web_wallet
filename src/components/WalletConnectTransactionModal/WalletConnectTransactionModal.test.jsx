@@ -155,6 +155,11 @@ it('signs nothing when the warning comes while the password is asked', async () 
   fireEvent.click(tick());
   await act(async () => mockConfirmPassword());
   expect(walletConnect).toHaveBeenCalledTimes(1);
+  // The signer works the fee out again and refuses one that is higher.
+  expect(walletConnect.mock.calls[0][0].shownEvmFee).toEqual({
+    gasLimit: '21000',
+    maxPriceWei: '400000000000',
+  });
 });
 
 it.each(['data', 'input', 'both'])(

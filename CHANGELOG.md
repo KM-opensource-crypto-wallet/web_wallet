@@ -26,6 +26,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An address that consists of zeros only is refused as a receiver on EVM networks, Tron, Solana, Stellar, TON and Aptos ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
 - A swap on an EVM network is never signed with a higher gas limit than the one behind the confirmed fee; if that is too tight, nothing is sent and the page asks for the new fee ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
 - Restoring a backup: a token is recognised by its contract, a wallet that is in it twice comes back once, and every wallet keeps its keys ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- The confirm page of a swap pays only the order it shows; when another payment was opened meanwhile, it asks to press Next again ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- A payment a connected site asks for on an EVM network or Tezos costs at most 10 % more than the highest fee on the screen, otherwise nothing is signed ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- "Add to batch" adds a payment once, also when it is pressed twice ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- A payment of a wallet that was deleted meanwhile is not sent ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Connected sites, Hedera: a request that can be read in two ways, or has parts the wallet does not know, is refused ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Connected sites, Stellar: a pool deposit or withdrawal shows its two coins, the price range and the least that is paid out ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Connected sites, Solana: a request that turns the wallet account into one for data, and a message that can be a transaction, are refused ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Connected sites, EVM networks: a permit that does not name its network or its token contract needs "I understand" ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Connected sites, Tron: an approval on an unknown contract says that it can be for an NFT ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Connected sites, XRP: token amounts are read as decimal numbers only and shown in plain digits ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Bitcoin, Litecoin and Lightning: addresses of a SegWit version that is not in use yet are refused ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Solana: a received token that keeps a fee shows the amount that arrived ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Connected sites, TON: a request that has expired, is for another network, or is more than the wallet can pay is refused before it is signed ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Connected sites get a short sentence when something fails, without technical details ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- A token payment on EVM networks, Tron and TON that the token contract refused is shown as failed when that is certain ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Private keys for Tron and Filecoin must be complete: 64 hex characters ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- BNB Smart Chain and Ethereum: only a text with the form of a name is looked up ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Logs name only the host of a server ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Unstaking from Maple says that the coins come later ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Tron: an approval that takes longer than the wait says "Approval not confirmed", not "failed" ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Restoring wallets from the device or a backup brings back addresses with an own path; what cannot come back is named and its keys stay on the device ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Lightning: the history lists Bitcoin payments only ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Updating the old storage never replaces wallets that were made since ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Two tabs that update the old storage at the same time no longer disturb each other ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- After the lock no copy of the keys stays in memory ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- The browser is asked to keep the wallet data for good ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
 - Coin names, icons and order updated by a catalog sync are no longer reverted by a balance refresh that started earlier ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
 - Errors from browser extensions that Safari reports as `webkit-masked-url://hidden/` are no longer reported as app errors ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
 - Google Drive backup keeps every wallet: backing up from the web wallet or another device no longer replaces a different wallet that has the same name, such as "Main Wallet". Entries now match on the wallet's client ID ([#91](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/91)).

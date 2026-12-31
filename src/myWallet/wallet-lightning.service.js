@@ -362,10 +362,31 @@ export const prepareLightning = async (phrase, toAddress, amount) => {
   }
 };
 
+const isTokenPayment = payment => payment?.method === 'token';
+
+// Bitcoin only: a Spark address also receives tokens, and their amount is not in
+// satoshis. In the browser the library's filter also drops the payments it has no
+// details of yet, so the newest ones are asked for without it too.
+const listBitcoinPayments = async sdk => {
+  const page = {offset: undefined, limit: 20};
+  const [bitcoin, newest] = await Promise.all([
+    sdk.listPayments({...page, assetFilter: {type: 'bitcoin'}}),
+    sdk.listPayments(page),
+  ]);
+  const byId = new Map(
+    [...bitcoin.payments, ...newest.payments]
+      .filter(payment => !isTokenPayment(payment))
+      .map(payment => [payment.id, payment]),
+  );
+  return [...byId.values()]
+    .sort((a, b) => Number(b.timestamp) - Number(a.timestamp))
+    .slice(0, page.limit);
+};
+
 // The payments the history knows. Without an answer: none.
 const listPaymentIds = async sdk => {
   try {
-    const {payments} = await sdk.listPayments({offset: undefined, limit: 20});
+    const payments = await listBitcoinPayments(sdk);
     return payments.map(({id}) => id);
   } catch (e) {
     console.warn('Lightning payments could not be listed', e);
@@ -498,35 +519,27 @@ export const getLightningTransactions = async phrase => {
     const sdk = await connectToSdk(phrase);
     if (!sdk) return;
 
-    const response = await sdk.listPayments({
-      offset: undefined,
-      limit: 20,
-    });
+    const transactions = await listBitcoinPayments(sdk);
     let address;
-    if (response.payments.length) {
+    if (transactions.length) {
       const response2 = await sdk.receivePayment({
         paymentMethod: {type: 'sparkAddress'},
       });
       address = response2.paymentRequest;
     }
-    const transactions = response.payments;
-
-    if (Array.isArray(transactions)) {
-      return transactions.map(item => {
-        return {
-          amount: item.amount,
-          // The page asks for the payment by this id.
-          link: item.id,
-          status: readPaymentStatus(item),
-          date: Number(item?.timestamp) * 1000,
-          from: isSentPayment(item) ? address : null,
-          to: isSentPayment(item) ? null : address,
-          totalCourse: '0$',
-          paymentType: isSentPayment(item) ? 0 : 1,
-        };
-      });
-    }
-    return [];
+    return transactions.map(item => {
+      return {
+        amount: item.amount,
+        // The page asks for the payment by this id.
+        link: item.id,
+        status: readPaymentStatus(item),
+        date: Number(item?.timestamp) * 1000,
+        from: isSentPayment(item) ? address : null,
+        to: isSentPayment(item) ? null : address,
+        totalCourse: '0$',
+        paymentType: isSentPayment(item) ? 0 : 1,
+      };
+    });
   } catch (error) {
     console.error(`error getting transactions for bitcoin lightning ${error}`);
     return null;
@@ -540,6 +553,15 @@ export const getLightningTransaction = async (phrase, txHash) => {
     const response = await sdk.getPayment({paymentId: txHash});
     const item = response?.payment;
     if (!item) return null;
+    if (isTokenPayment(item)) {
+      return {
+        data: {
+          isStatusOnly: true,
+          link: txHash,
+          status: readPaymentStatus(item),
+        },
+      };
+    }
 
     const isSend = isSentPayment(item);
 

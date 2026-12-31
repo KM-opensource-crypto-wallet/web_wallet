@@ -35,6 +35,7 @@ import {ThemeContext} from 'theme/ThemeContext';
 import {isReduxStoreLoaded} from 'dok-wallet-blockchain-networks/redux/walletConnect/walletConnectSelectors';
 import {
   getMasterClientId,
+  selectAllWallets,
   selectWalletConnectSessions,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {
@@ -49,6 +50,7 @@ import ModalErrorReporting from 'components/ModalErrorReporting';
 import {setErrorReporting} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
 import {initWalletConnect} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import {setIsWalletConnectInitialized} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
+import {askForLastingStorage} from 'utils/lastingStorage';
 import {hasLocaleCookie, resolveDefaultLocale} from 'utils/localeCookie';
 import {
   clearSkipLockScreen,
@@ -380,6 +382,13 @@ function AppRouting({children, wlData}) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isReduxStoreLoad, isVaultUnlocked]);
+
+  const hasWallet = useSelector(state => selectAllWallets(state)?.length > 0);
+  useEffect(() => {
+    if (isVaultUnlocked && hasWallet) {
+      askForLastingStorage();
+    }
+  }, [isVaultUnlocked, hasWallet]);
 
   // Persist writes are throttled and the vault write debounced; push both out
   // before the tab is hidden or unloaded.

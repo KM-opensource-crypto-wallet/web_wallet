@@ -14,7 +14,7 @@ import {reportThunkRejection} from 'utils/thunkErrors';
 import DokPopover from 'components/DokPopover';
 import {
   copySecret,
-  SECRET_CLIPBOARD_SECONDS,
+  SECRET_COPIED_NOTE,
   SECRET_NOT_COPIED_TOAST,
 } from 'utils/copySecret';
 import {copyToClipboard} from 'utils/copyToClipboard';
@@ -54,7 +54,7 @@ const CustomDerivationPopOver = ({selectedItem}) => {
             ? {
                 type: 'successToast',
                 title: 'Private Key copied',
-                message: `The clipboard is cleared after ${SECRET_CLIPBOARD_SECONDS} seconds.`,
+                message: SECRET_COPIED_NOTE,
               }
             : SECRET_NOT_COPIED_TOAST,
         );

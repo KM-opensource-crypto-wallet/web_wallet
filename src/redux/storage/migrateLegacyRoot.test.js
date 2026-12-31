@@ -254,6 +254,46 @@ describe('migrateLegacyRoot (web)', () => {
     );
   });
 
+  describe('the version was lost after a finished migration', () => {
+    const PASSWORD = 'Secret123!';
+    const startAgain = async () => {
+      vault.lock();
+      await plainKv.remove(STORAGE_KEYS.schemaVersion);
+      resetBootstrap();
+      return bootstrapStorage();
+    };
+    beforeEach(async () => {
+      seedLegacy(legacySlices());
+      await bootstrapStorage();
+      await vault.unlockWithPassword(PASSWORD);
+    });
+
+    it('a vault with a wallet made since stays, and so does the old storage', async () => {
+      const payload = await vault.readSecrets();
+      payload.wallets.w2 = {phrase: 'zoo '.repeat(11) + 'wrong'};
+      await vault.saveSecrets(payload);
+
+      expect((await startAgain()).schemaVersion).toBe(SCHEMA_VERSION.finalized);
+
+      const kept = await vault.unlockWithPassword(PASSWORD);
+      expect(Object.keys(kept.wallets)).toEqual(['w1', 'w2']);
+      expect(localStorage.getItem(LEGACY_ROOT_KEY)).not.toBeNull();
+    });
+
+    it('a vault with a new password stays', async () => {
+      await vault.changePassword(PASSWORD, 'New456!');
+      expect((await startAgain()).schemaVersion).toBe(SCHEMA_VERSION.finalized);
+      const kept = await vault.unlockWithPassword('New456!');
+      expect(kept.wallets.w1.phrase).toBe(MNEMONIC);
+    });
+
+    it('a vault that holds nothing new is made again', async () => {
+      expect((await startAgain()).schemaVersion).toBe(SCHEMA_VERSION.migrated);
+      const again = await vault.unlockWithPassword(PASSWORD);
+      expect(again.wallets.w1.phrase).toBe(MNEMONIC);
+    });
+  });
+
   it('wrong REDUX_WEB_KEY is fatal: nothing written, memoised rejection, legacy untouched', async () => {
     seedLegacy(legacySlices());
     process.env.REDUX_WEB_KEY = 'not-the-key';

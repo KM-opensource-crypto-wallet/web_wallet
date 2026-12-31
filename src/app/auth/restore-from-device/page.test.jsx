@@ -35,15 +35,32 @@ jest.mock('utils/postUnlockRoute', () => ({
 jest.mock('utils/localStorageData', () => ({setLastActiveTime: jest.fn()}));
 jest.mock('utils/toast', () => ({showToast: jest.fn()}));
 
-it.each([
-  ['"Restored 0 wallets" when all are hidden', 0, /^Create or import a wallet/],
-  ['"Restored 1 wallets"', 1, /^Restored 1 wallet\.$/],
-])('never says %s', async (_, wallets, text) => {
-  mockCounts = {wallets, skipped: 0, via: 'unlock'};
+const restore = async counts => {
+  mockCounts = counts;
   render(<RestoreFromDevice />);
   fireEvent.change(document.querySelector('#password'), {
     target: {value: 'Secret123!'},
   });
   await act(async () => fireEvent.click(screen.getByText(/^Restore$/)));
-  expect(showToast.mock.lastCall[0].message).toMatch(text);
+  return showToast.mock.lastCall[0].message;
+};
+
+it.each([
+  ['"Restored 0 wallets" when all are hidden', 0, /^Create or import a wallet/],
+  ['"Restored 1 wallets"', 1, /^Restored 1 wallet\.$/],
+])('never says %s', async (_, wallets, text) => {
+  expect(await restore({wallets, skipped: 0, via: 'unlock'})).toMatch(text);
+});
+
+it('names what did not come back', async () => {
+  expect(
+    await restore({
+      wallets: 2,
+      skipped: 1,
+      missingAddresses: [{derivePath: "m/44'/60'/7'/0/0"}],
+      via: 'rebuild',
+    }),
+  ).toBe(
+    "Restored 2 wallets. 1 could not be rebuilt. 1 address with its own path is missing. Add it again (m/44'/60'/7'/0/0).",
+  );
 });

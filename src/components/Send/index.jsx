@@ -50,7 +50,7 @@ import {clearSelectedUTXOs} from 'dok-wallet-blockchain-networks/redux/currentTr
 import ModalUnclaimedDeposit from 'components/ModalUnclaimedDeposit';
 import {
   copySecret,
-  SECRET_CLIPBOARD_SECONDS,
+  SECRET_COPIED_NOTE,
   SECRET_NOT_COPIED_TOAST,
 } from 'utils/copySecret';
 import {showToast} from 'utils/toast';
@@ -206,9 +206,7 @@ const SendScreen = () => {
         message: 'Please log in again.',
       });
     } else if (await copySecret(currentCoin.privateKey)) {
-      toast.success(
-        `Private key copied. The clipboard is cleared after ${SECRET_CLIPBOARD_SECONDS} seconds.`,
-      );
+      toast.success(`Private key copied. ${SECRET_COPIED_NOTE}`);
     } else {
       showToast(SECRET_NOT_COPIED_TOAST);
     }

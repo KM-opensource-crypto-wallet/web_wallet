@@ -240,7 +240,7 @@ const restoreByUnlock = async (dispatch, getState, payload) => {
 };
 
 const restoreByRebuild = async (dispatch, getState, password, payload) => {
-  const {plan, hidden, skipped} = buildRestorePlan(payload);
+  const {plan, hidden, kept, skipped} = buildRestorePlan(payload);
   if (!plan.length && !hidden.length) {
     vault.lock();
     throw new NothingToRestoreError();
@@ -253,6 +253,7 @@ const restoreByRebuild = async (dispatch, getState, password, payload) => {
   // be persisted at all. The vault itself stays locked until they are verified.
   unsealStorage(stateKey);
   enableSealedWrites();
+  const missingAddresses = [];
   let saving = false;
   try {
     await clearWallets(dispatch);
@@ -263,9 +264,12 @@ const restoreByRebuild = async (dispatch, getState, password, payload) => {
       const walletName = item.staysHidden
         ? 'Restored wallet'
         : `Restored wallet ${++shown}`;
-      await dispatch(
+      const created = await dispatch(
         createWallet({walletName, ...item, isVaultRestore: true}),
       ).unwrap();
+      if (!item.staysHidden) {
+        missingAddresses.push(...(created?.missingAddresses ?? []));
+      }
     }
     // Hidden wallets whose keys are sealed with their code cannot be
     // rebuilt without it: they come back hidden, with their code's check
@@ -274,6 +278,7 @@ const restoreByRebuild = async (dispatch, getState, password, payload) => {
       dispatch(addHiddenWalletPlaceholders({wallets: hidden}));
     }
     const rebuilt = extractVaultPayload(getState().wallets?.allWallets);
+    Object.assign(rebuilt.wallets, kept);
     if (payload.sealed) {
       rebuilt.sealed = {...payload.sealed};
     }
@@ -287,7 +292,7 @@ const restoreByRebuild = async (dispatch, getState, password, payload) => {
     saving = true;
     await vault.saveSecrets(rebuilt);
     loadSealedWallets(rebuilt);
-    vaultSync.markSynced(rebuilt);
+    vaultSync.markSynced(rebuilt, {carryForward: kept});
   } catch (error) {
     if (saving && vault.isUnlocked()) {
       // The rewrite failed part way: put the keys that were read back, so the
@@ -324,7 +329,11 @@ const restoreByRebuild = async (dispatch, getState, password, payload) => {
   dispatch(resetCoinsToDefaultAddressForPrivacyMode());
   dispatch(reassignCurrentWalletIfHidden());
   dispatch(vaultUnlocked());
-  return {wallets: plan.filter(item => !item.staysHidden).length, skipped};
+  return {
+    wallets: plan.filter(item => !item.staysHidden).length,
+    skipped,
+    ...(missingAddresses.length && {missingAddresses}),
+  };
 };
 
 export const restoreFromVault = password => async (dispatch, getState) => {
@@ -382,7 +391,8 @@ export const restoreFromVault = password => async (dispatch, getState) => {
   dispatch(signUpSuccess());
   dispatch(logInSuccess());
   await persistor.flush();
-  addBreadcrumb('auth', 'vault.restored', counts);
-  logger.info('vault.restored', counts);
+  const {missingAddresses: _paths, ...logged} = counts;
+  addBreadcrumb('auth', 'vault.restored', logged);
+  logger.info('vault.restored', logged);
   return counts;
 };

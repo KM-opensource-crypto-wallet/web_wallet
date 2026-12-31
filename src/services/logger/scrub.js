@@ -6,6 +6,7 @@
 import {hideAmounts} from 'dok-wallet-blockchain-networks/helper/hideAmounts';
 import {
   ADDRESS_FORM,
+  DAMAGED_HEX_FORM,
   KEY_FORM,
   WIF_FORM,
   XPRV_FORM,
@@ -44,6 +45,7 @@ const hideKeys = [
   XPRV_FORM,
   KEY_FORM,
   WIF_FORM,
+  DAMAGED_HEX_FORM,
   // 32 or 64 bytes as base64: the keys of THORChain.
   '[A-Za-z0-9+/]{43}=|[A-Za-z0-9+/]{86}==',
 ].map(form => createFormFilter(form, '[REDACTED_KEY]'));
@@ -53,8 +55,12 @@ const hideAddresses = createFormFilter(
   '[REDACTED_ADDRESS]',
   'Program ',
 );
-// With its 0x it cannot be anything else, whatever stands beside it.
-const EVM_ADDRESS_RE = /0[xX][0-9a-fA-F]{40}/g;
+// Libraries repeat the text they could not read as hex: it can be a mistyped key.
+const UNREADABLE_HEX_RE =
+  /((?:BytesLike value|hex string|Invalid character in)(?:[^\r\n]{0,60}?[^0-9A-Za-z\r\n])?)[0-9A-Za-z]{40,}/g;
+// With its 0x it cannot be anything else, whatever stands beside it, also with
+// a wrong letter in it.
+const EVM_ADDRESS_RE = /0[xX](?:[0-9a-fA-F]{40}|[0-9A-Za-z]{40,})/g;
 // 12-24 words of 3-8 letters: the BIP39 word shape, separated by spaces or
 // commas. Only the first word may start with a capital; the rest must be
 // lowercase, which keeps prose ("Error in fetch ...") from matching. English
@@ -66,6 +72,18 @@ const MNEMONIC_RE =
 // takes no time.
 const LINK_QUERY_RE =
   /([a-z][a-z0-9+.-]{1,30}:\/\/[^\s"'<>\\?#]{0,500}[?#])[^\s"'<>\\]+/gi;
+// The key in the address of a server: a name and password, or a long part of the
+// path.
+const WEB_LINK_RE = /\b(?:https?|wss?):\/\/[^\s"'<>\\,;)]{1,1000}/gi;
+const LINK_LOGIN_RE = /:\/\/[^/?#@]*@/;
+const LINK_KEY_RE =
+  /\/(?:(?=[\w-]*\d)[\w-]{16,}|[\w-]{32,})(?=[/?#]|[^\w-]*$)/g;
+const hideLinkKeys = text =>
+  text.replace(WEB_LINK_RE, link =>
+    link
+      .replace(LINK_LOGIN_RE, '://[REDACTED]@')
+      .replace(LINK_KEY_RE, '/[REDACTED]'),
+  );
 // Record ids: UUIDs (install, wallet and alert owner ids) and 24-hex database
 // ids. The 32-hex Support ID has no dashes and no word boundary at 24, so it
 // never matches.
@@ -88,13 +106,14 @@ export const scrubString = value => {
     .replace(ESCAPED_JSON_SENSITIVE_PAIR_RE, '$1"$2$1":$1"[REDACTED]$1"');
   out = hideKeys
     .reduce((text, hide) => hide(text), out)
+    .replace(UNREADABLE_HEX_RE, '$1[REDACTED_KEY]')
     .replace(BASE58_SECRET_RE, '[REDACTED_KEY]')
     .replace(LONG_HEX_RE, '[REDACTED_HEX]')
     .replace(ID_RE, '[REDACTED_ID]')
     .replace(LINK_QUERY_RE, '$1[REDACTED]');
-  out = hideAddresses(out)
-    .replace(EVM_ADDRESS_RE, '[REDACTED_ADDRESS]')
-    .replace(MNEMONIC_RE, '[REDACTED_MNEMONIC]');
+  out = hideLinkKeys(
+    hideAddresses(out).replace(EVM_ADDRESS_RE, '[REDACTED_ADDRESS]'),
+  ).replace(MNEMONIC_RE, '[REDACTED_MNEMONIC]');
   out = hideAmounts(hidePhrases(out, '[REDACTED_MNEMONIC]'));
   if (out.length > MAX_STRING_LENGTH) {
     out = `${out.slice(0, MAX_STRING_LENGTH)}…[truncated]`;

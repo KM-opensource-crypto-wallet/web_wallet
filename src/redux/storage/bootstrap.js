@@ -52,6 +52,9 @@ const report = (event, data = {}, level = 'warn') => {
   logger[level](event, data);
 };
 
+const readSchemaVersion = async () =>
+  (await plainKv.get(STORAGE_KEYS.schemaVersion)) ?? SCHEMA_VERSION.legacy;
+
 const persistedHasAccount = async () => {
   try {
     const raw = await plainKv.get('persist:auth');
@@ -103,21 +106,11 @@ const run = async () => {
     report('storage.new_store', {}, 'info');
     await plainKv.set(STORAGE_KEYS.installId, randomId());
   }
-  let schemaVersion =
-    (await plainKv.get(STORAGE_KEYS.schemaVersion)) ?? SCHEMA_VERSION.legacy;
-  if (schemaVersion === SCHEMA_VERSION.legacy) {
+  if ((await readSchemaVersion()) === SCHEMA_VERSION.legacy) {
     // Required lazily: the migrator imports the vault and the sealed adapter.
-    const {hasLegacyRoot, migrateLegacyRoot} = require('./migrateLegacyRoot');
-    if (hasLegacyRoot()) {
-      await migrateLegacyRoot();
-    } else {
-      // Fresh profile (or a lost marker): nothing to migrate or finalise, and
-      // marking it keeps a stray legacy blob from ever overwriting live data.
-      await plainKv.set(STORAGE_KEYS.schemaVersion, SCHEMA_VERSION.finalized);
-    }
-    schemaVersion =
-      (await plainKv.get(STORAGE_KEYS.schemaVersion)) ?? SCHEMA_VERSION.legacy;
+    await require('./migrateLegacyRoot').migrateInOneTab();
   }
+  const schemaVersion = await readSchemaVersion();
   const hasAccount = await persistedHasAccount();
   try {
     await reportVaultWithoutAccount(hasAccount);
@@ -149,9 +142,7 @@ export const isStorageReady = () => ready;
 
 export const getSchemaVersion = async () => {
   await bootstrapStorage();
-  return (
-    (await plainKv.get(STORAGE_KEYS.schemaVersion)) ?? SCHEMA_VERSION.legacy
-  );
+  return readSchemaVersion();
 };
 
 export const setSchemaVersion = async version => {

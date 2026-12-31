@@ -71,6 +71,7 @@ import {fetchWalletConnectDecodedRequest} from 'dok-wallet-blockchain-networks/s
 import {fetchWalletConnectSimulation} from 'dok-wallet-blockchain-networks/service/walletConnectSimulation';
 import {
   buildWalletConnectRequestView,
+  getShownEvmFee,
   getWalletConnectNetworkFeeGate,
   getWalletConnectWarningKey,
 } from 'dok-wallet-blockchain-networks/helper/walletConnectRequestView';
@@ -604,14 +605,15 @@ const WalletConnectTransactionModal = props => {
     // The request is a snapshot: only a new request re-reads it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-  const networkFeeGate = getWalletConnectNetworkFeeGate({
+  const feeInput = {
     requestId: id,
     method,
     networkFee,
     evmReview: shownEvmReview,
     batchReview,
     customFee: advanced.saved,
-  });
+  };
+  const networkFeeGate = getWalletConnectNetworkFeeGate(feeInput);
 
   // Approving signs with the wallet key: the same password / biometric gate as
   // every other send applies (D2). The dApp request itself is executed by
@@ -669,10 +671,13 @@ const WalletConnectTransactionModal = props => {
           // Only an approval amount the user saved; the thunk applies it to
           // the store's copy of the request after its own checks.
           approvalAmount: approval.approvalAmount,
-          // Bitcoin payment: the fee on the screen; the signer works it out
-          // again and refuses a higher one.
+          // The fee on the screen: the signer works it out again and refuses
+          // a higher one (Bitcoin, EVM, Tezos).
           shownFeeSats:
             networkFee?.requestId === id ? networkFee.fee?.feeSats : undefined,
+          shownEvmFee: getShownEvmFee(feeInput),
+          shownFeeUnits:
+            networkFee?.requestId === id ? networkFee.fee?.feeUnits : undefined,
           chain_name: walletData?.chain_name?.toLowerCase(),
           // CAIP-2 id of the request; picks the executor for chains that
           // serve more than one namespace (Hedera native vs eip155).

@@ -56,6 +56,8 @@ import {
   commitOrphanLegacyMigration,
   consumeOrphanLegacyState,
   finalizeLegacyMigration,
+  isLegacyPassword,
+  migrateAgain,
   peekOrphanLegacyState,
 } from 'redux/storage/migrateLegacyRoot';
 import {
@@ -314,9 +316,33 @@ export const completeUnlock = async (dispatch, getState, payload, via) => {
   }
 };
 
+// What a migration done by two tabs at once leaves: a vault or a wallet list
+// that the right password does not open.
+const UNFINISHED_MIGRATION_CODES = Object.freeze([
+  UNLOCK_ERROR_CODES.CORRUPT_ENVELOPE,
+  UNLOCK_ERROR_CODES.NO_VAULT,
+  UNLOCK_ERROR_CODES.MISSING_SECRETS,
+]);
+
 export const unlockWithPassword = password => async (dispatch, getState) => {
-  const payload = await vault.unlockWithPassword(password);
-  await completeUnlock(dispatch, getState, payload, 'password');
+  const signIn = async () => {
+    const payload = await vault.unlockWithPassword(password);
+    await completeUnlock(dispatch, getState, payload, 'password');
+  };
+  try {
+    await signIn();
+  } catch (error) {
+    if (
+      !UNFINISHED_MIGRATION_CODES.includes(error?.code) ||
+      !isLegacyPassword(password)
+    ) {
+      throw error;
+    }
+    await migrateAgain(password, () => {
+      sealedRehydrated = false;
+      return signIn();
+    });
+  }
   // The vault re-wraps a stale KDF envelope during a password unlock but never
   // fails the unlock over it; if the write did not stick, say so here.
   if (await vault.needsKdfUpgrade().catch(() => false)) {
@@ -417,9 +443,10 @@ export const createAccount =
  * Zeroise on lock (Phase 5). Idle lock and logout route to /auth/login; before
  * that, drop every secret from memory: the DEK and state key in the vault,
  * the sealed adapter's key (writes pause until re-login), the mnemonics /
- * private keys on the in-memory wallets, and the Lightning connections (each
- * holds its wallet's phrase). Non-secret state stays so the page can still
- * render behind the lock; re-login hydrates the secrets back.
+ * private keys on the in-memory wallets, vaultSync's copy of what it wrote
+ * last, and the Lightning connections (each holds its wallet's phrase).
+ * Non-secret state stays so the page can still render behind the lock;
+ * re-login hydrates the secrets back.
  */
 export const lockSession = () => async dispatch => {
   if (dispatch(forgetUnaddedScan())) {
@@ -427,6 +454,9 @@ export const lockSession = () => async dispatch => {
   }
   await vaultSync.flush().catch(() => {});
   dispatch(clearWalletSecrets());
+  // It holds the payload it wrote last. After the dispatch, which stages a
+  // write; the next sign-in gives it the vault's payload again.
+  vaultSync.reset();
   resetHiddenWalletVault();
   sealStorage();
   vault.lock();

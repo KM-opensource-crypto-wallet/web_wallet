@@ -31,6 +31,19 @@ const mockTrx = {
   currencyRate: '0.3',
   decimal: 6,
 };
+const mockUsdc = {
+  chain_name: 'ethereum',
+  symbol: 'USDC',
+  type: 'token',
+  address: '0xme',
+  decimal: 6,
+  currencyRate: '1',
+  staking: ['Maple', 'Aave'].map(name => ({
+    stakedAmount: '5',
+    validatorInfo: {name},
+  })),
+};
+let mockOpenCoin = mockTrx;
 const EARLIER = {
   isSendFunds: true,
   sendsAll: true,
@@ -62,7 +75,7 @@ jest.mock(
 );
 jest.mock(
   'dok-wallet-blockchain-networks/redux/wallets/walletsSelector',
-  () => ({selectCurrentCoin: () => mockTrx}),
+  () => ({selectCurrentCoin: () => mockOpenCoin}),
 );
 jest.mock('next/navigation', () => ({useRouter: () => ({push: jest.fn()})}));
 jest.mock('src/hooks/useAppRoutes', () => ({
@@ -122,4 +135,19 @@ it('claims a reward without anything of the payment before', async () => {
   await next();
   expect(getTransfer()).toMatchObject({amount: '2', currentCoin: mockTrx});
   expect(leftOf(getTransfer())).toEqual([]);
+});
+
+it.each([
+  ['Maple', 1],
+  ['Aave', 0],
+])('says when %s pays out an unstaking later', async (name, count) => {
+  mockOpenCoin = mockUsdc;
+  await open(WithdrawStaking, {
+    isDeactivateStaking: true,
+    selectedStake: mockUsdc.staking.find(
+      ({validatorInfo}) => validatorInfo.name === name,
+    ),
+  });
+  mockOpenCoin = mockTrx;
+  expect(screen.queryAllByText(/pays this out later/)).toHaveLength(count);
 });

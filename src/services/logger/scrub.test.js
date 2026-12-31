@@ -406,6 +406,76 @@ describe('every form of a secret', () => {
     );
   });
 
+  // Many servers have the key of their user in the address, and the errors of
+  // the libraries name the address.
+  it.each([
+    ['https://node.test/v3/0123456789abcdef0123456789abcdef', 'v3/'],
+    ['wss://node.test/v2/AbCdEfGhIjKlMnOpQrStUvWx12345678', 'v2/'],
+    ['https://node.test/rpc/my-own-long-token_1/eth', 'rpc/'],
+    ['https://node.test/AbCdEfGhIjKlMnOpQrStUvWxAbCdEfGh', ''],
+  ])('hides the key in the address of a server: %s', (url, path) => {
+    [
+      `server response 403 (info={ "requestUrl": "${url}" })`,
+      `Error: no answer from ${url}, next one`,
+      JSON.stringify(JSON.stringify({url})),
+    ].forEach(text => {
+      const out = scrubString(text);
+      expect(out).toContain(`://node.test/${path}[REDACTED`);
+      expect(out).not.toContain(url.split('/').slice(-1)[0].slice(0, 20) + '1');
+      expect(out).not.toMatch(/0123456789abcdef|AbCdEfGh|my-own-long/);
+    });
+  });
+
+  it('hides the name and password in the address of a server', () => {
+    expect(
+      scrubString('no answer from https://me:pass1@node.test:8545/v3'),
+    ).toBe('no answer from https://[REDACTED]@node.test:8545/v3');
+  });
+
+  it.each([
+    'https://eth-mainnet.node.test/v2/rpc/binance_smart_chain',
+    'https://app.test/_next/static/chunks/4bd1b696-f785427dddbba9fb.js:1:2345',
+    'app:///_next/static/chunks/4bd1b696-f785427dddbba9fb.js',
+    'https://app.test/wallets/send-funds and https://app.test/@name',
+    '/v1/coins/get-staking-by-chain-v2',
+  ])('keeps an address without a key: %s', url => {
+    expect(scrubString(url)).toBe(url);
+  });
+
+  // Libraries repeat a key they cannot read.
+  it.each([
+    [
+      'invalid BytesLike value (argument="value", value="KEY", code=INVALID_ARGUMENT)',
+    ],
+    ['Invalid hex string: KEY'],
+    ['Invalid hex string "KEY"'],
+    ['Invalid character in KEY'],
+  ])('redacts a mistyped key in the text of a library: %s', text => {
+    const key = `${'c3a1'.repeat(8)}o${'c3a1'.repeat(7)}`;
+    [key, `0x${key}`, 'c3a1'.repeat(15), `${'c3a1'.repeat(15)}x`].forEach(
+      value => {
+        const out = scrubString(text.replace('KEY', value));
+        expect(out).not.toContain('c3a1');
+        expect(out).toContain('[REDACTED_');
+        expect(out.startsWith(text.split('KEY')[0])).toBe(true);
+        expect(out.endsWith(text.split('KEY')[1])).toBe(true);
+      },
+    );
+  });
+
+  it('keeps what else these texts say', () => {
+    [
+      'invalid BytesLike value (argument="value", value=null, code=INVALID_ARGUMENT)',
+      'Invalid hex string: the site sent a text that the wallet cannot read here',
+    ].forEach(text => expect(scrubString(text)).toBe(text));
+  });
+
+  it('redacts a mistyped address', () => {
+    expect(
+      scrubString(`no balance of 0x${'c3a1'.repeat(5)}o${'c3a1'.repeat(5)}`),
+    ).toBe('no balance of [REDACTED_ADDRESS]');
+  });
+
   it('names the Solana program that refused a transaction', () => {
     const program = 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4';
     expect(scrubString(`Program ${program} failed: 0x1771`)).toBe(
@@ -423,6 +493,9 @@ describe('every form of a secret', () => {
     scrubString('{"n":1,2,3 , "a":"abandon Q7x"} \\"'.repeat(5000));
     scrubString(`1${' '.repeat(100000)}`);
     scrubString('a1'.repeat(100000));
+    scrubString('ab '.repeat(50000));
+    scrubString('https://a/'.repeat(20000));
+    scrubString('hex string '.repeat(20000));
     expect(Date.now() - started).toBeLessThan(2000);
   });
 });

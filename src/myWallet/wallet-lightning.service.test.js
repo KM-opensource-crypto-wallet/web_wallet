@@ -842,3 +842,98 @@ describe('Lightning history', () => {
     expect(row[expected ? 'from' : 'to']).toBeNull();
   });
 });
+
+// A Spark address also receives tokens. Their amount is in another unit, so they
+// are no Bitcoin payments.
+describe('Lightning history with token payments', () => {
+  const payment = (id, method, extra) => ({
+    id,
+    amount: 500n,
+    timestamp: 1700000000,
+    status: 'completed',
+    paymentType: 'receive',
+    method,
+    details: {type: method},
+    ...extra,
+  });
+  const tokens = Array.from({length: 25}, (_, i) =>
+    payment(`token-${i}`, 'token', {amount: 500000000n, timestamp: 1800000000}),
+  );
+  const open = payments => {
+    jest.resetModules();
+    const service = require('myWallet/wallet-lightning.service');
+    build.mockReset();
+    build.mockImplementation(async () => ({
+      // As the library does in the browser: newest first, the filter before
+      // the limit, and a payment without details never passes it.
+      listPayments: async ({limit, assetFilter}) => ({
+        payments: payments
+          .filter(
+            ({details}) =>
+              assetFilter?.type !== 'bitcoin' ||
+              (details && details.type !== 'token'),
+          )
+          .slice(0, limit),
+      }),
+      getPayment: async ({paymentId}) => ({
+        payment: payments.find(({id}) => id === paymentId),
+      }),
+      receivePayment: async () => ({paymentRequest: 'spark1own'}),
+    }));
+    return service;
+  };
+
+  it('lists the Bitcoin payments, however many tokens came later', async () => {
+    const service = open([
+      ...tokens,
+      payment('newer', 'spark'),
+      payment('older', 'lightning', {timestamp: 1600000000}),
+    ]);
+    const rows = await service.getLightningTransactions('wallet-a');
+    expect(rows.map(({link}) => link)).toEqual(['newer', 'older']);
+  });
+
+  it('lists a payment the library has no details of yet, in its place', async () => {
+    const service = open([
+      payment('newest', 'spark', {timestamp: 1700000002}),
+      payment('waiting', 'withdraw', {
+        details: undefined,
+        status: 'pending',
+        timestamp: 1700000001,
+      }),
+      tokens[0],
+      payment('oldest', 'deposit'),
+    ]);
+    const rows = await service.getLightningTransactions('wallet-a');
+    expect(rows.map(({link}) => link)).toEqual(['newest', 'waiting', 'oldest']);
+  });
+
+  it('lists the newest 20', async () => {
+    const service = open(
+      Array.from({length: 30}, (_, i) =>
+        payment(`${i}`, 'spark', {timestamp: 1700000000 - i}),
+      ),
+    );
+    const rows = await service.getLightningTransactions('wallet-a');
+    expect(rows.map(({link}) => link)).toEqual(
+      Array.from({length: 20}, (_, i) => `${i}`),
+    );
+  });
+
+  it('lists nothing when only tokens came', async () => {
+    const service = open(tokens);
+    await expect(service.getLightningTransactions('wallet-a')).resolves.toEqual(
+      [],
+    );
+  });
+
+  it('gives no amount on the page of a token payment', async () => {
+    const service = open(tokens);
+    const {data} = await service.getLightningTransaction('wallet-a', 'token-1');
+    expect(data).toEqual({
+      isStatusOnly: true,
+      link: 'token-1',
+      status: 'SUCCESS',
+    });
+  });
+});

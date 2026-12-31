@@ -16,6 +16,7 @@ import {
   loadingOn,
 } from 'dok-wallet-blockchain-networks/redux/auth/authSlice';
 import {refreshCoins} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
+import {getMissingAddressesNote} from 'dok-wallet-blockchain-networks/helper/restoreResult';
 import {isInvalidPassword} from 'security/unlockFlow';
 import {RESTORE_ERROR_CODES, restoreFromVault} from 'security/vaultRecovery';
 import {store} from 'redux/store';
@@ -23,7 +24,7 @@ import {resolvePostUnlockRoute} from 'utils/postUnlockRoute';
 import {setLastActiveTime} from 'utils/localStorageData';
 import {showToast} from 'utils/toast';
 
-const restoredMessage = ({wallets, skipped, via}) => {
+const restoredMessage = ({wallets, skipped, via, missingAddresses}) => {
   if (!wallets) {
     return 'Create or import a wallet to go on. A wallet you have hidden opens with its secret code.';
   }
@@ -31,9 +32,15 @@ const restoredMessage = ({wallets, skipped, via}) => {
   if (via === 'unlock') {
     return restored;
   }
-  return skipped
-    ? `${restored} ${skipped} had no keys to restore.`
-    : `${restored} Add any other coins you used from Manage coins.`;
+  return [
+    restored,
+    skipped
+      ? `${skipped} could not be rebuilt.`
+      : 'Add any other coins you used from Manage coins.',
+    getMissingAddressesNote(missingAddresses),
+  ]
+    .filter(Boolean)
+    .join(' ');
 };
 
 // Onboarding found a vault without an account: the wallets' keys are still in
