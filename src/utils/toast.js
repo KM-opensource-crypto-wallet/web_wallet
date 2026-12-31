@@ -92,6 +92,20 @@ const RpcErrorMsg = ({chain_name, customRpcUrl, toastId}) => {
   );
 };
 
+// The messages that belong to one wallet: their id and whose they are.
+const walletToasts = new Map();
+
+/** Closes the messages of all wallets but these (security/vaultSync). */
+export const closeWalletToasts = ({except}) => {
+  walletToasts.forEach((walletClientId, toastId) => {
+    if (!except.includes(walletClientId)) {
+      toast.dismiss(toastId);
+      walletToasts.delete(toastId);
+    }
+  });
+};
+
+// `props.walletClientId`: the message closes with this wallet.
 export const showToast = ({type, title, message, props, ...options}) => {
   // Every error/warning the user sees becomes context on the next report.
   // Title only: messages can carry addresses or amounts.
@@ -133,7 +147,11 @@ export const showToast = ({type, title, message, props, ...options}) => {
       stays,
     );
   } else if (type === 'warningToast') {
-    return toast.warning(customView(title, message), stays);
+    const toastId = toast.warning(customView(title, message), stays);
+    if (props?.walletClientId) {
+      walletToasts.set(toastId, props.walletClientId);
+    }
+    return toastId;
   } else if (type === 'errorToast') {
     return toast.error(
       customView(title, message, props?.onViewTransaction),
