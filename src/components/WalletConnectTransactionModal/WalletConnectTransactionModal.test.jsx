@@ -160,6 +160,7 @@ it('signs nothing when the warning comes while the password is asked', async () 
     gasLimit: '21000',
     maxPriceWei: '400000000000',
     tipWei: null,
+    l1FeeWei: '0',
   });
 });
 
