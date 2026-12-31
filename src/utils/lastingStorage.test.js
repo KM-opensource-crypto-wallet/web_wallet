@@ -5,6 +5,8 @@
  *
  *   npx jest src/utils/lastingStorage.test.js
  */
+import fs from 'fs';
+import path from 'path';
 import {askForLastingStorage} from 'utils/lastingStorage';
 
 const setStorage = storage =>
@@ -68,4 +70,14 @@ it('a blocked localStorage gives no error', async () => {
     throw new Error('blocked');
   });
   await expect(askForLastingStorage()).resolves.toBeUndefined();
+});
+
+it('is asked for on every page, once a wallet is open', () => {
+  const routing = fs.readFileSync(
+    path.join(__dirname, '../components/AppRouting/index.jsx'),
+    'utf8',
+  );
+  expect(routing.replace(/\s+/g, ' ')).toContain(
+    'if (isVaultUnlocked && hasWallet) { askForLastingStorage(); } }, [isVaultUnlocked, hasWallet]);',
+  );
 });

@@ -159,7 +159,61 @@ it('signs nothing when the warning comes while the password is asked', async () 
   expect(walletConnect.mock.calls[0][0].shownEvmFee).toEqual({
     gasLimit: '21000',
     maxPriceWei: '400000000000',
+    tipWei: null,
   });
+});
+
+// The signer works the fee out again and refuses one that is higher.
+it.each([
+  ['the fee on the screen', {state: 'ready', fee: {feeUnits: '1420'}}, '1420'],
+  ['no fee when none is known', {state: 'failed', fee: null}, undefined],
+])('gives the signer of Tezos %s', async (_name, networkFee, expected) => {
+  cleanup();
+  const account = 'tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb';
+  const tezos = {
+    ...ethereum,
+    key: 'tezos:mainnet',
+    chain_name: 'tezos',
+    chain_symbol: 'XTZ',
+    symbol: 'XTZ',
+    decimal: 6,
+    address: account,
+  };
+  const [wallet] = state.wallets.allWallets;
+  const request = {
+    ...state,
+    walletConnect: {
+      transactionRequestData: {
+        ...state.walletConnect.transactionRequestData,
+        chainId: 'tezos:mainnet',
+        method: 'tezos_send',
+        params: {
+          account,
+          operations: [
+            {
+              kind: 'transaction',
+              amount: '1000000',
+              destination: 'tz1aSkwEot3L2kmUvcoxzjMomb9mvBNuzFK6',
+            },
+          ],
+        },
+      },
+    },
+    wallets: {
+      ...state.wallets,
+      allWallets: [{...wallet, coins: [tezos], walletData: {session: [tezos]}}],
+    },
+  };
+  useSelector.mockImplementation(selector => selector(request));
+  fetchWalletConnectNetworkFee.mockResolvedValueOnce({
+    requestId: 7,
+    ...networkFee,
+  });
+  await act(async () => {
+    render(<WalletConnectTransactionModal visible={true} onClose={onClose} />);
+  });
+  await act(async () => mockConfirmPassword());
+  expect(walletConnect.mock.calls[0][0].shownFeeUnits).toBe(expected);
 });
 
 it.each(['data', 'input', 'both'])(

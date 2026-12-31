@@ -30,7 +30,7 @@ jest.mock('dok-wallet-blockchain-networks/security/vaultCore', () => {
 });
 // A tab stands still (`mockTab.pause`) when it is about to save the wallets'
 // keys: the browser slows down tabs nobody looks at.
-const mockTab = {name: null, pause: () => {}};
+const mockTab = {name: null, pause: () => {}, saved: new Map()};
 jest.mock('security/secureStore', () => {
   const actual = jest.requireActual('security/secureStore');
   const {name} = mockTab;
@@ -40,6 +40,7 @@ jest.mock('security/secureStore', () => {
       if (key.startsWith('vault.blob')) {
         await mockTab.pause(name);
       }
+      mockTab.saved.set(key, value);
       return actual.set(key, value, options);
     },
   };
@@ -145,6 +146,7 @@ describe('two tabs at the first start after the update', () => {
     values.clear();
     values.set('persist:root', oldStorage);
     mockTab.pause = () => {};
+    mockTab.saved.clear();
     setLocks(makeLocks());
   });
   afterEach(async () => {
@@ -240,5 +242,41 @@ describe('two tabs at the first start after the update', () => {
     const read = jest.spyOn(globalThis.localStorage, 'getItem');
     expect(await tab.start()).toBe('migrate_parse');
     expect(read.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
+  // The old storage never had the later slices, so it cannot replace them.
+  it('the sign-in works after a repair, whatever the damaged vault had sealed', async () => {
+    const first = open('first');
+    expect(await first.start()).toBe('ok');
+    await first.vault.unlockWithPassword(PASSWORD);
+    const oldKey = await first.vault.getStateKey();
+    for (const key of ['persist:customRpc', 'walletConnect:moved']) {
+      await first.sealed.writeSealed(key, '{"list":"[]"}', oldKey);
+    }
+    const damaged = JSON.parse(await first.secure.get('vault.blob'));
+    damaged.ct = `${damaged.ct.slice(0, -8)}AAAAAAA=`;
+    await first.secure.set('vault.blob', JSON.stringify(damaged));
+
+    const tab = open('later');
+    const signIn = async () => {
+      const payload = await tab.vault.unlockWithPassword(PASSWORD);
+      const key = await tab.vault.getStateKey();
+      for (const name of await tab.sealed.listSealedKeys()) {
+        await tab.sealed.readSealed(name, key);
+      }
+      return payload.wallets.w1?.phrase;
+    };
+    await expect(signIn()).rejects.toMatchObject({code: 'corrupt_envelope'});
+    expect(await tab.migrator.migrateAgain(PASSWORD, signIn)).toBe(PHRASE);
+    expect(await tab.sealed.listSealedKeys()).toEqual(['persist:wallets']);
+
+    // The damaged vault is kept for support.
+    const aside = [...mockTab.saved.keys()].filter(key =>
+      key.startsWith('vault.set-aside-'),
+    );
+    expect(aside).toHaveLength(1);
+    expect(Object.values(JSON.parse(await tab.secure.get(aside[0])))).toContain(
+      JSON.stringify(damaged),
+    );
   });
 });

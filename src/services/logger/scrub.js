@@ -4,6 +4,7 @@
 // support genuinely needs (a tx hash) is re-allowed per call via `allowKeys`.
 
 import {hideAmounts} from 'dok-wallet-blockchain-networks/helper/hideAmounts';
+import {hideKeyInHost} from 'dok-wallet-blockchain-networks/helper/rpcUrlFilter';
 import {
   ADDRESS_FORM,
   DAMAGED_HEX_FORM,
@@ -73,17 +74,24 @@ const MNEMONIC_RE =
 const LINK_QUERY_RE =
   /([a-z][a-z0-9+.-]{1,30}:\/\/[^\s"'<>\\?#]{0,500}[?#])[^\s"'<>\\]+/gi;
 // The key in the address of a server: a name and password, or a long part of the
-// path.
+// host or the path. A password can hold the signs that end a link in a text, so
+// it goes first.
+const LINK_LOGIN_RE = /\b((?:https?|wss?):\/\/)[^\s/?#"<>\\]{1,500}@/gi;
 const WEB_LINK_RE = /\b(?:https?|wss?):\/\/[^\s"'<>\\,;)]{1,1000}/gi;
-const LINK_LOGIN_RE = /:\/\/[^/?#@]*@/;
+const LINK_HOST_RE = /(:\/\/(?:\[REDACTED\]@)?)([^/?#]+)/;
 const LINK_KEY_RE =
   /\/(?:(?=[\w-]*\d)[\w-]{16,}|[\w-]{32,})(?=[/?#]|[^\w-]*$)/g;
 const hideLinkKeys = text =>
-  text.replace(WEB_LINK_RE, link =>
-    link
-      .replace(LINK_LOGIN_RE, '://[REDACTED]@')
-      .replace(LINK_KEY_RE, '/[REDACTED]'),
-  );
+  text
+    .replace(LINK_LOGIN_RE, '$1[REDACTED]@')
+    .replace(WEB_LINK_RE, link =>
+      link
+        .replace(
+          LINK_HOST_RE,
+          (_, start, host) => start + hideKeyInHost(host, '[REDACTED]'),
+        )
+        .replace(LINK_KEY_RE, '/[REDACTED]'),
+    );
 // Record ids: UUIDs (install, wallet and alert owner ids) and 24-hex database
 // ids. The 32-hex Support ID has no dashes and no word boundary at 24, so it
 // never matches.

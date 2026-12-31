@@ -920,6 +920,24 @@ describe('Lightning history with token payments', () => {
     );
   });
 
+  it('lists the newest 20 of both answers, also when they differ', async () => {
+    const waiting = Array.from({length: 10}, (_, i) =>
+      payment(`waiting-${i}`, 'spark', {
+        details: undefined,
+        status: 'pending',
+        timestamp: 1700000100 - i,
+      }),
+    );
+    const done = Array.from({length: 30}, (_, i) =>
+      payment(`${i}`, 'spark', {timestamp: 1700000000 - i}),
+    );
+    const service = open([...waiting, ...done]);
+    const rows = await service.getLightningTransactions('wallet-a');
+    expect(rows.map(({link}) => link)).toEqual(
+      [...waiting, ...done].slice(0, 20).map(({id}) => id),
+    );
+  });
+
   it('lists nothing when only tokens came', async () => {
     const service = open(tokens);
     await expect(service.getLightningTransactions('wallet-a')).resolves.toEqual(

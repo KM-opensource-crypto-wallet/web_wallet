@@ -432,6 +432,43 @@ describe('every form of a secret', () => {
     ).toBe('no answer from https://[REDACTED]@node.test:8545/v3');
   });
 
+  it.each(['pa,ss1', 'pa;ss1', 'pa)ss1', "pa'ss1", 'pa@ss1', '(pa),;ss1'])(
+    'hides a password whatever signs are in it: %s',
+    password => {
+      const url = `https://me:${password}@node.test/v3`;
+      [`no answer from ${url}, next one`, JSON.stringify({url})].forEach(
+        text => {
+          const out = scrubString(text);
+          expect(out).toContain('https://[REDACTED]@node.test/v3');
+          expect(out).not.toMatch(/me:|pa|ss1/);
+        },
+      );
+    },
+  );
+
+  it('hides the key in the host of a server', () => {
+    const key = '0123456789abcdef0123456789abcdef';
+    expect(
+      scrubString(
+        `403 (info={ "requestUrl": "https://${key}.eth.node.test" })`,
+      ),
+    ).toBe('403 (info={ "requestUrl": "https://[REDACTED].eth.node.test" })');
+    expect(scrubString(`wss://me:pw@${key}.node.test:443/ws closed`)).toBe(
+      'wss://[REDACTED]@[REDACTED].node.test:443/ws closed',
+    );
+  });
+
+  it('takes no time for a long text full of links', () => {
+    const texts = [
+      'https://a:'.repeat(20000),
+      `https://${'a'.repeat(200000)}`,
+      `https://${'a@'.repeat(100000)}`,
+    ];
+    const start = Date.now();
+    texts.forEach(text => scrubString(text));
+    expect(Date.now() - start).toBeLessThan(2000);
+  });
+
   it.each([
     'https://eth-mainnet.node.test/v2/rpc/binance_smart_chain',
     'https://app.test/_next/static/chunks/4bd1b696-f785427dddbba9fb.js:1:2345',

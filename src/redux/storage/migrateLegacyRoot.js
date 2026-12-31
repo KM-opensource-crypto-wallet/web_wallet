@@ -38,8 +38,8 @@ import {
 import {addBreadcrumb, captureError, logger} from 'services/logger';
 import * as secureStore from 'security/secureStore';
 import {SCHEMA_VERSION, STORAGE_KEYS} from './bootstrap';
-import {plainKv} from './stateDb';
-import {readSealed, writeSealed} from './sealedStorage';
+import {plainKv, sealedKv} from './stateDb';
+import {listSealedKeys, readSealed, writeSealed} from './sealedStorage';
 import {LEGACY_ROOT_KEY, removeLegacyRootBlob} from './wipe';
 
 export const MIGRATION_ERROR_CODES = Object.freeze({
@@ -153,6 +153,11 @@ const markMigrated = async () => {
 };
 
 const writeSealedSlices = async (slices, stateKey) => {
+  // The vault is new, so nothing can open what an earlier one sealed, and the
+  // sign-in would fail on it.
+  for (const key of await listSealedKeys()) {
+    await sealedKv.remove(key);
+  }
   for (const name of SEALED_SLICES) {
     if (slices[name] !== undefined) {
       await writeSealed(

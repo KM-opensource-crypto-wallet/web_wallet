@@ -345,7 +345,8 @@ const createFilecoinWallet = async (mnemonic, isSandbox) => {
 
     return {
       address: generatedKeypair.address.toString(),
-      privateKey: generatedKeypair.privateKey,
+      // The library leaves out zeros at the start.
+      privateKey: generatedKeypair.privateKey.padStart(64, '0'),
     };
   } catch (e) {
     console.error('Error in createFilecoinWallet', e);
