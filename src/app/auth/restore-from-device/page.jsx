@@ -70,6 +70,8 @@ const RestoreFromDeviceScreen = () => {
         type: 'successToast',
         title: 'Wallets restored',
         message: restoredMessage(counts),
+        // The paths are named only here: time to write them down.
+        ...(counts.missingAddresses && {autoHide: false}),
       });
       // Read the store now: the wallets slice was empty until the restore.
       const {route, hasWallet} = resolvePostUnlockRoute(

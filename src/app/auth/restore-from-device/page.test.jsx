@@ -63,4 +63,11 @@ it('names what did not come back', async () => {
   ).toBe(
     "Restored 2 wallets. 1 could not be rebuilt. 1 address with its own path is missing. Add it again (m/44'/60'/7'/0/0).",
   );
+  // Nothing else names the paths.
+  expect(showToast.mock.lastCall[0].autoHide).toBe(false);
+});
+
+it('closes by itself when nothing is missing', async () => {
+  await restore({wallets: 1, skipped: 0, via: 'rebuild'});
+  expect(showToast.mock.lastCall[0].autoHide).toBeUndefined();
 });
