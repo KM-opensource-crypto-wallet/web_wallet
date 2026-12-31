@@ -22,7 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Sentry and logging documentation ([#85](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/85)).
 
 ### Removed
-- Error reports (Sentry), Google Analytics and the usage statistics of WalletConnect. The app has no tracking service any more; what earlier versions kept in the browser for them is deleted when the app opens ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- Error reports (Sentry), Google Analytics and the usage statistics of WalletConnect. WalletConnect's server also no longer gets readable details of a request beside the encrypted message. The app has no tracking service any more; what earlier versions kept in the browser for them is deleted when the app opens ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
 - The Support ID on the contact and error pages: it only served to find error reports ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
 
 ### Fixed
