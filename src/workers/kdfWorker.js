@@ -4,8 +4,7 @@
 //
 // Message in : {password: string, salt: Uint8Array, iterations: number, keyLen: number}
 // Message out: {ok: true, derived: ArrayBuffer} | {ok: false, message: string}
-// Never post the password back and never log it: workers run outside the
-// Sentry client and the payload must not end up in an error report.
+// Never post the password back and never log it.
 onmessage = async function (event) {
   const {password, salt, iterations, keyLen} = event.data || {};
   try {

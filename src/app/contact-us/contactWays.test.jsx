@@ -26,8 +26,6 @@ jest.mock('utils/contactSupport', () => ({
   openSupportEmail: jest.fn(),
   openSupportTelegram: jest.fn(),
 }));
-jest.mock('utils/copyToClipboard', () => ({copyToClipboard: jest.fn()}));
-jest.mock('services/logger', () => ({getSupportId: () => 'abc'}));
 jest.mock('theme/ThemeContext', () => ({
   ThemeContext: jest.requireActual('react').createContext({}),
 }));

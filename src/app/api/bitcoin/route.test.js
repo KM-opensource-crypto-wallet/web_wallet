@@ -6,7 +6,6 @@ import {ELECTRUM_QUERIES} from 'dok-wallet-blockchain-networks/service/electrum'
 import {POST} from './route';
 
 jest.mock('server-only', () => ({}), {virtual: true});
-jest.mock('whitelabel/serverWhiteLabel', () => ({tagRequestScope: jest.fn()}));
 jest.mock('dok-wallet-blockchain-networks/service/electrum', () => {
   const actual = jest.requireActual(
     'dok-wallet-blockchain-networks/service/electrum',

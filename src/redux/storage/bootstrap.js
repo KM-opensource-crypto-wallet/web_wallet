@@ -10,8 +10,7 @@
 // IndexedDB clears the memo so a later call can retry.
 //
 // Data-loss rule: nothing here ever deletes the vault. Every unusual outcome
-// is a Sentry log (`storage.*`), not only a breadcrumb, so it can be traced
-// without an error event.
+// is noted as a problem (`storage.*`).
 import {
   SECURE_STORE_ERROR_CODES,
   SecureStoreError,
@@ -19,6 +18,7 @@ import {
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
 import {addBreadcrumb, captureError, logger} from 'services/logger';
 import {isIndexedDbAvailable} from './idb';
+import {removeOldReports} from './oldReports';
 import {plainKv, stateDatabase} from './stateDb';
 
 export const STORAGE_KEYS = Object.freeze({
@@ -44,8 +44,7 @@ const randomId = () => {
 };
 
 /**
- * Logs every storage incident as a Sentry log (searchable without an error
- * event) and as a breadcrumb for the next error report.
+ * Notes every storage incident (services/logger: developer builds only).
  */
 const report = (event, data = {}, level = 'warn') => {
   addBreadcrumb('storage', event, data, level === 'warn' ? 'warning' : level);
@@ -68,8 +67,8 @@ const persistedHasAccount = async () => {
 /**
  * A vault with no account means the state store came back empty (or its auth
  * slice unreadable) while the keys survived: the case that used to end in
- * onboarding and a new vault over the old one. Reported as an error so it
- * reaches Sentry with breadcrumbs; onboarding offers RestoreFromDevice.
+ * onboarding and a new vault over the old one. Noted as an error;
+ * onboarding offers RestoreFromDevice.
  */
 const reportVaultWithoutAccount = async hasAccount => {
   if (hasAccount || !(await vault.hasVault())) {
@@ -93,6 +92,11 @@ const run = async () => {
       SECURE_STORE_ERROR_CODES.UNAVAILABLE,
       'Storage bootstrap must run in the browser',
     );
+  }
+  try {
+    removeOldReports();
+  } catch (error) {
+    captureError(error, {tags: {area: 'storage', op: 'remove_old_reports'}});
   }
   if (!isIndexedDbAvailable()) {
     throw new SecureStoreError(

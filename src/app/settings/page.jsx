@@ -3,7 +3,6 @@ import {walletRoutes} from 'utils/routes';
 import React from 'react';
 import {useSelector, useDispatch} from 'react-redux';
 import {
-  getErrorReporting,
   getLocalCurrency,
   getLockTime,
   isWalletReset,
@@ -17,19 +16,12 @@ const icons = require(`assets/images/settings`).default;
 import Link from 'next/link';
 import {getPrivacyUrl, getTermsUrl} from 'whitelabel/whiteLabelInfo';
 import {FormControlLabel, Radio, RadioGroup, Switch} from '@mui/material';
-import {BugReportOutlined, Password, Security} from '@mui/icons-material';
+import {Password, Security} from '@mui/icons-material';
 import {useLocale, useTranslations} from 'next-intl';
 import {setUserLocale} from 'src/utils/updateLocale';
 import {isBackupRestoreEnabled} from 'whitelabel/whiteLabelInfo';
-import {addBreadcrumb, captureError, logger} from 'services/logger';
-import {chooseErrorReporting} from 'services/logger/chooseErrorReporting';
 import {showToast} from 'utils/toast';
 import {getWebLockTimeLabel} from 'utils/autoLock';
-
-// Debug-only row for verifying the Sentry pipeline end to end (event, log,
-// breadcrumb, scrubbing). Hidden in release unless SENTRY_DEV_TOOLS is set.
-const SHOW_SENTRY_DEV_TOOLS =
-  process.env.ENV_MODE === 'DEV' || process.env.SENTRY_DEV_TOOLS === 'true';
 
 const Settings = ({navigation}) => {
   const dispatch = useDispatch();
@@ -71,37 +63,6 @@ const Settings = ({navigation}) => {
     dispatch(setResetWallet(value));
   };
 
-  const errorReports = useSelector(getErrorReporting) === true;
-
-  const onChangeErrorReports = e => {
-    dispatch(chooseErrorReporting(e?.target.checked));
-  };
-
-  const onPressSentryTest = () => {
-    // Everything below must show up redacted in Sentry: the breadcrumb
-    // mnemonic, the privateKey attribute, and the phrase/body extras.
-    addBreadcrumb(
-      'test',
-      'abandon ability able about above absent absorb abstract absurd abuse access accident',
-    );
-    logger.info('sentry.test_log', {
-      tx_hash: 'a'.repeat(64),
-      privateKey: 'b'.repeat(64),
-    });
-    captureError(new Error('Sentry test event'), {
-      tags: {test: 'true'},
-      extra: {
-        phrase: 'zoo '.repeat(11) + 'wrong',
-        body: {secret: 'should-not-appear'},
-        note: 'sent from Settings > Send Sentry test event',
-      },
-    });
-    showToast({
-      type: 'successToast',
-      title: 'Sentry test sent',
-      message: 'Check the dashboard for the event and log',
-    });
-  };
   return (
     <div className={s.container}>
       <div className={s.list}>
@@ -169,23 +130,6 @@ const Settings = ({navigation}) => {
             </div>
           </div>
         </div>
-        {SHOW_SENTRY_DEV_TOOLS && (
-          <div
-            role='button'
-            tabIndex={0}
-            onClick={onPressSentryTest}
-            onKeyDown={e => e.key === 'Enter' && onPressSentryTest()}
-            className={s.btn}
-            style={{cursor: 'pointer'}}>
-            {icons.change}
-            <div className={s.box}>
-              <p className={s.btnTitle}>Send Sentry test event</p>
-              <p className={s.btnText}>
-                Debug only: verifies error, log and redaction
-              </p>
-            </div>
-          </div>
-        )}
         {tutorialVideos?.length > 0 && (
           <Link href='/settings/tutorial-videos' className={s.btn}>
             {icons.tutorialVideos}
@@ -266,27 +210,6 @@ const Settings = ({navigation}) => {
               checked={rateLimitCheck}
               defaultChecked={rateLimitCheck}
               onChange={onChangeApplyRateLimit}
-              color='warning'
-            />
-          </div>
-        </div>
-        <div className={s.btn}>
-          <BugReportOutlined />
-          <div className={s.box}>
-            <div className={s.subBox}>
-              <p id='error-reports-title' className={s.btnTitle}>
-                {'Error Reports'}
-              </p>
-              <p className={s.btnText}>
-                {
-                  'Send crash and error reports to Sentry so we can find and fix problems. Where this site uses Google Analytics, this also turns it on; it sees which pages you open.'
-                }
-              </p>
-            </div>
-            <Switch
-              checked={errorReports}
-              onChange={onChangeErrorReports}
-              inputProps={{'aria-labelledby': 'error-reports-title'}}
               color='warning'
             />
           </div>

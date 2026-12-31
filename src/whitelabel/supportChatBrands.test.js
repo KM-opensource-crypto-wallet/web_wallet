@@ -6,7 +6,6 @@ jest.mock('dok-wallet-blockchain-networks/config/dokApi', () => ({
   setWhiteLabelIdToDokApi: jest.fn(),
 }));
 jest.mock('utils/apiCaptcha', () => ({setupWebCaptchaInterceptor: jest.fn()}));
-jest.mock('services/logger', () => ({attachDokApiLogging: jest.fn()}));
 
 const wl = require('./whiteLabelInfo');
 

@@ -41,6 +41,7 @@ import {
   writeSealed,
 } from 'redux/storage/sealedStorage';
 import {__resumeDatabasesForTests} from 'redux/storage/idb';
+import {removeOldReports} from 'redux/storage/oldReports';
 import {plainKv, sealedKv, stateDatabase} from 'redux/storage/stateDb';
 import {LEGACY_ROOT_KEY, wipeAllLocalData} from 'redux/storage/wipe';
 
@@ -54,6 +55,7 @@ jest.mock('services/logger', () => ({
     error: jest.fn(),
   },
 }));
+jest.mock('redux/storage/oldReports', () => ({removeOldReports: jest.fn()}));
 jest.mock('utils/localStorageData', () => ({
   clearAIDFromLocalStorage: jest.fn(),
   clearWalletConnectStorageCache: jest.fn(async () => {}),
@@ -99,6 +101,7 @@ describe('web storage', () => {
     __resetSealedForTests();
     __resetBlockedWritesForTests();
     vault.__resetForTests();
+    removeOldReports.mockClear();
   });
 
   describe('bootstrap', () => {
@@ -150,6 +153,15 @@ describe('web storage', () => {
         expect.objectContaining({hasAccount: true}),
       );
       expect(captureError).not.toHaveBeenCalled();
+    });
+
+    it('removes what the old error reports left, and opens without that too', async () => {
+      removeOldReports.mockImplementationOnce(() => {
+        throw new Error('storage is blocked');
+      });
+      await bootstrapStorage();
+      expect(removeOldReports).toHaveBeenCalledTimes(1);
+      expect(isStorageReady()).toBe(true);
     });
 
     it('schema version round-trips', async () => {
@@ -692,6 +704,7 @@ describe('web storage', () => {
       await wipeAllLocalData({persistor});
 
       expect(persistor.purge).toHaveBeenCalled();
+      expect(removeOldReports).toHaveBeenCalled();
       expect(vault.isUnlocked()).toBe(false);
       expect(isSealedWritable()).toBe(false);
       expect(isStorageReady()).toBe(false);

@@ -21,13 +21,7 @@ jest.mock('next-intl', () => ({
 }));
 jest.mock('next-intl/server', () => ({getMessages: async () => ({})}));
 jest.mock('utils/updateLocale', () => ({isLocaleSet: async () => false}));
-jest.mock('services/logger', () => ({
-  captureError: jest.fn(),
-  setWhiteLabelContext: jest.fn(),
-}));
-jest.mock('whitelabel/serverWhiteLabel', () => ({
-  rememberWhiteLabelForHost: jest.fn(),
-}));
+jest.mock('services/logger', () => ({captureError: jest.fn()}));
 jest.mock(
   'theme/ThemeContext',
   () =>

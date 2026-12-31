@@ -22,7 +22,7 @@ jest.mock('whitelabel/whiteLabelInfo', () => ({
 }));
 jest.mock('utils/contactSupport', () => ({
   buildSupportEmailUrl: () => 'mailto:help@example.com?subject=support',
-  buildSupportTelegramUrl: () => 'https://t.me/dokwallet',
+  getSupportTelegramUrl: () => 'https://t.me/dokwallet',
 }));
 jest.mock('./supportChatApi', () => ({
   getStarters: jest.fn(() => new Promise(() => {})),

@@ -14,7 +14,6 @@
  *          the saved wallet list again at the next login.
  *  wallet_code_changed  another tab set, changed or removed the code of a
  *          hidden wallet: the same, or this one would seal it with the old code.
- *  reports_on, reports_off  error reports were switched on or off.
  */
 export const TAB_MESSAGES = Object.freeze({
   LOCKED: 'locked',
@@ -24,8 +23,6 @@ export const TAB_MESSAGES = Object.freeze({
   RESET_DONE: 'reset_done',
   WALLET_DELETED: 'wallet_deleted',
   WALLET_CODE_CHANGED: 'wallet_code_changed',
-  REPORTS_ON: 'reports_on',
-  REPORTS_OFF: 'reports_off',
 });
 
 const CHANNEL_NAME = 'dokwallet.session';

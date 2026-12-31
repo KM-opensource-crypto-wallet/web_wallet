@@ -51,14 +51,11 @@ The KIML Wallet web app is non-custodial: only the user holds the keys, and nobo
 - For EVM transactions and batches, the app signs exactly the request the user reviewed: if the request changes after it was shown, the app refuses it.
 - Batch sending (EIP-7702) delegates the account only to our `BatchExecutor` contract, which only the account itself can call. Authorizations are always bound to one chain and to that contract or to revoking the delegation.
 
-### Error reports
+### No tracking
 
-- Crash and error reports from the browser are opt-in. The app asks on first launch whether to send them to Sentry, and Sentry starts in the browser only after the user agrees; from then on it starts as the page loads, so errors while the app starts are reported too. The choice can be changed in Settings at any time; turning reports off stops Sentry. Starting over after a forgotten password also clears the choice, and the app asks again.
-- Errors in our own web server are always reported to Sentry. They are the server's errors, not data from the user's browser, and the request is removed from them before they are sent.
-- Reports go through our own domain and are scrubbed of recovery phrases, private and extended keys, passwords, request bodies and wallet addresses before they are sent. Of a page address only the route is kept, without wallet ids or payment details.
-- A report carries the Support ID shown in Contact Us, so that we can find it when you write to us. The transaction ID of a payment is included only when the payment failed.
-- The filter looks for the known forms of phrases, keys and addresses. It is a second line of defense, because a value in a form it does not know would get through.
-- The same answer switches Google Analytics on where the site uses it. It then sees which pages you open (the route only), and the usual technical data of a visit, such as the browser and the IP address.
+- The app has no error reporting, no analytics and no usage statistics. Errors are not reported to us: if something fails, please write to us.
+- Our web server writes its own errors into its own log. They are the server's errors, not data from the user's browser.
+- Google reCAPTCHA protects our servers against automated requests. Google sees the visit for that, like any site that uses it.
 
 ### Limits
 

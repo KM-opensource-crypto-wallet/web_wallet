@@ -13,7 +13,6 @@ import {
 import {parsePersistEnvelope} from 'dok-wallet-blockchain-networks/redux/storage/legacyRootMigration';
 import * as secureStore from 'security/secureStore';
 import {captureError} from 'services/logger';
-import {scrubObject} from 'services/logger/scrub';
 import {
   SCHEMA_VERSION,
   STORAGE_KEYS,
@@ -351,7 +350,7 @@ describe('migrateLegacyRoot (web)', () => {
     });
   });
 
-  it('a failed self-check reports structural diagnostics that survive the scrubber', async () => {
+  it('a failed self-check notes its structure, without any value', async () => {
     const slices = legacySlices();
     // A secret under a field no stripper knows: the migrator must refuse to
     // commit, and the report must say exactly where, without the value.
@@ -373,10 +372,6 @@ describe('migrateLegacyRoot (web)', () => {
     expect(extra.walletFieldInventory).toEqual(
       expect.arrayContaining(['unknownField', 'coins[*].deriveAddresses']),
     );
-    // What Sentry receives after beforeSend's scrubObject.
-    const scrubbed = scrubObject(extra);
-    expect(scrubbed.leakedPathPatterns).toEqual(extra.leakedPathPatterns);
-    expect(scrubbed.walletFieldInventory).toEqual(extra.walletFieldInventory);
     const text = JSON.stringify(extra);
     expect(text).not.toContain(HEX(4));
     expect(text).not.toContain(HEX(1));
@@ -388,7 +383,7 @@ describe('migrateLegacyRoot (web)', () => {
     expect(localStorage.getItem(LEGACY_ROOT_KEY)).not.toBeNull();
   });
 
-  it('a secret in a non-wallet slice is stripped and reported with diagnostics that survive the scrubber', async () => {
+  it('a secret in a non-wallet slice is stripped and noted, without its value', async () => {
     const slices = legacySlices();
     // A shape no sanitizer knows: stripped and reported, never a failure.
     slices.settings = {
@@ -407,9 +402,6 @@ describe('migrateLegacyRoot (web)', () => {
         pathPatterns: ['paymentUrlCoin.PK x1'],
       },
     });
-    // The key must not match the scrubber's /secret/i rule or the whole report
-    // disappears.
-    expect(scrubObject(extra)).toEqual(extra);
     const text = JSON.stringify(extra);
     expect(text).not.toContain(HEX(5));
     expect(text).not.toContain(MNEMONIC);

@@ -477,10 +477,9 @@ const createEVMDeriveAddress = (mnemonic, startingIndex) => {
     worker.onerror = function (event) {
       worker.terminate();
       // Handled here: an uncancelled worker ErrorEvent is re-reported to the
-      // page's window.onerror, a duplicate Sentry issue.
+      // page's window.onerror, a second time.
       event.preventDefault();
-      // Workers run outside the Sentry client; `event.error` is often absent
-      // for worker ErrorEvents. Never attach the posted mnemonic payload.
+      // `event.error` is often absent for worker ErrorEvents. Never attach the posted mnemonic payload.
       const error = event.error ?? new Error(event.message || 'worker error');
       captureError(error, {tags: {area: 'wallet', op: 'derive_evm'}});
       reject(error);
@@ -501,10 +500,9 @@ const createSolanaDeriveAddresses = async (mnemonic, startingIndex) => {
     worker.onerror = function (event) {
       worker.terminate();
       // Handled here: an uncancelled worker ErrorEvent is re-reported to the
-      // page's window.onerror, a duplicate Sentry issue.
+      // page's window.onerror, a second time.
       event.preventDefault();
-      // Workers run outside the Sentry client; `event.error` is often absent
-      // for worker ErrorEvents. Never attach the posted mnemonic payload.
+      // `event.error` is often absent for worker ErrorEvents. Never attach the posted mnemonic payload.
       const error = event.error ?? new Error(event.message || 'worker error');
       captureError(error, {tags: {area: 'wallet', op: 'derive_solana'}});
       reject(error);
@@ -525,10 +523,9 @@ const createTronDeriveAddress = async (mnemonic, startingIndex) => {
     worker.onerror = function (event) {
       worker.terminate();
       // Handled here: an uncancelled worker ErrorEvent is re-reported to the
-      // page's window.onerror, a duplicate Sentry issue.
+      // page's window.onerror, a second time.
       event.preventDefault();
-      // Workers run outside the Sentry client; `event.error` is often absent
-      // for worker ErrorEvents. Never attach the posted mnemonic payload.
+      // `event.error` is often absent for worker ErrorEvents. Never attach the posted mnemonic payload.
       const error = event.error ?? new Error(event.message || 'worker error');
       captureError(error, {tags: {area: 'wallet', op: 'derive_tron'}});
       reject(error);

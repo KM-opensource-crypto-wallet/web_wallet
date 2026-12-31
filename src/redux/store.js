@@ -47,7 +47,6 @@ import {
 import {captureError, logger} from 'services/logger';
 import {isRestoringFromVault} from 'security/restoreState';
 import {TAB_MESSAGES, tellOtherTabs} from 'security/tabSync';
-import {rejectedActionBreadcrumb} from './sentryMiddleware';
 import {blockWrites, plainStorage} from './storage/plainStorage';
 import {sealedStorage} from './storage/sealedStorage';
 import {
@@ -266,14 +265,12 @@ const store = configureStore({
     getDefaultMiddleware({
       serializableCheck: false,
       immutableCheck: false,
-    })
-      .prepend(
-        guardFailedRehydrate,
-        vaultSync.middleware,
-        persistFlush.middleware,
-        closeLightningOnHide.middleware,
-      )
-      .concat(rejectedActionBreadcrumb),
+    }).prepend(
+      guardFailedRehydrate,
+      vaultSync.middleware,
+      persistFlush.middleware,
+      closeLightningOnHide.middleware,
+    ),
   // The decrypted store (keys included) must not be inspectable in production.
   devTools: process.env.NODE_ENV !== 'production',
 });
