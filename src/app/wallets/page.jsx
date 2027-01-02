@@ -24,7 +24,10 @@ import {
   sortWallets,
   revealHiddenWallet,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
-import {listWalletsForSearch} from 'dok-wallet-blockchain-networks/helper/walletSearch';
+import {
+  listWalletsForSearch,
+  SEARCH_LIMITED,
+} from 'dok-wallet-blockchain-networks/helper/walletSearch';
 import {
   getLocalCurrency,
   getWalletsSortOption,
@@ -163,6 +166,9 @@ const Wallets = () => {
     () =>
       debounce(async code => {
         const result = await findHiddenWalletByCode(store.getState(), code);
+        if (result.isLimited) {
+          toast.warning(SEARCH_LIMITED.message);
+        }
         setMatchedReveal(
           result?.matched
             ? {code: normalizeSecretCode(code), clientId: result.clientId}
@@ -296,6 +302,8 @@ const Wallets = () => {
               },
             }}
             slotProps={{
+              // The code of a hidden wallet is typed here too.
+              htmlInput: {autoComplete: 'off', spellCheck: false},
               input: {
                 startAdornment: (
                   <IconButton type='submit' aria-label='search'>

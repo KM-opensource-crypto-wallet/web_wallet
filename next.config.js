@@ -75,7 +75,7 @@ const nextConfig = {
   // `turbopack.resolveAlias` (with the `browser` condition for the fs /
   // sodium-native stubs), the svgr rule to `turbopack.rules`, and dropping
   // `externals` (optional deps are left unresolved by Turbopack anyway).
-  webpack: (config, {isServer}) => {
+  webpack: (config, {dev, isServer}) => {
     config.externals.push('pino-pretty', 'lokijs', 'encoding');
     config.resolve.alias = {
       ...config.resolve.alias,
@@ -97,6 +97,23 @@ const nextConfig = {
         // bare-os's dynamic native require().
         fs: false,
         'sodium-native': false,
+      };
+    }
+    // Local testing only (`yarn dev`), production builds are not affected:
+    // pages share one copy of the chain libraries instead of about 160 MB each.
+    if (dev && !isServer) {
+      config.optimization.splitChunks = {
+        cacheGroups: {
+          default: false,
+          defaultVendors: false,
+          libraries: {
+            name: 'libraries',
+            test: /node_modules|dok-wallet-blockchain-networks/,
+            chunks: ({name, runtime}) =>
+              runtime === 'webpack' && !name?.startsWith('main'),
+            enforce: true,
+          },
+        },
       };
     }
     config.module.rules.push({
