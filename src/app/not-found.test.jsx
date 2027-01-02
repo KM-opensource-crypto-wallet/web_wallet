@@ -1,7 +1,7 @@
 /**
  * Next renders not-found for an unhandled form Server Action WITHOUT the root
- * layout, so no redux Provider is mounted (Sentry: "Cannot destructure
- * property 'store' of ... as it is null").
+ * layout, so no redux Provider is mounted ("Cannot destructure property
+ * 'store' of ... as it is null").
  */
 import React from 'react';
 import {renderToString} from 'react-dom/server';

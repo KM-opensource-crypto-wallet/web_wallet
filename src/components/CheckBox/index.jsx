@@ -46,8 +46,8 @@ const CryptoCheckbox = ({
             <Link
               href={
                 number === '1'
-                  ? 'https://ozaraglobal.com/terms.php'
-                  : 'https://ozaraglobal.com/policy.php'
+                  ? 'https://www.kimelexchange.com/terms'
+                  : 'https://www.kimelexchange.com/risk-disclosure'
               }
               target='_blank'
               rel='noopener noreferrer'>

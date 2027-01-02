@@ -9,6 +9,7 @@
 // tomorrow wagon turn fatal" + passphrase TREZOR -> t1RygJmrLdNGgi98gUgEJDTVaELTAYWoMBy
 // at m/44'/133'/0'/0/0). The app derives with an empty passphrase, so the
 // pinned values below are for the standard "abandon ... about" mnemonic.
+import * as bip39 from 'bip39';
 import bs58 from 'bs58';
 import * as bitcoin from 'bitcoinjs-lib';
 import ECPairFactory from 'ecpair';
@@ -168,6 +169,26 @@ describe('addCustomDeriveAddressToWallet("zcash")', () => {
       }).address,
     ).toBe(account.address);
   });
+});
+
+// The key of this phrase starts with a zero byte, which the library leaves out.
+it('gives a Filecoin key in full', async () => {
+  const service = load(false);
+  const phrase = bip39.entropyToMnemonic((208).toString(16).padStart(32, '0'));
+  const {address, privateKey} = await service.createWallet(
+    'filecoin',
+    phrase,
+    false,
+  );
+  expect(privateKey).toMatch(/^00[0-9a-f]{62}$/);
+  const {
+    FilecoinChain,
+  } = require('dok-wallet-blockchain-networks/cryptoChain/chains/FilecoinChain');
+  const chain = FilecoinChain('filecoin');
+  expect(await chain.isValidPrivateKey({privateKey})).toBe(true);
+  expect((await chain.createWalletByPrivateKey({privateKey})).address).toBe(
+    address,
+  );
 });
 
 describe('derive-address workers', () => {

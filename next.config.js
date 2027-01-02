@@ -3,7 +3,6 @@ const {version, name} = require('./package.json');
 const createNextIntlPlugin = require('next-intl/plugin');
 const path = require('path');
 const {loadEnvConfig} = require('@next/env');
-const {withSentryConfig} = require('@sentry/nextjs/config');
 
 const projectDir = process.cwd();
 loadEnvConfig(projectDir);
@@ -12,13 +11,13 @@ const withNextIntl = createNextIntlPlugin();
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  // Next.js inline bootstraps, the Lightning SDK's WebAssembly, Google
-  // Analytics and reCAPTCHA.
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://www.googletagmanager.com https://www.google.com https://www.gstatic.com",
+  // Next.js inline bootstraps, the Lightning SDK's WebAssembly and
+  // reCAPTCHA.
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://www.google.com https://www.gstatic.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
-  // Chain nodes, the backend, WalletConnect relays, Sentry.
+  // Chain nodes, the backend, WalletConnect relays.
   "connect-src 'self' https: wss:",
   "frame-src 'self' https:",
   "worker-src 'self' blob:",
@@ -58,14 +57,6 @@ const nextConfig = {
     REDUX_WEB_KEY: process.env.REDUX_WEB_KEY,
     WALLET_CONNECT_ID: process.env.WALLET_CONNECT_ID,
     BREEZ_API_KEY: process.env.BREEZ_API_KEY,
-    // Sentry (src/services/logger). Next inlines NEXT_PUBLIC_* on its own, but
-    // every client-visible variable is listed here so this block stays the one
-    // place to look. The dev switches need it (no prefix), like ENV_MODE.
-    NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
-    SENTRY_ENABLE_IN_DEV: process.env.SENTRY_ENABLE_IN_DEV,
-    SENTRY_DEV_TOOLS: process.env.SENTRY_DEV_TOOLS,
-    SENTRY_DEBUG: process.env.SENTRY_DEBUG,
-    ENV_MODE: process.env.ENV_MODE,
   },
   trailingSlash: true,
   reactStrictMode: false,
@@ -194,26 +185,4 @@ const nextConfig = {
   },
 };
 
-// Sentry wraps last so it sees the final webpack config (next-intl included).
-// No source maps: the plugin neither generates nor uploads them, and no Sentry
-// release is created. Generating them doubled the build's memory and put
-// ~140 MB of server maps into the Amplify Lambda bundle (over its 220 MB cap).
-module.exports = withSentryConfig(withNextIntl(nextConfig), {
-  silent: !process.env.CI,
-  telemetry: false,
-  webpack: {
-    // Strip the SDK's own debug logging from the bundles, unless a developer
-    // asked for it (SENTRY_DEBUG=true also flips `debug` in Sentry.init).
-    treeshake: {removeDebugLogging: process.env.SENTRY_DEBUG !== 'true'},
-    automaticVercelMonitors: false,
-  },
-  // No `tunnelRoute`: browser events still go through our own origin, but via
-  // the src/app/monitoring route handler (services/logger/tunnel.js). The
-  // rewrite-based tunnel tripped Next 16.3's MaxListenersExceededWarning.
-  sourcemaps: {disable: true},
-  release: {
-    create: false,
-    // Must equal `releaseName()` in src/services/logger/sentryOptions.js.
-    name: `${name}@${version}`,
-  },
-});
+module.exports = withNextIntl(nextConfig);

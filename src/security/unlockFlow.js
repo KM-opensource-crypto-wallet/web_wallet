@@ -56,7 +56,10 @@ import {
   commitOrphanLegacyMigration,
   consumeOrphanLegacyState,
   finalizeLegacyMigration,
+  isLegacyPassword,
+  migrateAgain,
   peekOrphanLegacyState,
+  readLegacyKeys,
 } from 'redux/storage/migrateLegacyRoot';
 import {
   findVaultOnlyWallets,
@@ -64,6 +67,7 @@ import {
 } from 'dok-wallet-blockchain-networks/security/vaultOnlyWallets';
 import {
   canOpenOtherWallets,
+  findKeysInOldStorage,
   leaveWalletsWithoutKeys,
 } from 'dok-wallet-blockchain-networks/security/walletsWithoutKeys';
 import {
@@ -228,6 +232,52 @@ const recoverLostWallets = (dispatch, {carry, rebuild, hidden, deleted}) => {
   }
 };
 
+// A hidden wallet has its keys in its sealed copy.
+const findMissing = allWallets =>
+  findWalletsWithoutKeys(allWallets).filter(
+    clientId =>
+      !(
+        isWalletSealed(clientId) &&
+        allWallets.find(wallet => wallet?.clientId === clientId)?.hideSettings
+          ?.isHidden
+      ),
+  );
+
+/**
+ * Wallets without keys in the vault: the old storage is kept for them, and only
+ * this app can read it. Its keys go into the vault first, then into the list,
+ * so they no longer depend on it. Null when it has none, or when that fails:
+ * then it stays, and the next sign-in tries again.
+ */
+const takeKeysFromOldStorage = async ({missing, allWallets, payload}) => {
+  try {
+    const oldPayload = await readLegacyKeys(allWallets);
+    if (!oldPayload) {
+      return null;
+    }
+    // Into what the vault holds now: another tab can have written it since
+    // `payload` was read.
+    const stored = await vault.readSecrets();
+    const wallets = findKeysInOldStorage({
+      missing,
+      allWallets,
+      payload: stored,
+      oldPayload,
+    });
+    const count = Object.keys(wallets).length;
+    if (!count) {
+      return null;
+    }
+    const add = to => ({...to, wallets: {...to.wallets, ...wallets}});
+    await vault.saveSecrets(add(stored));
+    logger.warn('vault.keys_from_old_storage', {count});
+    return {payload: add(payload), wallets};
+  } catch (error) {
+    captureError(error, {tags: {area: 'vault', op: 'keys_from_old_storage'}});
+    return null;
+  }
+};
+
 export const completeUnlock = async (dispatch, getState, payload, via) => {
   let missing;
   try {
@@ -255,22 +305,30 @@ export const completeUnlock = async (dispatch, getState, payload, via) => {
     for (const settings of hiddenWallets.rehide) {
       dispatch(setWalletHideSettings(settings));
     }
-    const allWallets = getState().wallets?.allWallets;
-    missing = findWalletsWithoutKeys(allWallets).filter(
-      clientId =>
-        !(
-          isWalletSealed(clientId) &&
-          allWallets.find(wallet => wallet?.clientId === clientId)?.hideSettings
-            ?.isHidden
-        ),
-    );
+    missing = findMissing(getState().wallets?.allWallets);
+    if (missing.length) {
+      const found = await takeKeysFromOldStorage({
+        missing,
+        allWallets: getState().wallets?.allWallets,
+        payload,
+      });
+      if (found) {
+        payload = found.payload;
+        dispatch(hydrateWalletSecrets({v: 1, wallets: found.wallets}));
+        missing = findMissing(getState().wallets?.allWallets);
+      }
+    }
     if (missing.length) {
       captureError(new Error('Wallets without secrets after unlock'), {
         tags: {area: 'vault', op: 'missing_secrets'},
         extra: {
           count: missing.length,
           via,
-          ...describeMissingSecrets(missing, payload, allWallets),
+          ...describeMissingSecrets(
+            missing,
+            payload,
+            getState().wallets?.allWallets,
+          ),
         },
       });
       // The others open; these are named below.
@@ -314,9 +372,33 @@ export const completeUnlock = async (dispatch, getState, payload, via) => {
   }
 };
 
+// What a migration done by two tabs at once leaves: a vault or a wallet list
+// that the right password does not open.
+const UNFINISHED_MIGRATION_CODES = Object.freeze([
+  UNLOCK_ERROR_CODES.CORRUPT_ENVELOPE,
+  UNLOCK_ERROR_CODES.NO_VAULT,
+  UNLOCK_ERROR_CODES.MISSING_SECRETS,
+]);
+
 export const unlockWithPassword = password => async (dispatch, getState) => {
-  const payload = await vault.unlockWithPassword(password);
-  await completeUnlock(dispatch, getState, payload, 'password');
+  const signIn = async () => {
+    const payload = await vault.unlockWithPassword(password);
+    await completeUnlock(dispatch, getState, payload, 'password');
+  };
+  try {
+    await signIn();
+  } catch (error) {
+    if (
+      !UNFINISHED_MIGRATION_CODES.includes(error?.code) ||
+      !isLegacyPassword(password)
+    ) {
+      throw error;
+    }
+    await migrateAgain(password, () => {
+      sealedRehydrated = false;
+      return signIn();
+    });
+  }
   // The vault re-wraps a stale KDF envelope during a password unlock but never
   // fails the unlock over it; if the write did not stick, say so here.
   if (await vault.needsKdfUpgrade().catch(() => false)) {
@@ -417,9 +499,10 @@ export const createAccount =
  * Zeroise on lock (Phase 5). Idle lock and logout route to /auth/login; before
  * that, drop every secret from memory: the DEK and state key in the vault,
  * the sealed adapter's key (writes pause until re-login), the mnemonics /
- * private keys on the in-memory wallets, and the Lightning connections (each
- * holds its wallet's phrase). Non-secret state stays so the page can still
- * render behind the lock; re-login hydrates the secrets back.
+ * private keys on the in-memory wallets, vaultSync's copy of what it wrote
+ * last, and the Lightning connections (each holds its wallet's phrase).
+ * Non-secret state stays so the page can still render behind the lock;
+ * re-login hydrates the secrets back.
  */
 export const lockSession = () => async dispatch => {
   if (dispatch(forgetUnaddedScan())) {
@@ -427,6 +510,9 @@ export const lockSession = () => async dispatch => {
   }
   await vaultSync.flush().catch(() => {});
   dispatch(clearWalletSecrets());
+  // It holds the payload it wrote last. After the dispatch, which stages a
+  // write; the next sign-in gives it the vault's payload again.
+  vaultSync.reset();
   resetHiddenWalletVault();
   sealStorage();
   vault.lock();

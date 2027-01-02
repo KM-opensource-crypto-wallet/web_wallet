@@ -101,6 +101,7 @@ jest.mock('components/SortMenu', () => () => null);
 jest.mock('components/UnreadNote', () => () => null);
 jest.mock('components/ModalBatchDelegation', () => () => null);
 jest.mock('components/VerifyInfo', () => ({VerifyInfoModal: () => null}));
+jest.mock('components/MissingAddressesNotice', () => () => null);
 jest.mock('components/BatchTransactionBanner', () => () => null);
 jest.mock('components/CoinSyncBanner', () => () => null);
 jest.mock('components/ModalAddCoins', () => () => null);

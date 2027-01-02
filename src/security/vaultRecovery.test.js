@@ -150,7 +150,7 @@ const sealedEnvelope = allWallets =>
 
 // A tiny store: createWallet adds a wallet with the requested key unless
 // `failOn` matches; resetWallet empties the list.
-const makeStore = ({failOn} = {}) => {
+const makeStore = ({failOn, missingAddresses} = {}) => {
   const state = {auth: {hasAccount: false}, wallets: {allWallets: []}};
   const actions = [];
   const dispatch = action => {
@@ -175,7 +175,9 @@ const makeStore = ({failOn} = {}) => {
         privateKey,
         ...(staysHidden && {hideSettings}),
       });
-      return {unwrap: () => Promise.resolve({})};
+      return {
+        unwrap: () => Promise.resolve({newStoreWallet: {missingAddresses}}),
+      };
     }
     if (action.type === 'wallets/addHiddenWalletPlaceholders') {
       state.wallets.allWallets.push(...action.payload.wallets);
@@ -316,6 +318,44 @@ describe('restoreFromVault', () => {
     expect(releaseBlockedWrites.mock.invocationCallOrder[1]).toBeLessThan(
       Math.max(...persistor.flush.mock.invocationCallOrder),
     );
+  });
+
+  it('takes the own paths of a wallet along, and says which are missing', async () => {
+    const deriveKeys = {evm: {"m/44'/60'/7'/0/0": 'pk-7'}};
+    vault.unlockWithPassword.mockResolvedValue({
+      v: 1,
+      wallets: {a: {phrase: 'alpha words', deriveKeys}},
+    });
+    const store = makeStore({missingAddresses: ['path']});
+    const created = [];
+    const {dispatch} = store;
+    store.dispatch = action =>
+      typeof action === 'function'
+        ? action(store.dispatch, () => store.state)
+        : (created.push(action.data), dispatch(action));
+    const result = await store.dispatch(restoreFromVault('old-pw'));
+    expect(created.find(data => data?.phrase)).toMatchObject({deriveKeys});
+    expect(result.hasMissingAddresses).toBe(true);
+  });
+
+  it('keeps the key of a wallet it cannot rebuild', async () => {
+    // Nothing in the entry names the network of the key.
+    const entry = {privateKey: 'pk-d', coins: {}};
+    vault.unlockWithPassword.mockResolvedValue({
+      v: 1,
+      wallets: {...OLD.wallets, d: entry},
+    });
+    const store = makeStore();
+    const result = await store.dispatch(restoreFromVault('old-pw'));
+    expect(result).toMatchObject({wallets: 2, skipped: 2});
+
+    const written = vault.saveSecrets.mock.calls[0][0];
+    expect(Object.keys(written.wallets)).toHaveLength(3);
+    expect(written.wallets.d).toEqual(entry);
+    // Every later write of this session keeps it, too.
+    expect(vaultSync.markSynced).toHaveBeenCalledWith(written, {
+      carryForward: {d: entry},
+    });
   });
 
   it('a wrong password changes nothing', async () => {

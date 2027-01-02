@@ -50,11 +50,12 @@ import {clearSelectedUTXOs} from 'dok-wallet-blockchain-networks/redux/currentTr
 import ModalUnclaimedDeposit from 'components/ModalUnclaimedDeposit';
 import {
   copySecret,
-  SECRET_CLIPBOARD_SECONDS,
+  SECRET_COPIED_NOTE,
   SECRET_NOT_COPIED_TOAST,
 } from 'utils/copySecret';
 import {showToast} from 'utils/toast';
 import {copyToClipboard} from 'utils/copyToClipboard';
+import {getCopyablePrivateKey} from 'dok-wallet-blockchain-networks/helper/copyablePrivateKey';
 import {getUnreadCoinNote} from 'dok-wallet-blockchain-networks/helper/unreadNotes';
 import {getStakedNote} from 'dok-wallet-blockchain-networks/helper/availableAmount';
 import UnreadNote from 'components/UnreadNote';
@@ -198,17 +199,16 @@ const SendScreen = () => {
 
   const onSuccessOfPrivateKey = useCallback(async () => {
     setShowConfirmModal(false);
-    if (!currentCoin?.privateKey) {
+    const privateKey = getCopyablePrivateKey(currentCoin);
+    if (!privateKey) {
       // Keys are stripped from memory while locked.
       showToast({
         type: 'errorToast',
         title: 'Private key unavailable',
         message: 'Please log in again.',
       });
-    } else if (await copySecret(currentCoin.privateKey)) {
-      toast.success(
-        `Private key copied. The clipboard is cleared after ${SECRET_CLIPBOARD_SECONDS} seconds.`,
-      );
+    } else if (await copySecret(privateKey)) {
+      toast.success(`Private key copied. ${SECRET_COPIED_NOTE}`);
     } else {
       showToast(SECRET_NOT_COPIED_TOAST);
     }

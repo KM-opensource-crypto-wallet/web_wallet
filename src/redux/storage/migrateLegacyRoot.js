@@ -26,23 +26,28 @@
 import Aes from 'crypto-js/aes';
 import Utf8 from 'crypto-js/enc-utf8';
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
+import {VAULT_ERROR_CODES} from 'dok-wallet-blockchain-networks/security/errors';
 import {
   buildPersistEnvelope,
+  isVaultNewerThanLegacy,
   parseLegacyRoot,
   parsePersistEnvelope,
   splitLegacyRoot,
   verifyMigration,
 } from 'dok-wallet-blockchain-networks/redux/storage/legacyRootMigration';
 import {addBreadcrumb, captureError, logger} from 'services/logger';
+import * as secureStore from 'security/secureStore';
 import {SCHEMA_VERSION, STORAGE_KEYS} from './bootstrap';
-import {plainKv} from './stateDb';
-import {readSealed, writeSealed} from './sealedStorage';
+import {plainKv, sealedKv} from './stateDb';
+import {listSealedKeys, readSealed, writeSealed} from './sealedStorage';
 import {LEGACY_ROOT_KEY, removeLegacyRootBlob} from './wipe';
 
 export const MIGRATION_ERROR_CODES = Object.freeze({
   PARSE: 'migrate_parse',
   DECRYPT: 'migrate_decrypt',
   VERIFY: 'migrate_verify',
+  // Another tab does the migration and has not finished it in time.
+  OTHER_TAB: 'migrate_other_tab',
 });
 
 // Which slices go where. Kept here (not imported from redux/store) so the
@@ -148,6 +153,11 @@ const markMigrated = async () => {
 };
 
 const writeSealedSlices = async (slices, stateKey) => {
+  // The vault is new, so nothing can open what an earlier one sealed, and the
+  // sign-in would fail on it.
+  for (const key of await listSealedKeys()) {
+    await sealedKv.remove(key);
+  }
   for (const name of SEALED_SLICES) {
     if (slices[name] !== undefined) {
       await writeSealed(
@@ -197,6 +207,32 @@ const sealLegacyState = async ({
       extra: {problems: verification.problems, ...verification.details},
     });
     throw error;
+  }
+};
+
+/**
+ * The vault next to the legacy blob: left by an unfinished migration, or in use
+ * since a finished one whose version was lost while the blob was kept. The
+ * second can hold the only keys of newer wallets.
+ */
+const isVaultInUse = async (password, legacyWallets) => {
+  try {
+    const payload = await vault.unlockWithPassword(password);
+    return isVaultNewerThanLegacy(payload, legacyWallets);
+  } catch (error) {
+    switch (error?.code) {
+      // The migration uses the password of the blob: it was changed since.
+      case VAULT_ERROR_CODES.INVALID_PASSWORD:
+      case VAULT_ERROR_CODES.UNSUPPORTED_ENVELOPE:
+        return true;
+      // Nobody can open it any more; the blob still has its keys.
+      case VAULT_ERROR_CODES.CORRUPT_ENVELOPE:
+        return false;
+      default:
+        throw error;
+    }
+  } finally {
+    vault.lock();
   }
 };
 
@@ -253,8 +289,16 @@ export const migrateLegacyRoot = async () => {
   let kdfMs = 0;
   if (password) {
     // A reload after the vault write but before schemaVersion=2 leaves a vault
-    // behind; the redo replaces it wholesale.
+    // behind; the redo replaces it wholesale. One in use since stays, and the
+    // first page offers its wallets (RestoreFromDevice). The blob stays too: it
+    // can hold keys the vault does not have.
     if (await vault.hasVault()) {
+      if (await isVaultInUse(password, legacyWallets)) {
+        await plainKv.set(STORAGE_KEYS.schemaVersion, SCHEMA_VERSION.finalized);
+        breadcrumb('vault_kept', {});
+        logger.warn('storage.migration_vault_kept', {});
+        return {status: 'vault_kept', counts};
+      }
       await vault.destroy();
     }
     const kdfStart = Date.now();
@@ -308,6 +352,130 @@ export const migrateLegacyRoot = async () => {
   logger.info('storage.migrated', {...counts, kdfMs, totalMs});
   return {status: 'migrated', counts, kdfMs, totalMs};
 };
+
+const MIGRATION_LOCK = 'dokwallet.migrate';
+// The slow part is the password step: seconds on an old device.
+export const MIGRATION_WAIT_MS = 30 * 1000;
+
+/**
+ * Runs `task` while no other tab does. A tab that waits longer than
+ * MIGRATION_WAIT_MS (the other one hangs) gives up with OTHER_TAB and has
+ * changed nothing: two tabs that write the vault at once leave one that no
+ * password opens. Without locks in the browser it runs right away.
+ */
+const withMigrationLock = async task => {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  if (!locks) {
+    return task();
+  }
+  const waiting = new AbortController();
+  const timer = setTimeout(() => waiting.abort(), MIGRATION_WAIT_MS);
+  let hasStarted = false;
+  try {
+    return await locks.request(MIGRATION_LOCK, {signal: waiting.signal}, () => {
+      hasStarted = true;
+      clearTimeout(timer);
+      return task();
+    });
+  } catch (error) {
+    if (hasStarted) {
+      throw error;
+    }
+    if (waiting.signal.aborted) {
+      throw migrationError(
+        MIGRATION_ERROR_CODES.OTHER_TAB,
+        'Another tab has not finished the migration',
+        error,
+      );
+    }
+    // The browser refuses locks here.
+    return task();
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/** Version 0 → 2 (or 3 when there is nothing to migrate), once for all tabs. */
+export const migrateInOneTab = () =>
+  withMigrationLock(async () => {
+    const version = await plainKv.get(STORAGE_KEYS.schemaVersion);
+    if ((version ?? SCHEMA_VERSION.legacy) !== SCHEMA_VERSION.legacy) {
+      return;
+    }
+    if (hasLegacyRoot()) {
+      await migrateLegacyRoot();
+      return;
+    }
+    // Fresh profile (or a lost marker): nothing to migrate or finalise, and
+    // marking it keeps a stray legacy blob from ever overwriting live data.
+    await plainKv.set(STORAGE_KEYS.schemaVersion, SCHEMA_VERSION.finalized);
+  });
+
+const readLegacyState = allWallets =>
+  splitLegacyRoot(
+    parseLegacyRoot(readLegacyRoot(), {decodeValue: decodeLegacyValue}).slices,
+    allWallets,
+  );
+
+/**
+ * The keys in the old storage (as a vault payload) while it is kept because a
+ * wallet has none in the vault (2); null when there is nothing to read.
+ * `allWallets`: the wallets of the list, for their ids.
+ */
+export const readLegacyKeys = async allWallets =>
+  hasLegacyRoot() &&
+  (await plainKv.get(STORAGE_KEYS.schemaVersion)) === SCHEMA_VERSION.migrated
+    ? readLegacyState(allWallets).vaultPayload
+    : null;
+
+/** Whether the legacy blob is still there and `password` is the one in it. */
+export const isLegacyPassword = password => {
+  try {
+    return hasLegacyRoot() && readLegacyState().password === password;
+  } catch {
+    return false;
+  }
+};
+
+// Kept for support, until all data is deleted: a damaged vault is not empty.
+const setAsideVault = async () => {
+  const items = {};
+  for (const key of Object.values(vault.VAULT_KEYS)) {
+    items[key] = await secureStore.get(key);
+  }
+  if (Object.values(items).some(Boolean)) {
+    await secureStore.set(
+      `vault.set-aside-${Date.now()}`,
+      JSON.stringify(items),
+    );
+  }
+};
+
+/**
+ * `signIn` failed although the legacy blob still has everything
+ * (isLegacyPassword): two tabs migrated at the same time, before there was a
+ * lock, or one was closed in the middle. Migrates again and signs in. A vault
+ * in use since is left alone and the failure passed on. `signIn` is tried once
+ * more first: another tab can have done all this while this one waited.
+ */
+export const migrateAgain = (password, signIn) =>
+  withMigrationLock(async () => {
+    try {
+      return await signIn();
+    } catch (error) {
+      if (
+        !isLegacyPassword(password) ||
+        ((await vault.hasVault()) &&
+          (await isVaultInUse(password, readLegacyState().legacyWallets)))
+      ) {
+        throw error;
+      }
+      logger.warn('storage.migrated_again', {code: error?.code ?? null});
+    }
+    await setAsideVault();
+    await migrateLegacyRoot();
+    return signIn();
+  });
 
 /**
  * 0 → 2 for the orphan path. Called by createAccount right after it created

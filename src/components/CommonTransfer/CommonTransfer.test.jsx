@@ -364,5 +364,11 @@ it('offers no payment for an order whose form was changed behind it', async () =
   await change({exchange: {...exchange, amountFrom: '0.5'}});
   expect(document.body.textContent).toContain(problem);
   expect(confirm().disabled).toBe(true);
+  await change({exchange});
+  expect(confirm().disabled).toBe(false);
+  // Another payment, opened while the approval of the swap was on its way.
+  await change({transferData: {...transferData, orderForm: undefined}});
+  expect(document.body.textContent).toContain(problem);
+  expect(confirm().disabled).toBe(true);
   await change({exchange: null});
 });

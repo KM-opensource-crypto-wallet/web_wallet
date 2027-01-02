@@ -8,7 +8,6 @@ import ErrorSupportInfo from 'components/ErrorSupportInfo';
 export default function GlobalError({error, reset}) {
   useEffect(() => {
     captureError(error, {
-      level: 'fatal',
       tags: {boundary: 'global'},
       extra: {digest: error?.digest},
     });

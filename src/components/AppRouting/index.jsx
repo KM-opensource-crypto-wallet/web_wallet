@@ -9,8 +9,6 @@ import React, {
 } from 'react';
 import s from './AppRouting.module.css';
 import {usePathname, useSearchParams} from 'next/navigation';
-import ReactGA from 'react-ga4';
-import {analyticsPathOf} from 'utils/analyticsPath';
 import Header from '../Header';
 import Sidebar from '../Sidebar';
 import {shallowEqual, useDispatch, useSelector} from 'react-redux';
@@ -34,21 +32,13 @@ import {ToastContainer} from 'react-toastify';
 import {ThemeContext} from 'theme/ThemeContext';
 import {isReduxStoreLoaded} from 'dok-wallet-blockchain-networks/redux/walletConnect/walletConnectSelectors';
 import {
-  getMasterClientId,
+  selectAllWallets,
   selectWalletConnectSessions,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
-import {
-  captureError,
-  logger,
-  setUserContext,
-  setWhiteLabelContext,
-} from 'services/logger';
-import {setSentryEnabled} from 'services/logger/errorReporting';
-import {chooseErrorReporting} from 'services/logger/chooseErrorReporting';
-import ModalErrorReporting from 'components/ModalErrorReporting';
-import {setErrorReporting} from 'dok-wallet-blockchain-networks/redux/settings/settingsSlice';
+import {captureError, logger} from 'services/logger';
 import {initWalletConnect} from 'dok-wallet-blockchain-networks/service/walletconnect';
 import {setIsWalletConnectInitialized} from 'dok-wallet-blockchain-networks/redux/extraData/extraDataSlice';
+import {askForLastingStorage} from 'utils/lastingStorage';
 import {hasLocaleCookie, resolveDefaultLocale} from 'utils/localeCookie';
 import {
   clearSkipLockScreen,
@@ -60,10 +50,7 @@ import {
   clearWalletConnectStorageCache,
   createAIDIfNotExists,
 } from 'utils/localStorageData';
-import {
-  getErrorReporting,
-  getLockTime,
-} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
+import {getLockTime} from 'dok-wallet-blockchain-networks/redux/settings/settingsSelectors';
 import {useIdleLock} from 'src/hooks/useIdleLock';
 import {useIsDisabled} from 'src/hooks/useIsDisabled';
 import {useLaunchTasks} from 'src/hooks/useLaunchTasks';
@@ -96,7 +83,6 @@ const CaptchaSetup = () => {
   }, [executeRecaptcha]);
   return null;
 };
-import {getGoogleAnalyticsKey} from 'dok-wallet-blockchain-networks/redux/cryptoProviders/cryptoProvidersSelectors';
 import DisabledView from 'components/DisabledView';
 import {MainNavigation} from 'utils/navigation';
 
@@ -127,53 +113,7 @@ function AppRouting({children, wlData}) {
 
   useLaunchTasks(isReduxStoreLoad);
   const isDisabled = useIsDisabled();
-  const googleAnalyticsKey = useSelector(getGoogleAnalyticsKey);
   const lockTime = useSelector(getLockTime);
-  const masterClientId = useSelector(getMasterClientId);
-  const errorReporting = useSelector(getErrorReporting);
-
-  // Google Analytics follows the user's reporting choice and sees the route
-  // only (utils/analyticsPath): no wallet id, no query, no automatic page
-  // view with the real address.
-  const analyticsOn = Boolean(googleAnalyticsKey) && errorReporting === true;
-  useEffect(() => {
-    if (!googleAnalyticsKey || typeof window === 'undefined') {
-      return;
-    }
-    // The standard Google Analytics opt-out flag, also for a script that is
-    // already loaded.
-    window[`ga-disable-${googleAnalyticsKey}`] = !analyticsOn;
-    if (analyticsOn && !ReactGA.isInitialized) {
-      ReactGA.initialize(googleAnalyticsKey, {
-        gtagOptions: {
-          send_page_view: false,
-          page_location: `${window.location.origin}${analyticsPathOf(
-            window.location.pathname,
-          )}`,
-        },
-      });
-    }
-  }, [googleAnalyticsKey, analyticsOn]);
-
-  useEffect(() => {
-    if (!analyticsOn || !ReactGA.isInitialized) {
-      return;
-    }
-    const page = analyticsPathOf(pathname);
-    const page_location = `${window.location.origin}${page}`;
-    ReactGA.set({page_location, page_path: page});
-    ReactGA.send({hitType: 'pageview', page, page_location});
-  }, [analyticsOn, pathname]);
-
-  // Attribute every event/log to this browser profile. The id is created after
-  // rehydrate (createIfNotExistsMasterClientId) and cleared on wallet reset.
-  useEffect(() => {
-    setUserContext(masterClientId);
-  }, [masterClientId]);
-
-  useEffect(() => {
-    setSentryEnabled(errorReporting === true);
-  }, [errorReporting]);
 
   useEffect(() => {
     // The submodule's refreshCoinData keys off these names after a send.
@@ -247,10 +187,6 @@ function AppRouting({children, wlData}) {
         dispatch(followWalletDeletion());
       } else if (type === TAB_MESSAGES.WALLET_CODE_CHANGED) {
         dispatch(followWalletCodeChange());
-      } else if (type === TAB_MESSAGES.REPORTS_ON) {
-        dispatch(setErrorReporting(true));
-      } else if (type === TAB_MESSAGES.REPORTS_OFF) {
-        dispatch(setErrorReporting(false));
       }
     });
     return () => {
@@ -381,6 +317,13 @@ function AppRouting({children, wlData}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isReduxStoreLoad, isVaultUnlocked]);
 
+  const hasWallet = useSelector(state => selectAllWallets(state)?.length > 0);
+  useEffect(() => {
+    if (isVaultUnlocked && hasWallet) {
+      askForLastingStorage();
+    }
+  }, [isVaultUnlocked, hasWallet]);
+
   // Persist writes are throttled and the vault write debounced; push both out
   // before the tab is hidden or unloaded.
   useEffect(() => {
@@ -410,14 +353,6 @@ function AppRouting({children, wlData}) {
   useEffect(() => {
     setWhiteLabelInfo(wlData);
     setWLAppName(wlData?.name);
-    // All whitelabels share one Sentry project; the domain was tagged at init,
-    // the brand name/id become known here.
-    setWhiteLabelContext({
-      name: wlData?.name,
-      id: wlData?._id,
-      host:
-        typeof window !== 'undefined' ? window.location.hostname : undefined,
-    });
     // Persist the whitelabel default locale once. The cookie check avoids a
     // server-action round trip on every load for returning users; the action
     // is awaited so its failure stays inside this try. Losing it is harmless
@@ -468,10 +403,6 @@ function AppRouting({children, wlData}) {
           )}
         </div>
         {!isDisabled && <CoinSyncWidget />}
-        <ModalErrorReporting
-          visible={rountingDone && !isDisabled && errorReporting === null}
-          onChoose={enabled => dispatch(chooseErrorReporting(enabled))}
-        />
         {rountingDone && !isDisabled && isSupportChatBrand() ? (
           <SupportChat />
         ) : null}

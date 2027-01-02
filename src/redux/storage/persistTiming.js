@@ -23,7 +23,7 @@ const record = sample => {
 /**
  * Returns a redux-persist `serialize` function that records {label, bytes, ms}
  * per call. Breadcrumbs are emitted only for writes above `breadcrumbAboveMs`
- * so a busy dev session does not flood the Sentry ring buffer.
+ * so a busy dev session does not flood the console.
  */
 export const createTimedSerialize =
   (label, {breadcrumbAboveMs = 16, stringify = JSON.stringify} = {}) =>

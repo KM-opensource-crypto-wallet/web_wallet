@@ -5,8 +5,7 @@ import {
   runElectrumQueryOnServer,
 } from 'utils/electrumServer';
 import {logger} from 'services/logger';
-import {readBodyWithLimit} from 'services/logger/tunnel';
-import {tagRequestScope} from 'whitelabel/serverWhiteLabel';
+import {readBodyWithLimit} from 'utils/readBodyWithLimit';
 
 // Bitcoin data for the web wallet: browsers cannot open raw TCP sockets, so the
 // browser posts here and utils/electrumServer runs the Electrum client over
@@ -23,7 +22,6 @@ const refuse = (error, status, headers) =>
   NextResponse.json({ok: false, error}, {status, headers});
 
 export async function POST(req) {
-  tagRequestScope(req);
   let op;
   try {
     // The declared length can be absent or wrong, so the stream is capped too.
@@ -52,8 +50,7 @@ export async function POST(req) {
     const result = await runElectrumQueryOnServer(op, payload);
     return NextResponse.json({ok: true, result});
   } catch (e) {
-    // The browser falls back to the backend providers, so this is a warning
-    // log rather than an issue.
+    // Only a warning: the browser falls back to the backend providers.
     logger.warn('electrum.server_failed', {op, message: e?.message});
     // The message is passed through verbatim: the browser's broadcast
     // idempotency check matches on the server's own wording. `notReached`
