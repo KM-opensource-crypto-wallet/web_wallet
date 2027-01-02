@@ -15,6 +15,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Security policy (`SECURITY.md`) describing how the app protects keys and funds and how to report a vulnerability privately ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
 - Bug bounty in the README: scope, rules, rewards (at least $100 for a critical issue that can lose user funds), disclosure and safe harbor ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
 - Issue templates for bug reports, feature requests and general issues, with a guide to reporting issues in the README ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
+- New screen for requests of connected sites: what the request sends or is expected to change, its details, the network fee and the raw transaction. The fee, nonce and gas limit of a single EVM transaction can be changed under Advanced, and the amount of an approval can be lowered or set by hand ([#95](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/95)).
+- A transfer of a token that takes a fee shows the token fee and what the receiver gets ([#97](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/97)).
+- A Lightning deposit that is smaller than its fee says "Too small to claim now" ([#97](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/97)).
+- A notice about inscriptions and runes on the Taproot receive page and the Bitcoin send form ([#96](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/96)).
+- The confirm page of a swap says what is missing when the balance does not cover the amount and the fee ([#100](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/100)).
+- The OTC request takes "Other", and votes for validators can be typed ([#100](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/100)).
+- "Remove Delegation" is shown on the send page, and a removal says whether it was confirmed ([#102](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/102)).
 
 ### Changed
 - A released page writes nothing to the console of the browser ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
@@ -22,10 +29,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Bug bounty rewards are set by severity: $100 critical, $50 high, $20 medium, nothing for low. Issues that need a rare condition (an approved malicious dApp, a dishonest third party, someone with access to the device, an uncommon setup) are rated Low; an issue is rewarded once; rewards are paid in stablecoins. Applies to reports from 18 December 2026 ([#94](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/94)).
 - The license exception for the WalletConnect / Reown SDK names exactly the packages it covers ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
 - Sentry and logging documentation ([#85](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/85)).
+- Bitcoin, Litecoin, Dogecoin and Bitcoin Cash payments spend fewer coins, which keeps the fee low and links fewer addresses ([#100](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/100)).
+- Swap slippage is limited ([#100](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/100)).
+- Polkadot: the send form asks to leave at least 0.01 DOT, not 1.1 DOT ([#97](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/97)).
+- Next.js 16.4.6 ([#95](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/95)).
 
 ### Removed
 - Error reports (Sentry), Google Analytics and the usage statistics of WalletConnect. WalletConnect's server also no longer gets readable details of a request beside the encrypted message. The app has no tracking service any more; what earlier versions kept in the browser for them is deleted when the app opens ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
 - The Support ID on the contact and error pages: it only served to find error reports ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
+- The in-app NFT code and the Moralis packages ([#95](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/95)).
 
 ### Fixed
 - The OTC page names kimelexchange.com as the provider and links to its terms and risk disclosure ([#104](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/104)).
@@ -67,6 +79,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Coin names, icons and order updated by a catalog sync are no longer reverted by a balance refresh that started earlier ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
 - Errors from browser extensions that Safari reports as `webkit-masked-url://hidden/` are no longer reported as app errors ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
 - Google Drive backup keeps every wallet: backing up from the web wallet or another device no longer replaces a different wallet that has the same name, such as "Main Wallet". Entries now match on the wallet's client ID ([#91](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/91)).
+- A payment whose answer was lost is no longer called "failed": the message says "Payment not confirmed" and links to it. A payment is signed once ([#99](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/99)).
+- One wallet whose keys are missing no longer stops sign-in ([#99](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/99)).
+- When a wallet is deleted in one tab, the other tabs lock and read the saved list again, so the old list does not come back ([#99](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/99)).
+- Payments, swaps and approvals keep the coin, wallet and fee they were made for when an older answer arrives late ([#99](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/99)).
+- The available amount leaves out what XRP, Stellar and Polkadot keep in an account ([#100](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/100)).
+- An imported Litecoin key opens the right address, and importing a key says why it is refused ([#100](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/100)).
+- A staking list that could not be read says so, and rewards are shown in their own coin ([#100](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/100)).
+- Balances, histories and prices keep their last known value when no server answers, instead of showing 0 or an empty list ([#102](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/102)).
+- The transaction history shows one row per transaction with what it moved for the own address, and received Lightning payments are shown as received ([#101](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/101)).
+- A backup or restore says what is missing, and a full or busy Google Drive has its own message ([#101](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/101), [#102](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/102)).
+- "Create wallet" always makes a new phrase, and one press makes one wallet ([#102](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/102)).
+- The coin lists ask again for a page that failed to load ([#102](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/102)).
+- Speed up and Cancel show the fee of the replacement that is signed ([#96](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/96)).
+- Payment links fill in their memo or tag, and their amount is cut to the decimals of the coin ([#96](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/96)).
+- The transaction page of a token shows only the transfers of that token ([#96](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/96)).
+- Add Token: the details of the previous address are cleared, and tokens with 0 decimals work ([#95](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/95)).
+- Of two saves made quickly one after the other, the older one can no longer stay as the last ([#97](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/97)).
+- After the idle lock, signing in leads back to the page that was open ([#95](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/95)).
 
 ### Security
 - A hidden wallet's pages, including its recovery phrase, no longer render when reached from browser history or a bookmark, and a hidden wallet can't be edited or deleted until it is revealed with its secret code ([#91](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/91)).
@@ -74,6 +104,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - WalletConnect reviews show more of what a request does: permit amounts come only from the signed fields; Solana requests show SOL that funds new accounts, closed token accounts and burns, and flag other System instructions for the wallet; Bitcoin PSBTs show the network fee and flag a missing or unverifiable input amount or a fee above both 10% of the inputs and 10,000 sats; EVM transactions show the gas limit, say when the network fee is set by the wallet at signing, and warn about an unusually high gas limit ([#91](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/91)).
 - Logs are scrubbed of more key formats before they are sent, including Solana and Stellar secret keys, 128-hex keys, and secrets inside escaped JSON ([#83](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/83)).
 - EVM addresses are redacted from error reports and logs, including addresses inside URLs and URL-encoded text ([#88](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/88)).
+- XRP payments check whether the receiver asks for a destination tag, and an address that looks like a known one gives a warning ([#95](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/95)).
+- Swap and staking approvals show the address that gets access and ask for the password ([#95](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/95)).
+- Closing a request of a connected site in any way answers the site with a no, and a new warning needs a new "I understand" ([#95](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/95)).
+- Connections to sites are stored encrypted together with the other wallet data ([#95](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/95)).
+- Logging out or changing the password ends the session in every open tab, and Lightning connections close on lock and logout ([#95](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/95)).
+- "Forgot password" and "Wallet Reset on Failure" also disconnect every site, sign out of Google and delete the WalletConnect data ([#95](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/95)).
+- The pages with the recovery phrase ask for the password themselves, and a copied private key is removed from the clipboard after 60 seconds ([#95](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/95)).
+- Google Drive backup: the app password is asked first, and old backups without a password are never merged and are rebuilt when they are restored ([#95](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/95)).
+- Hidden wallets: their keys are locked with the secret code, and their names do not show elsewhere ([#95](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/95)).
+- Security headers on every page, with a content security policy that only reports for now. Sign-in and import links lead only to pages of the wallet, and sell links open only over https ([#95](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/95)).
+- The payment that is sent must match the amount and fee on the confirm screen, otherwise it stops ([#96](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/96)).
+- Sell Crypto: a return link of MoonPay must match what MoonPay confirmed to our server ([#96](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/96)).
+- A payment link that gives a field two different values is not used ([#97](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/97)).
+- The support chat holds back a recovery phrase that is written with labels or sent in parts ([#97](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/97), [#102](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/102)).
+- A swap stops when the provider asks for another amount than the one typed in ([#98](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/98)).
+- Swaps are checked for what they pay out before they are signed ([#95](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/95), [#100](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/100)).
+- A site's Bitcoin payment stops when its fee is clearly higher than the one shown ([#100](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/100)).
+- Everything the request screen looks up goes to the own node of the wallet that signs, when one is set ([#101](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/101)).
+- The auto-lock runs on every page while the wallet is unlocked, and password tries are also limited when the password is changed ([#101](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/101)).
+- A link that does not say clearly which coin to pay is refused with a reason ([#102](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/102)).
+- Our Bitcoin route accepts only its listed operations, with checked values and requests of at most 1 MiB ([#103](https://github.com/KM-opensource-crypto-wallet/web_wallet/pull/103)).
 
 ## 2026-11
 

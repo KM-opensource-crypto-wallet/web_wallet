@@ -56,6 +56,20 @@ functions must stay the same as in the mobile app.
 `service/walletconnect.noStatistics.test.js` in the submodule when WalletConnect sends its
 statistics.
 
+## Shared code
+
+The code for the networks is in the submodule `dok-wallet-blockchain-networks`, which the mobile app uses too. Every commit of this repository names the commit of the shared code it belongs to. To get exactly that code after a clone, a pull or a change of branch:
+
+```bash
+git submodule update --init --recursive
+```
+
+`yarn git:update` takes the newest shared code instead, which can be newer than this repository expects. Use it only to move to a new version.
+
+The link must name a commit on `main` of [blockchains](https://github.com/KM-opensource-crypto-wallet/blockchains): a commit that is only on a branch can no longer be fetched once that branch is deleted. After a pull request there is merged by squash, move the link here to the commit on `main`.
+
+What changed for users is listed in [CHANGELOG.md](CHANGELOG.md).
+
 ## Getting Started
 
 First, run the development server:
