@@ -24,13 +24,14 @@ const mockDispatch = jest.fn(action => action);
 let mockIsResetOn = true;
 let mockIsWipeDue = false;
 let mockRoute = {route: '/'};
+const mockReplace = jest.fn();
 
 jest.mock('react-redux', () => ({
   useDispatch: () => mockDispatch,
   useSelector: selector => selector(),
 }));
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({replace: jest.fn()}),
+  useRouter: () => ({replace: mockReplace}),
   useSearchParams: () => new URLSearchParams(),
 }));
 jest.mock('dok-wallet-blockchain-networks/redux/auth/authSlice', () => ({
@@ -177,4 +178,35 @@ it('with the setting off nothing is counted', async () => {
     expect(mockDispatch).toHaveBeenCalledWith({type: 'loadingOff'}),
   );
   expect(handleAttempts).not.toHaveBeenCalled();
+});
+
+it('the button is off while the password is checked, and on again after a wrong one', async () => {
+  mockIsResetOn = false;
+  let answer;
+  unlockWithPassword.mockReturnValue(
+    new Promise((_, reject) => (answer = () => reject(mockWrong))),
+  );
+  fireEvent.submit(typePassword());
+  const button = await screen.findByText('Signing in…');
+  expect(button.disabled).toBe(true);
+  await act(async () => answer());
+  expect(screen.getByText('Sign in', {selector: 'button'}).disabled).toBe(
+    false,
+  );
+});
+
+it('the button stays off until the next page is shown', async () => {
+  let showPage;
+  mockReplace.mockReturnValueOnce(new Promise(done => (showPage = done)));
+  unlockWithPassword.mockReturnValue({type: 'unlock'});
+  const form = typePassword();
+  fireEvent.submit(form);
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
+  await act(async () => {});
+  expect(screen.getByText('Signing in…').disabled).toBe(true);
+  fireEvent.submit(form);
+  await act(async () => {});
+  expect(unlockWithPassword).toHaveBeenCalledTimes(1);
+  await act(async () => showPage());
+  expect(screen.queryByText('Signing in…')).toBeNull();
 });

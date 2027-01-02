@@ -14,7 +14,7 @@ import {
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSelector';
 import {
   clearWalletHideSettings,
-  isSecretCodeInUseByOtherWallet,
+  findSecretCodeProblem,
   RELOCK_OPTIONS,
   setWalletHideSettings,
   hideWalletWithCode,
@@ -108,13 +108,8 @@ const HideWallet = () => {
   const checkDuplicateSecretCode = useCallback(
     code => {
       duplicateCheckTimeoutRef.current = setTimeout(async () => {
-        const inUse = await isSecretCodeInUseByOtherWallet(
-          store.getState(),
-          code,
-          walletClientId,
-        );
         setSecretCodeError(
-          inUse ? 'This code is already used by another hidden wallet' : null,
+          await findSecretCodeProblem(store.getState(), code, walletClientId),
         );
       }, 300);
     },
@@ -249,9 +244,9 @@ const HideWallet = () => {
           return;
         }
         setIsSaving(true);
-        let codeInUse;
+        let problem;
         try {
-          codeInUse = await isSecretCodeInUseByOtherWallet(
+          problem = await findSecretCodeProblem(
             store.getState(),
             secretCode,
             walletClientId,
@@ -259,10 +254,8 @@ const HideWallet = () => {
         } finally {
           setIsSaving(false);
         }
-        if (codeInUse) {
-          setSecretCodeError(
-            'This code is already used by another hidden wallet',
-          );
+        if (problem) {
+          setSecretCodeError(problem);
           return;
         }
       }

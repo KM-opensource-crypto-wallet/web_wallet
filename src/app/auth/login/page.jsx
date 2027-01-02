@@ -1,5 +1,11 @@
 'use client';
-import React, {useState, useCallback, useEffect, useRef} from 'react';
+import React, {
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+  useTransition,
+} from 'react';
 import {Formik} from 'formik';
 import styles from './LoginScreen.module.css';
 import FormControl from '@mui/material/FormControl';
@@ -62,6 +68,10 @@ const LoginScreen = () => {
   // One password at a time: with "Wallet Reset on Failure" every wrong one
   // counts, and one typo must not count as many as Enter was pressed.
   const isChecking = useRef(false);
+  const [isUnlocking, setIsUnlocking] = useState(false);
+  // True until the page after the login is shown.
+  const [isLeaving, startLeaving] = useTransition();
+  const isBusy = isUnlocking || isLeaving;
   const dispatch = useDispatch();
   const rateLimitCheck = useSelector(isWalletReset);
   const lastAttempt = useSelector(getLastAttempt);
@@ -131,7 +141,7 @@ const LoginScreen = () => {
           dispatch(initiateSellCryptoTransfer());
           dispatch(setRouteStateData({transfer: {fromScreen: 'SellCrypto'}}));
         }
-        router.replace(route);
+        startLeaving(() => router.replace(route));
         if (hasWallet) {
           dispatch(refreshCoins());
         }
@@ -151,17 +161,19 @@ const LoginScreen = () => {
   );
   const onClickLogin = useCallback(
     async values => {
-      if (isChecking.current || isWipeDue) {
+      if (isChecking.current || isLeaving || isWipeDue) {
         return;
       }
       isChecking.current = true;
+      setIsUnlocking(true);
       try {
         await checkPassword(values);
       } finally {
         isChecking.current = false;
+        setIsUnlocking(false);
       }
     },
-    [checkPassword, isWipeDue],
+    [checkPassword, isLeaving, isWipeDue],
   );
 
   const onKeyDown = useCallback(e => {
@@ -263,8 +275,12 @@ const LoginScreen = () => {
               )}
               {blocked ? <p className={styles.textWarning}>{blocked}</p> : null}
 
-              <button className={styles.button} type='submit' ref={buttonRef}>
-                Sign in
+              <button
+                className={styles.button}
+                type='submit'
+                ref={buttonRef}
+                disabled={isBusy}>
+                {isBusy ? 'Signing in…' : 'Sign in'}
               </button>
             </form>
           )}

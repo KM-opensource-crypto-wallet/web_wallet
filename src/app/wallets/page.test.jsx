@@ -8,7 +8,9 @@
  *   npx jest src/app/wallets/page.test.jsx
  */
 import React from 'react';
-import {act, fireEvent, render, screen} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {toast} from 'react-toastify';
+import {findHiddenWalletByCode} from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import Wallets from './page';
 
 const mockWallets = [
@@ -44,7 +46,10 @@ jest.mock(
   }),
 );
 jest.mock('dok-wallet-blockchain-networks/redux/wallets/walletsSlice', () => ({
-  findHiddenWalletByCode: async () => ({matched: true, clientId: 'h'}),
+  findHiddenWalletByCode: jest.fn(async () => ({
+    matched: true,
+    clientId: 'h',
+  })),
   refreshCoins: payload => ['refresh', payload],
   setCurrentWalletClientId: clientId => ['open', clientId],
   sortWallets: payload => ['sort', payload],
@@ -119,4 +124,19 @@ it('cannot be dragged while a search shows a part of the list', async () => {
   await screen.findByText('Hidden');
   screen.getByText('Savings');
   expect(screen.queryByTitle('drag')).toBeNull();
+});
+
+it('says so when too many codes were tried', async () => {
+  const note = jest.spyOn(toast, 'warning').mockImplementation(() => {});
+  findHiddenWalletByCode.mockResolvedValueOnce({
+    matched: false,
+    isLimited: true,
+  });
+  render(<Wallets />);
+  fireEvent.change(screen.getByPlaceholderText('Search'), {
+    target: {value: 'guess 11'},
+  });
+  await waitFor(() =>
+    expect(note).toHaveBeenCalledWith(expect.stringMatching(/Too many/)),
+  );
 });
