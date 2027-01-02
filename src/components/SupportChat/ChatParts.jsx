@@ -13,7 +13,7 @@ import {
 import {ThemeContext} from 'theme/ThemeContext';
 import {
   buildSupportEmailUrl,
-  buildSupportTelegramUrl,
+  getSupportTelegramUrl,
 } from 'utils/contactSupport';
 import {getContactOptions, isAllowedHref} from './policy';
 import styles from './SupportChat.module.css';
@@ -136,7 +136,7 @@ export const ContactOptions = ({t}) => {
   const email = getContactUsEmail();
   const options = getContactOptions({
     emailHref: email ? buildSupportEmailUrl() : '',
-    telegramHref: buildSupportTelegramUrl(),
+    telegramHref: getSupportTelegramUrl(),
     unlocked,
   });
   if (options.length === 0) return null;

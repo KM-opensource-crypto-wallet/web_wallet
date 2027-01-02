@@ -25,7 +25,7 @@ import {
   peekOrphanLegacyState,
 } from 'redux/storage/migrateLegacyRoot';
 import {__resumeDatabasesForTests} from 'redux/storage/idb';
-import {plainKv, stateDatabase} from 'redux/storage/stateDb';
+import {plainKv, sealedKv, stateDatabase} from 'redux/storage/stateDb';
 import {LEGACY_ROOT_KEY} from 'redux/storage/wipe';
 import {
   __resetSealedForTests,
@@ -591,6 +591,52 @@ describe('web unlock flow', () => {
     await store.dispatch(unlockWithPassword('pw'));
   });
 
+  it('the lock leaves no copy of the keys, and the next sign-in guards them as before', async () => {
+    const {store, vaultSync} = require('redux/store');
+    const {captureError} = require('services/logger');
+    const {unlockWithPassword, lockSession} = require('security/unlockFlow');
+    const {
+      setWallets,
+    } = require('dok-wallet-blockchain-networks/redux/wallets/walletsSlice');
+    const phrases = async () => {
+      const {wallets} = await vault.readSecrets();
+      return Object.values(wallets).map(entry => entry.phrase);
+    };
+    const other = {...wallet, clientId: 'w2', phrase: 'zoo zoo wrong'};
+    // Not written yet when the lock comes.
+    store.dispatch(setWallets([wallet, other]));
+    let keysAtReset = null;
+    const reset = jest.spyOn(vaultSync, 'reset').mockImplementation(() => {
+      keysAtReset = JSON.stringify(store.getState().wallets).includes(MNEMONIC);
+      reset.mockRestore();
+      vaultSync.reset();
+    });
+    await store.dispatch(lockSession());
+    // After the keys are gone: that change stages a write as well.
+    expect(keysAtReset).toBe(false);
+
+    await store.dispatch(unlockWithPassword('pw'));
+    expect(await phrases()).toEqual([MNEMONIC, 'zoo zoo wrong']);
+    captureError.mockClear();
+    store.dispatch(setWallets([wallet]));
+    await vaultSync.flush();
+    expect(captureError.mock.calls[0][1].tags.op).toBe(
+      'write_refused_key_drop',
+    );
+    expect(await phrases()).toEqual([MNEMONIC, 'zoo zoo wrong']);
+    // A change that drops nothing is saved.
+    store.dispatch(
+      setWallets([wallet, other, {...wallet, clientId: 'w3', phrase: 'new'}]),
+    );
+    await vaultSync.flush();
+    expect(await phrases()).toEqual([MNEMONIC, 'zoo zoo wrong', 'new']);
+    // Back to the one wallet the next tests start with.
+    const {wallets} = await vault.readSecrets();
+    await vault.saveSecrets({v: 1, wallets: {w1: wallets.w1}});
+    vaultSync.reset();
+    store.dispatch(setWallets([wallet]));
+  });
+
   it('a scan whose coins were not added yet can be made again after a lock', async () => {
     const {store} = require('redux/store');
     const {
@@ -935,5 +981,202 @@ describe('web unlock flow', () => {
     );
     expect(peekOrphanLegacyState()).not.toBeNull();
     vault.lock();
+  });
+
+  // Two tabs did the first start after the update at the same time, or one was
+  // closed in the middle of it. The old storage still has everything.
+  describe('sign-in with what the old storage still has', () => {
+    const PASSWORD = 'Secret123!';
+    const DEK = vault.VAULT_KEYS.dekPassword;
+    const BLOB = vault.VAULT_KEYS.blob;
+    const migrate = async () => {
+      await plainKv.remove(STORAGE_KEYS.schemaVersion);
+      resetBootstrap();
+      await bootstrapStorage();
+    };
+    const fillOldStorage = oldWallet =>
+      localStorage.setItem(
+        LEGACY_ROOT_KEY,
+        legacyRoot({
+          auth: {isLogin: true, password: PASSWORD},
+          wallets: {
+            allWallets: [oldWallet],
+            currentWalletIndex: 0,
+            masterClientId: 'master',
+          },
+          settings: {theme: 'dark'},
+        }),
+      );
+    const changeVault = async change => {
+      await vault.unlockWithPassword(PASSWORD);
+      await change();
+      vault.lock();
+    };
+    // Item `key` is left from the tab that did not finish last.
+    const mix = async (kv, key) => {
+      const first = await kv.get(key);
+      await migrate();
+      await kv.set(key, first);
+    };
+    const signIn = async password => {
+      const {store} = require('redux/store');
+      const flow = require('security/unlockFlow');
+      flow.__resetUnlockFlowForTests();
+      await store.dispatch(flow.unlockWithPassword(password));
+      return store.getState();
+    };
+
+    beforeEach(async () => {
+      vault.lock();
+      __resetSealedForTests();
+      consumeOrphanLegacyState();
+      await stateDatabase.close();
+      await secureStore.close();
+      global.indexedDB = new IDBFactory();
+      fillOldStorage(wallet);
+      await migrate();
+      const {store} = require('redux/store');
+      const {
+        setWallets,
+      } = require('dok-wallet-blockchain-networks/redux/wallets/walletsSlice');
+      store.dispatch(setWallets([]));
+      require('redux/store').vaultSync.reset();
+    });
+    afterEach(() => localStorage.clear());
+
+    it.each([
+      ['the password part of one tab', () => mix(secureStore, DEK)],
+      ['the keys of one tab', () => mix(secureStore, BLOB)],
+      ['the wallet list of one tab', () => mix(sealedKv, 'persist:wallets')],
+      [
+        'a vault without keys',
+        () => changeVault(() => vault.saveSecrets({v: 1, wallets: {}})),
+      ],
+      ['no vault at all', () => vault.destroy()],
+    ])('works with %s', async (_name, damage) => {
+      await damage();
+
+      const state = await signIn(PASSWORD);
+
+      expect(state.wallets.allWallets[0]).toMatchObject({
+        walletName: 'Main',
+        phrase: MNEMONIC,
+      });
+      expect(state.auth.isVaultUnlocked).toBe(true);
+      expect((await vault.readSecrets()).wallets.w1.phrase).toBe(MNEMONIC);
+      // The next sign-in works without the old storage, so that can go.
+      expect(localStorage.getItem(LEGACY_ROOT_KEY)).toBeNull();
+      vault.lock();
+      expect((await signIn(PASSWORD)).wallets.allWallets).toHaveLength(1);
+    });
+
+    it.each([
+      ['a wallet', wallet],
+      ['one from before wallets had an id', {...wallet, clientId: undefined}],
+    ])('gives %s its keys back next to a newer one', async (_, oldWallet) => {
+      fillOldStorage(oldWallet);
+      // The vault lost the keys of the first wallet; it was used since.
+      const newer = {clientId: 'w2', walletName: 'New', phrase: 'zoo wrong'};
+      await changeVault(async () => {
+        const stateKey = await vault.getStateKey();
+        const {writeSealed} = require('redux/storage/sealedStorage');
+        await writeSealed(
+          'persist:wallets',
+          buildPersistEnvelope({
+            allWallets: [strippedWallet, {...newer, phrase: undefined}],
+          }),
+          stateKey,
+        );
+        await vault.saveSecrets({
+          v: 1,
+          wallets: {
+            w1: {coins: {}, chainExisting: {}, deriveKeys: {}},
+            w2: {phrase: 'zoo wrong'},
+          },
+        });
+      });
+
+      const phrases = state => state.wallets.allWallets.map(w => w.phrase);
+      expect(phrases(await signIn(PASSWORD))).toEqual([MNEMONIC, 'zoo wrong']);
+      const {wallets} = await vault.readSecrets();
+      expect(wallets.w1.phrase).toBe(MNEMONIC);
+      expect(wallets.w1.coins.ethereum_ETH.privateKey).toBe(HEX(1));
+      expect(wallets.w2.phrase).toBe('zoo wrong');
+      // Nothing depends on the old storage any more.
+      expect(localStorage.getItem(LEGACY_ROOT_KEY)).toBeNull();
+      vault.lock();
+      expect(phrases(await signIn(PASSWORD))).toEqual([MNEMONIC, 'zoo wrong']);
+    });
+
+    it('keeps a wallet that another tab saves meanwhile', async () => {
+      await changeVault(() => vault.saveSecrets({v: 1, wallets: {}}));
+      const {get} = plainKv;
+      const other = {v: 1, wallets: {w9: {phrase: 'of the other tab'}}};
+      let isSaved = false;
+      const spy = jest.spyOn(plainKv, 'get').mockImplementation(async key => {
+        if (
+          key === STORAGE_KEYS.schemaVersion &&
+          vault.isUnlocked() &&
+          !isSaved
+        ) {
+          isSaved = true;
+          await vault.saveSecrets(other);
+        }
+        return get(key);
+      });
+      try {
+        await signIn(PASSWORD);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(isSaved).toBe(true);
+      const {wallets} = await vault.readSecrets();
+      expect(wallets.w1.phrase).toBe(MNEMONIC);
+      expect(wallets.w9).toEqual(other.wallets.w9);
+    });
+
+    it('a wrong password stays a wrong password, and changes nothing', async () => {
+      await mix(secureStore, DEK);
+      const before = [await secureStore.get(DEK), await secureStore.get(BLOB)];
+      await expect(signIn('wrong')).rejects.toMatchObject({
+        code: 'invalid_password',
+      });
+      expect([await secureStore.get(DEK), await secureStore.get(BLOB)]).toEqual(
+        before,
+      );
+    });
+
+    it('a vault in use since is never made again', async () => {
+      // A newer wallet, and a list that cannot be read.
+      const list = await sealedKv.get('persist:wallets');
+      await migrate();
+      await changeVault(async () => {
+        const payload = await vault.readSecrets();
+        payload.wallets.w2 = {phrase: 'zoo '.repeat(11) + 'wrong'};
+        await vault.saveSecrets(payload);
+      });
+      await sealedKv.set('persist:wallets', list);
+      const before = await secureStore.get(BLOB);
+
+      await expect(signIn(PASSWORD)).rejects.toMatchObject({
+        code: 'corrupt_envelope',
+      });
+      expect(await secureStore.get(BLOB)).toBe(before);
+      expect(await plainKv.get(STORAGE_KEYS.schemaVersion)).toBe(
+        SCHEMA_VERSION.migrated,
+      );
+    });
+
+    it('nothing is made again when the password was changed since', async () => {
+      await vault.changePassword(PASSWORD, 'New456!');
+      const other = await secureStore.get(BLOB);
+      await secureStore.set(BLOB, other.replace(/"ct":"..../, '"ct":"AAAA'));
+      const before = await secureStore.get(BLOB);
+      await expect(signIn('New456!')).rejects.toMatchObject({
+        code: 'corrupt_envelope',
+      });
+      expect(await secureStore.get(BLOB)).toBe(before);
+      expect(localStorage.getItem(LEGACY_ROOT_KEY)).not.toBeNull();
+    });
   });
 });

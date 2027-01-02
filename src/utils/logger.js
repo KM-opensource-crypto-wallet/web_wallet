@@ -1,5 +1,5 @@
-// Structured logging for WalletConnect. Forwards to Sentry (structured log +
-// breadcrumb) via services/logger, which also mirrors to the console in dev.
+// Structured logging for WalletConnect, printed in developer builds only
+// (services/logger).
 //
 // Never pass private keys, mnemonics, or full request params; log only
 // identifiers: method, chainId, topic, requestId, peer name/url.

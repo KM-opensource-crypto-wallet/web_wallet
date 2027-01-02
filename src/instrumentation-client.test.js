@@ -1,55 +1,36 @@
-import {ERROR_REPORTING_CHOICE_KEY} from 'services/logger/errorReporting';
+/**
+ *   npx jest src/instrumentation-client.test.js
+ */
+const NAMES = Object.keys(console).filter(
+  name => typeof console[name] === 'function',
+);
+const original = {...console};
+const {NODE_ENV} = process.env;
+const load = mode => {
+  process.env.NODE_ENV = mode;
+  jest.isolateModules(() => require('./instrumentation-client'));
+};
 
-// sentry.client.js queries Client Hints when it loads, so it must not even be
-// evaluated for a user who has not agreed.
-const mockSentryClientLoaded = jest.fn();
-const mockStartSentry = jest.fn();
-jest.mock('services/logger/sentry.client', () => {
-  mockSentryClientLoaded();
-  return {startSentry: mockStartSentry};
+afterEach(() => {
+  process.env.NODE_ENV = NODE_ENV;
+  Object.assign(console, original);
 });
 
-const storedItems = new Map();
-
-beforeAll(() => {
-  globalThis.localStorage = {
-    getItem: key => (storedItems.has(key) ? storedItems.get(key) : null),
-    setItem: (key, value) => storedItems.set(key, String(value)),
-    removeItem: key => storedItems.delete(key),
-  };
+it('a released page writes nothing to the console', () => {
+  const write = jest.spyOn(process.stdout, 'write').mockReturnValue(true);
+  const writeError = jest.spyOn(process.stderr, 'write').mockReturnValue(true);
+  load('production');
+  ['log', 'info', 'debug', 'warn', 'error', 'trace', 'table', 'dir'].forEach(
+    name => console[name]('words of a phrase'),
+  );
+  console.assert(false, 'words of a phrase');
+  const calls = write.mock.calls.length + writeError.mock.calls.length;
+  write.mockRestore();
+  writeError.mockRestore();
+  expect(calls).toBe(0);
 });
 
-afterAll(() => {
-  delete globalThis.localStorage;
-});
-
-beforeEach(() => {
-  jest.clearAllMocks();
-  storedItems.clear();
-});
-
-// One page load: the instrumentation file runs before the app renders.
-const loadPage = () =>
-  jest.isolateModules(() => {
-    require('./instrumentation-client');
-  });
-
-describe('instrumentation-client', () => {
-  it('starts Sentry before the app renders once the user has agreed', () => {
-    storedItems.set(ERROR_REPORTING_CHOICE_KEY, 'on');
-    loadPage();
-    expect(mockStartSentry).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not load the Sentry client before the user has chosen', () => {
-    loadPage();
-    expect(mockSentryClientLoaded).not.toHaveBeenCalled();
-    expect(mockStartSentry).not.toHaveBeenCalled();
-  });
-
-  it('does not load the Sentry client once the user has said no', () => {
-    storedItems.set(ERROR_REPORTING_CHOICE_KEY, 'off');
-    loadPage();
-    expect(mockSentryClientLoaded).not.toHaveBeenCalled();
-  });
+it('a developer build prints as before', () => {
+  load('development');
+  NAMES.forEach(name => expect(console[name]).toBe(original[name]));
 });

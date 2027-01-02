@@ -79,7 +79,11 @@ export function buildAuthOptions(host, {exposeAccessToken = true} = {}) {
               token.refreshToken = refreshed.refresh_token;
             }
           } catch (error) {
-            console.error('Token refresh failed:', error);
+            // Google's answer: only its code, e.g. "invalid_grant".
+            console.error(
+              'Token refresh failed:',
+              error?.error ?? error?.message,
+            );
             token.error = 'RefreshAccessTokenError';
           }
         }

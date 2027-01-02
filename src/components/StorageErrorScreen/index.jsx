@@ -14,6 +14,11 @@ const messageFor = error => {
         'changed or deleted. Please try again; if this keeps happening, ' +
         'contact support before resetting anything.'
       );
+    case MIGRATION_ERROR_CODES.OTHER_TAB:
+      return (
+        'Your wallet is being updated in another tab. Close all other tabs ' +
+        'of this wallet and try again.'
+      );
     case 'unavailable':
       return (
         'Browser storage is not available. This can happen in a private ' +

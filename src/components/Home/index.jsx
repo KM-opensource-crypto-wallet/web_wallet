@@ -76,6 +76,7 @@ import TextField from '@mui/material/TextField';
 import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
 import BatchTransactionBanner from 'components/BatchTransactionBanner';
+import MissingAddressesNotice from 'components/MissingAddressesNotice';
 import CoinSyncBanner from 'components/CoinSyncBanner';
 // import {
 //   setWalletConnectRequestModal,
@@ -266,6 +267,7 @@ const Home = () => {
         <div>
           <BatchTransactionBanner />
           <CoinSyncBanner />
+          <MissingAddressesNotice />
           {!!newsMessage && (
             <div className={classNames.syncView}>
               <div className={classNames.syncTitle}>{`Important News!`}</div>

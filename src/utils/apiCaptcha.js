@@ -15,8 +15,6 @@ const KNOWN_SCRIPT_HOSTS = [
   'www.google.com',
   'www.gstatic.com',
   'www.recaptcha.net',
-  'www.googletagmanager.com',
-  'www.google-analytics.com',
 ];
 
 export const captchaRef = {execute: null};
@@ -267,7 +265,7 @@ export const setupWebCaptchaInterceptor = appName => {
 
   // Failure-only diagnostics. The worker answers 403 when Google rejects the
   // token (e.g. "browser-error"). Axios's toJSON drops error.response, so
-  // without this Sentry never sees why. Successes are only counted.
+  // without this the log never says why. Successes are only counted.
   _responseInterceptorId = DokApi.interceptors.response.use(
     response => {
       if (response?.config?.headers?.['x-captcha-token']) {

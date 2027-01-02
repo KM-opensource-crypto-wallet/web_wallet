@@ -10,9 +10,8 @@ import {getLocale, getMessages} from 'next-intl/server';
 import {headers} from 'next/headers';
 import {isLocaleSet} from 'utils/updateLocale';
 import AuthProvider from 'components/AuthProvider';
-import {captureError, setWhiteLabelContext} from 'services/logger';
+import {captureError} from 'services/logger';
 import {loadWhiteLabel} from 'whitelabel/loadWhiteLabel';
-import {rememberWhiteLabelForHost} from 'whitelabel/serverWhiteLabel';
 
 // Next signals "this route must render per request" by throwing from
 // headers()/cookies() during static prerender (digest DYNAMIC_SERVER_USAGE).
@@ -34,13 +33,11 @@ export default async function RootLayout({children}) {
   let locale;
   let messages;
   let wlData;
-  let firstHost = '';
 
   try {
     const headersList = await headers();
     const host = headersList.get('x-forwarded-host') ?? headersList.get('host');
-    firstHost = host.split(':')[0];
-    wlData = await loadWhiteLabel(firstHost);
+    wlData = await loadWhiteLabel(host.split(':')[0]);
   } catch (error) {
     // `headers()` throws Next's internal bail-out while a page is being
     // prerendered at build time; that is not a defect to report.
@@ -48,11 +45,6 @@ export default async function RootLayout({children}) {
       captureError(error, {tags: {area: 'layout', op: 'whitelabel_fetch'}});
     }
   }
-
-  // Server-side events/logs for this request carry the whitelabel too, and
-  // route handlers / onRequestError reuse what the backend said for this host.
-  rememberWhiteLabelForHost(firstHost, wlData);
-  setWhiteLabelContext({host: firstHost, name: wlData?.name, id: wlData?._id});
 
   try {
     const isLocalExist = await isLocaleSet();

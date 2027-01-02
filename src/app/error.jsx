@@ -3,8 +3,7 @@ import {useEffect} from 'react';
 import {captureError} from 'services/logger';
 import ErrorSupportInfo from 'components/ErrorSupportInfo';
 
-// App Router boundary for render errors below the root layout. Next swallows
-// these, so they never reach Sentry's global handler without this report.
+// App Router boundary for render errors below the root layout.
 export default function Error({error, reset}) {
   useEffect(() => {
     captureError(error, {

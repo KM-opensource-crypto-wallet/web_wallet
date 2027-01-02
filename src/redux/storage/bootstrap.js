@@ -10,8 +10,7 @@
 // IndexedDB clears the memo so a later call can retry.
 //
 // Data-loss rule: nothing here ever deletes the vault. Every unusual outcome
-// is a Sentry log (`storage.*`), not only a breadcrumb, so it can be traced
-// without an error event.
+// is noted as a problem (`storage.*`).
 import {
   SECURE_STORE_ERROR_CODES,
   SecureStoreError,
@@ -19,6 +18,7 @@ import {
 import * as vault from 'dok-wallet-blockchain-networks/security/vault';
 import {addBreadcrumb, captureError, logger} from 'services/logger';
 import {isIndexedDbAvailable} from './idb';
+import {removeOldReports} from './oldReports';
 import {plainKv, stateDatabase} from './stateDb';
 
 export const STORAGE_KEYS = Object.freeze({
@@ -44,13 +44,15 @@ const randomId = () => {
 };
 
 /**
- * Logs every storage incident as a Sentry log (searchable without an error
- * event) and as a breadcrumb for the next error report.
+ * Notes every storage incident (services/logger: developer builds only).
  */
 const report = (event, data = {}, level = 'warn') => {
   addBreadcrumb('storage', event, data, level === 'warn' ? 'warning' : level);
   logger[level](event, data);
 };
+
+const readSchemaVersion = async () =>
+  (await plainKv.get(STORAGE_KEYS.schemaVersion)) ?? SCHEMA_VERSION.legacy;
 
 const persistedHasAccount = async () => {
   try {
@@ -65,8 +67,8 @@ const persistedHasAccount = async () => {
 /**
  * A vault with no account means the state store came back empty (or its auth
  * slice unreadable) while the keys survived: the case that used to end in
- * onboarding and a new vault over the old one. Reported as an error so it
- * reaches Sentry with breadcrumbs; onboarding offers RestoreFromDevice.
+ * onboarding and a new vault over the old one. Noted as an error;
+ * onboarding offers RestoreFromDevice.
  */
 const reportVaultWithoutAccount = async hasAccount => {
   if (hasAccount || !(await vault.hasVault())) {
@@ -91,6 +93,10 @@ const run = async () => {
       'Storage bootstrap must run in the browser',
     );
   }
+  // The start does not wait for it; what is left is tried again next time.
+  removeOldReports().catch(error =>
+    captureError(error, {tags: {area: 'storage', op: 'remove_old_reports'}}),
+  );
   if (!isIndexedDbAvailable()) {
     throw new SecureStoreError(
       SECURE_STORE_ERROR_CODES.UNAVAILABLE,
@@ -103,21 +109,11 @@ const run = async () => {
     report('storage.new_store', {}, 'info');
     await plainKv.set(STORAGE_KEYS.installId, randomId());
   }
-  let schemaVersion =
-    (await plainKv.get(STORAGE_KEYS.schemaVersion)) ?? SCHEMA_VERSION.legacy;
-  if (schemaVersion === SCHEMA_VERSION.legacy) {
+  if ((await readSchemaVersion()) === SCHEMA_VERSION.legacy) {
     // Required lazily: the migrator imports the vault and the sealed adapter.
-    const {hasLegacyRoot, migrateLegacyRoot} = require('./migrateLegacyRoot');
-    if (hasLegacyRoot()) {
-      await migrateLegacyRoot();
-    } else {
-      // Fresh profile (or a lost marker): nothing to migrate or finalise, and
-      // marking it keeps a stray legacy blob from ever overwriting live data.
-      await plainKv.set(STORAGE_KEYS.schemaVersion, SCHEMA_VERSION.finalized);
-    }
-    schemaVersion =
-      (await plainKv.get(STORAGE_KEYS.schemaVersion)) ?? SCHEMA_VERSION.legacy;
+    await require('./migrateLegacyRoot').migrateInOneTab();
   }
+  const schemaVersion = await readSchemaVersion();
   const hasAccount = await persistedHasAccount();
   try {
     await reportVaultWithoutAccount(hasAccount);
@@ -149,9 +145,7 @@ export const isStorageReady = () => ready;
 
 export const getSchemaVersion = async () => {
   await bootstrapStorage();
-  return (
-    (await plainKv.get(STORAGE_KEYS.schemaVersion)) ?? SCHEMA_VERSION.legacy
-  );
+  return readSchemaVersion();
 };
 
 export const setSchemaVersion = async version => {

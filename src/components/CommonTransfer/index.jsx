@@ -202,9 +202,11 @@ const CommonTransfer = () => {
   const exchangeToAddress = useSelector(selectExchangeToAddress);
   const selectedExchangeChain = useSelector(selectSelectedExchangeChain);
   const changedOrder = useSelector(state =>
-    routeStateData?.fromScreen === 'Exchange'
-      ? getChangedOrderProblem(getTransferData(state), getExchange(state))
-      : '',
+    getChangedOrderProblem(
+      getTransferData(state),
+      getExchange(state),
+      routeStateData?.fromScreen === 'Exchange',
+    ),
   );
 
   const isExchangeScreen = fromScreen === 'Exchange';

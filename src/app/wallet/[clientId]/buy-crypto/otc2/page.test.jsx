@@ -133,3 +133,14 @@ describe('a coin the wallet does not have', () => {
     expect(error).toHaveBeenCalledWith('chain is required');
   });
 });
+
+it('names the provider and links its terms and risk pages', () => {
+  const {container} = render(<OTC2Screen />);
+  expect(container.textContent).toContain(
+    'This service is provided by kimelexchange.com.',
+  );
+  expect([...container.querySelectorAll('a')].map(({href}) => href)).toEqual([
+    'https://www.kimelexchange.com/terms',
+    'https://www.kimelexchange.com/risk-disclosure',
+  ]);
+});

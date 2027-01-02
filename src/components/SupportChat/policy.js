@@ -51,8 +51,8 @@ export const isAllowedHref = (href, linkHosts) => {
   }
 };
 
-// The hrefs come from utils/contactSupport (subject and Support ID prefilled,
-// Telegram only for brands with a support account); empty means not offered.
+// The hrefs come from utils/contactSupport (Telegram only for
+// brands with a support account); empty means not offered.
 export const getContactOptions = ({emailHref, telegramHref, unlocked}) => {
   const options = [];
   if (typeof emailHref === 'string' && emailHref) {

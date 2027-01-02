@@ -36,9 +36,6 @@ const config = {
     '<rootDir>/dok-wallet-blockchain-networks/redux/wallets/walletsSlice.walletConnect.test.js',
     '<rootDir>/dok-wallet-blockchain-networks/redux/wallets/walletsSlice.sendFunds.test.js',
   ],
-  // services/logger imports @sentry/nextjs, which needs a browser/Node runtime
-  // the tests do not have; jest.setup.js stubs the SDK surface.
-  setupFiles: ['<rootDir>/jest.setup.js'],
   // Mirrors the "paths" map in jsconfig.json.
   moduleNameMapper: {
     '^src/(.*)$': '<rootDir>/src/$1',

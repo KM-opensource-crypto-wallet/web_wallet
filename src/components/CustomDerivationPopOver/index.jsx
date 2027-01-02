@@ -9,12 +9,14 @@ import {
   setSelectedDeriveAddress,
 } from 'dok-wallet-blockchain-networks/redux/wallets/walletsSlice';
 import {delay} from 'dok-wallet-blockchain-networks/helper';
+import {getCopyablePrivateKey} from 'dok-wallet-blockchain-networks/helper/copyablePrivateKey';
+import {isListedByWallet} from 'dok-wallet-blockchain-networks/service/bitcoinHdAddress';
 import {showToast} from 'utils/toast';
 import {reportThunkRejection} from 'utils/thunkErrors';
 import DokPopover from 'components/DokPopover';
 import {
   copySecret,
-  SECRET_CLIPBOARD_SECONDS,
+  SECRET_COPIED_NOTE,
   SECRET_NOT_COPIED_TOAST,
 } from 'utils/copySecret';
 import {copyToClipboard} from 'utils/copyToClipboard';
@@ -28,6 +30,7 @@ const CustomDerivationPopOver = ({selectedItem}) => {
 
   const onSuccessOfPasswordModal = useCallback(() => {
     setShowConfirmModal(false);
+    const privateKey = getCopyablePrivateKey(currentCoin, selectedItem);
     if (isDeleteRef?.current) {
       if (currentCoin?.address === selectedItem?.address) {
         showToast({
@@ -40,7 +43,7 @@ const CustomDerivationPopOver = ({selectedItem}) => {
       dispatch(
         deleteDeriveAddressInCurrentCoin({address: selectedItem?.address}),
       );
-    } else if (!selectedItem?.privateKey) {
+    } else if (!privateKey) {
       // Keys are stripped from memory while locked; never copy "undefined".
       showToast({
         type: 'errorToast',
@@ -48,24 +51,19 @@ const CustomDerivationPopOver = ({selectedItem}) => {
         message: 'Please log in again.',
       });
     } else {
-      copySecret(selectedItem?.privateKey).then(copied => {
+      copySecret(privateKey).then(copied => {
         showToast(
           copied
             ? {
                 type: 'successToast',
                 title: 'Private Key copied',
-                message: `The clipboard is cleared after ${SECRET_CLIPBOARD_SECONDS} seconds.`,
+                message: SECRET_COPIED_NOTE,
               }
             : SECRET_NOT_COPIED_TOAST,
         );
       });
     }
-  }, [
-    currentCoin?.address,
-    dispatch,
-    selectedItem?.address,
-    selectedItem?.privateKey,
-  ]);
+  }, [currentCoin, dispatch, selectedItem]);
 
   const onSelectAddress = useCallback(async () => {
     popoverRef.current?.close();
@@ -125,7 +123,7 @@ const CustomDerivationPopOver = ({selectedItem}) => {
           <button className={s.popoverItemView} onClick={onPressCopyPrivateKey}>
             <p className={s.popoverItemText}>{'Copy Private Key'}</p>
           </button>
-          {!isSelected && (
+          {!isSelected && !isListedByWallet(currentCoin, selectedItem) && (
             <button
               className={s.popoverItemView}
               style={{backgroundColor: 'red'}}

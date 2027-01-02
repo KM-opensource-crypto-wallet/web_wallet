@@ -1,5 +1,5 @@
 'use client';
-import React, {useCallback, useContext, useEffect, useState} from 'react';
+import React, {useCallback, useContext} from 'react';
 import Image from 'next/image';
 import WalletConnectItem from 'components/WalletConnectItem';
 import styles from './ContactUs.module.css';
@@ -13,8 +13,6 @@ import {
   openSupportEmail,
   openSupportTelegram,
 } from 'utils/contactSupport';
-import {copyToClipboard} from 'utils/copyToClipboard';
-import {getSupportId} from 'services/logger';
 import {ThemeContext} from 'theme/ThemeContext';
 import {useSelector} from 'react-redux';
 import {currencySymbol} from 'data/currency';
@@ -26,15 +24,6 @@ const ContactUs = () => {
   const router = useRouter();
   const {themeType} = useContext(ThemeContext);
   const localCurrency = useSelector(getLocalCurrency);
-
-  // Browser-only (Sentry user), so it is read after mount to keep the server
-  // and client markup identical.
-  const [supportId, setSupportId] = useState('');
-  useEffect(() => {
-    // Anonymous function: the react-hooks compiler lint flags setState calls
-    // made directly in an effect body; the same update here is accepted.
-    (() => setSupportId(getSupportId()))();
-  }, []);
 
   const handleOTCClick = useCallback(() => {
     router.push('/contact-us/otc');
@@ -68,14 +57,6 @@ const ContactUs = () => {
               </button>
             </div>
           </>
-        )}
-        {!!supportId && (
-          <button
-            type='button'
-            className={styles.supportId}
-            onClick={() => copyToClipboard(supportId, 'Support ID copied')}>
-            {`Support ID: ${supportId} (tap to copy)`}
-          </button>
         )}
         <div className={styles.borderView} />
         {/* --- OTC Card --- */}

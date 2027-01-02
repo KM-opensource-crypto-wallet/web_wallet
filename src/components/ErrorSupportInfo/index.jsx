@@ -1,7 +1,6 @@
 'use client';
 import React, {useEffect, useState} from 'react';
 import {getContactUsEmail} from 'whitelabel/whiteLabelInfo';
-import {getSupportId} from 'services/logger';
 import {
   getSupportTelegramUrl,
   openSupportEmail,
@@ -18,10 +17,10 @@ const linkStyle = {
   font: 'inherit',
 };
 
-// Contact links and the Support ID on the crash screens (app/error.jsx,
-// app/global-error.jsx), like the mobile ErrorComponent. Inline styles because
-// global-error renders without the root layout. Read after mount: the Support
-// ID only exists in the browser.
+// Contact links on the crash screens (app/error.jsx, app/global-error.jsx),
+// like the mobile ErrorComponent. Inline styles because global-error renders
+// without the root layout. Read after mount: the brand is known only in the
+// browser.
 const ErrorSupportInfo = () => {
   const [contact, setContact] = useState(null);
   useEffect(() => {
@@ -29,7 +28,6 @@ const ErrorSupportInfo = () => {
     // made directly in an effect body; the same update here is accepted.
     (() =>
       setContact({
-        supportId: getSupportId(),
         hasEmail: !!getContactUsEmail(),
         hasTelegram: !!getSupportTelegramUrl(),
       }))();
@@ -54,11 +52,6 @@ const ErrorSupportInfo = () => {
           </button>
         )}
       </p>
-      {!!contact.supportId && (
-        <p style={{marginTop: 8, userSelect: 'text', wordBreak: 'break-all'}}>
-          {`Support ID: ${contact.supportId}`}
-        </p>
-      )}
     </div>
   );
 };

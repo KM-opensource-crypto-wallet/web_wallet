@@ -51,7 +51,7 @@ jest.mock('whitelabel/whiteLabelInfo', () => ({
 }));
 jest.mock('utils/contactSupport', () => ({
   buildSupportEmailUrl: () => 'mailto:help@example.com?subject=support',
-  buildSupportTelegramUrl: () => 'https://t.me/dokwallet',
+  getSupportTelegramUrl: () => 'https://t.me/dokwallet',
 }));
 // web3.js needs TextEncoder at load, which jsdom lacks; no case here sends a
 // Solana key (secretDetector.test.js covers that against the real library).

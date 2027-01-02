@@ -9,7 +9,10 @@
  * focus (some only right after a click or key press), so a key that expires
  * while the page is in the background is removed when the user returns.
  */
-export const SECRET_CLIPBOARD_SECONDS = 60;
+const SECRET_CLIPBOARD_SECONDS = 60;
+
+/** For the message after copySecret: a page that is closed clears nothing. */
+export const SECRET_COPIED_NOTE = `Keep this page open: the clipboard is cleared after ${SECRET_CLIPBOARD_SECONDS} seconds.`;
 
 /** What a page says when copySecret resolved false for a key it has. */
 export const SECRET_NOT_COPIED_TOAST = {
